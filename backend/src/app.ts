@@ -1,30 +1,45 @@
+// Import env FIRST so dotenv loads and validation runs before anything reads
+// process.env (e.g. the logger's LOG_LEVEL).
+import { env } from "./config/env.js";
+
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 
 import { requestLogger } from "./middleware/requestLogger.js";
+import { apiRouter } from "./routes/index.js";
+import { notFoundHandler } from "./middleware/notFoundHandler.js";
+import { errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
 
-// Security
+// Security headers.
 app.use(helmet());
 
-// Request logging
+// Request logging (pino-http).
 app.use(requestLogger);
 
-// CORS
-app.use(cors());
+// CORS — credentialed so the browser will send the visitor_id cookie. A concrete
+// origin is required for real cross-site credentialed requests; "*" is reflected
+// (origin: true) for local dev only, since "*" + credentials is rejected by browsers.
+const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN;
+app.use(cors({ origin: corsOrigin, credentials: true }));
 
-// Body parser
+// Body & cookie parsing (cookie-parser populates req.cookies).
 app.use(express.json());
+app.use(cookieParser());
 
-
-// Routes
+// Health check.
 app.get("/", (_req, res) => {
-    res.json({
-        status: "ok"
-    });
+    res.json({ status: "ok" });
 });
 
+// API surface (all routes resolve req.visitor via visitorMiddleware).
+app.use("/api", apiRouter);
+
+// Unmatched route → 404, then the centralized error handler (MUST be registered last).
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

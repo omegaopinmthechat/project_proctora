@@ -1,0 +1,104 @@
+// Prisma schema — anonymous visitor tracking + cookie consent.
+// Prisma 7.10: new `prisma-client` generator (ESM) + node-postgres driver adapter.
+// NOTE (v7): the datasource connection URL is configured in ../prisma.config.ts,
+// not in this block. Run `pnpm db:generate` after editing this file.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Consent decision for a single category.
+enum ConsentStatus {
+  granted
+  denied
+}
+
+/// Which identity a consent row belongs to.
+enum ConsentScope {
+  device // tied to an AnonymousVisitor (one browser)
+  account // tied to a User (follows them across devices)
+}
+
+/// Minimal placeholder for YOUR real users table. There was no existing User model
+/// to reuse; replace/merge this with your own once real authentication exists. It
+/// exists so an anonymous visitor can be associated to an account and so
+/// account-level consent has an owner.
+model User {
+  id        String   @id @default(uuid())
+  email     String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  visitors      AnonymousVisitor[]
+  consentRecord ConsentRecord? // 0..1 account-level current consent
+  consentEvents ConsentEvent[]
+}
+
+/// One row per browser. Its `id` IS the value stored in the `visitor_id` cookie,
+/// so uniqueness of the identifier is guaranteed by the primary key.
+model AnonymousVisitor {
+  id         String   @id @default(uuid()) // == visitor_id cookie value (UUID v4)
+  userId     String? // null until associated with an authenticated account
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  lastSeenAt DateTime @default(now())
+
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  consentRecord ConsentRecord? // 0..1 device-level current consent
+  consentEvents ConsentEvent[]
+
+  @@index([userId])
+}
+
+/// Materialized CURRENT consent state for exactly one scope (device OR account).
+/// `preferences` is a JSON map { "<category>": boolean } so new categories can be
+/// added later WITHOUT a migration; the API validates the shape with zod.
+///
+/// Unique-per-scope is enforced by `visitorId @unique` (device rows) and
+/// `userId @unique` (account rows). Postgres treats NULLs as distinct in unique
+/// indexes, so many device rows (userId = NULL) and many account rows
+/// (visitorId = NULL) coexist while each concrete owner has at most one record.
+model ConsentRecord {
+  id            String       @id @default(uuid())
+  scope         ConsentScope
+  visitorId     String?      @unique // set when scope = device
+  userId        String?      @unique // set when scope = account
+  preferences   Json // e.g. { "necessary": true, "analytics": true, "marketing": false }
+  policyVersion Int          @default(1)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  visitor AnonymousVisitor? @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  user    User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([scope])
+}
+
+/// Append-only audit log: one row per category decision per operation. This is the
+/// authoritative timestamp source for "most-recent-wins" reconciliation and
+/// satisfies the requirement to never silently overwrite consent.
+model ConsentEvent {
+  id            String        @id @default(uuid())
+  scope         ConsentScope
+  visitorId     String?
+  userId        String?
+  category      String
+  status        ConsentStatus
+  source        String? // "banner" | "settings" | "association" | ...
+  policyVersion Int           @default(1)
+  createdAt     DateTime      @default(now())
+
+  visitor AnonymousVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  user    User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([visitorId, category, createdAt])
+  @@index([userId, category, createdAt])
+}

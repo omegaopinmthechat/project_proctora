@@ -1,3 +1,10 @@
 .env
 node_modules/
 dist/
+.claude/
+
+# Generated Prisma client (recreated by `prisma generate`)
+src/generated/
+# Jest coverage output
+coverage/
+*/migrations/

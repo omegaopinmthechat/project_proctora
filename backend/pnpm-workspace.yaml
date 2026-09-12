@@ -1,2 +1,10 @@
+# pnpm 11 reads settings from here (no longer from the "pnpm" field in package.json).
+# Allow these dependencies to run their native install/build scripts. Without this,
+# pnpm blocks them and `pnpm install` exits non-zero (ERR_PNPM_IGNORED_BUILDS).
+# These packages ship prebuilt platform binaries — no local C/C++ toolchain needed.
 allowBuilds:
-  esbuild: false
+  "@parcel/watcher": true
+  "@prisma/engines": true
+  "@swc/core": true
+  prisma: true
+  unrs-resolver: true
