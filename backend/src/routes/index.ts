@@ -3,6 +3,7 @@ import { visitorMiddleware } from "../middleware/visitor.middleware.js";
 import { consentRouter } from "../modules/consent/consent.routes.js";
 import { visitorRouter } from "../modules/visitors/visitor.routes.js";
 import { authRouter } from "../modules/auth/auth.routes.js";
+import { notificationRouter } from "../modules/notifications/notification.routes.js";
 
 /**
  * The /api aggregator.
@@ -22,4 +23,5 @@ apiRouter.use("/auth", authRouter);
 apiRouter.use(visitorMiddleware);
 apiRouter.use("/consent", consentRouter);
 apiRouter.use("/visitors", visitorRouter);
+apiRouter.use("/notifications", notificationRouter);
 

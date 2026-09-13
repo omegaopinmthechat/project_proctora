@@ -19,6 +19,35 @@ export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "success" | "already" | "error">("idle");
+
+  const handleNotifyMe = async () => {
+    const accessToken = localStorage.getItem("accessToken");
+    if (!accessToken) return;
+    
+    setNotifyStatus("loading");
+    try {
+      const res = await fetch(`${API}/api/notifications/subscribe`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: "include",
+      });
+      const data = await res.json();
+      
+      if (!res.ok) {
+        setNotifyStatus("error");
+        return;
+      }
+
+      if (data.data?.status === "already_subscribed") {
+        setNotifyStatus("already");
+      } else {
+        setNotifyStatus("success");
+      }
+    } catch (err) {
+      setNotifyStatus("error");
+    }
+  };
 
   useEffect(() => {
     // Handle token from Google OAuth redirect (in URL fragment #token=...)
@@ -124,9 +153,25 @@ export default function DashboardPage() {
 
           {/* CTA row */}
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <button className="bg-primary-container text-on-surface font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2 font-bold cursor-pointer">
-              <span className="material-symbols-outlined text-[18px]">notifications</span>
-              Notify me when ready
+            <button 
+              onClick={handleNotifyMe}
+              disabled={notifyStatus !== "idle" && notifyStatus !== "error"}
+              className={`${
+                notifyStatus === "success" || notifyStatus === "already" 
+                  ? "bg-green-400" 
+                  : notifyStatus === "error" 
+                  ? "bg-red-400" 
+                  : "bg-primary-container"
+              } text-on-surface font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2 font-bold cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed`}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {notifyStatus === "loading" ? "sync" : notifyStatus === "success" || notifyStatus === "already" ? "check_circle" : "notifications"}
+              </span>
+              {notifyStatus === "loading" ? "Subscribing..." 
+                : notifyStatus === "success" ? "Subscribed!" 
+                : notifyStatus === "already" ? "Already subscribed" 
+                : notifyStatus === "error" ? "Error, try again" 
+                : "Notify me when ready"}
             </button>
             <a
               href="/"

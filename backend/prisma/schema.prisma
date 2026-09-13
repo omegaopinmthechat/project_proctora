@@ -23,7 +23,7 @@ enum ConsentStatus {
 
 /// Which identity a consent row belongs to.
 enum ConsentScope {
-  device  // tied to an AnonymousVisitor (one browser)
+  device // tied to an AnonymousVisitor (one browser)
   account // tied to a User (follows them across devices)
 }
 
@@ -31,7 +31,7 @@ enum ConsentScope {
 /// used to log in with email/password and vice-versa (conflict guard in the
 /// auth service).
 enum OAuthProvider {
-  email  // email + password signup
+  email // email + password signup
   google // Google OAuth 2.0
 }
 
@@ -49,28 +49,28 @@ model User {
   id                String        @id @default(uuid())
   username          String        @default(dbgenerated("gen_random_uuid()::text"))
   email             String        @unique
-  passwordHash      String?       // null for Google OAuth users
-  pictureUrl        String?       // populated from Google profile
-  occupation        String?       // optional; user-editable after signup
+  passwordHash      String? // null for Google OAuth users
+  pictureUrl        String? // populated from Google profile
+  occupation        String? // optional; user-editable after signup
   oauthProvider     OAuthProvider @default(email)
   deleted           Boolean       @default(false)
-  deletedAt         DateTime?     // set when deleted = true (soft-delete timestamp)
+  deletedAt         DateTime? // set when deleted = true (soft-delete timestamp)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
-  lastLoggedInAt    DateTime?     // updated on every successful login
-  firstLoginIp      String?       // written once on first successful login
-  firstLoginBrowser String?       // User-Agent browser string; written once
-  firstLoginDevice  String?       // User-Agent device string; written once
+  lastLoggedInAt    DateTime? // updated on every successful login
+  firstLoginIp      String? // written once on first successful login
+  firstLoginBrowser String? // User-Agent browser string; written once
+  firstLoginDevice  String? // User-Agent device string; written once
 
-  loginCode           String?     // hashed 6-digit code for 2FA
-  loginCodeExpiresAt  DateTime?   // when the code expires
-  loginCodeLastSentAt DateTime?   // for the 2-minute cooldown
-
+  loginCode           String? // hashed 6-digit code for 2FA
+  loginCodeExpiresAt  DateTime? // when the code expires
+  loginCodeLastSentAt DateTime? // for the 2-minute cooldown
 
   visitors      AnonymousVisitor[]
   consentRecord ConsentRecord?
   consentEvents ConsentEvent[]
   refreshTokens RefreshToken[]
+  notifications Notification[]
 
   @@index([email])
 }
@@ -96,7 +96,7 @@ model RefreshToken {
 /// so uniqueness of the identifier is guaranteed by the primary key.
 model AnonymousVisitor {
   id         String   @id @default(uuid()) // == visitor_id cookie value (UUID v4)
-  userId     String?  // null until associated with an authenticated account
+  userId     String? // null until associated with an authenticated account
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   lastSeenAt DateTime @default(now())
@@ -153,3 +153,14 @@ model ConsentEvent {
   @@index([userId, category, createdAt])
 }
 
+/// Stores notification subscriptions. A single email cannot be stored multiple times.
+model Notification {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

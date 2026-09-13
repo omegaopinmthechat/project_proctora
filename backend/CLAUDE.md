@@ -225,6 +225,18 @@ pnpm db:studio           # prisma studio
 > **Follow-ups:** …
 > ```
 
+### 2026-09-13 — Notifications module (waitlist/subscribe)
+
+**Type:** feature
+**What & why:** Added a `Notification` model and endpoints to let authenticated users subscribe to waitlists/notifications from the dashboard.
+**AI decisions / fixes:**
+- **Data model:** Added a `Notification` table to Postgres holding `userId` and `email` with a `@unique` constraint on `email` to guarantee users can only be subscribed once.
+- **Service layer:** `notification.service.ts` looks up the `User` to grab their email, checks if they're already subscribed to avoid unique constraint errors, and returns either `subscribed` or `already_subscribed`.
+- **Frontend wire-up:** Added state logic to the dashboard "Notify me when ready" button to handle loading, success, already subscribed, and error states gracefully with color shifts.
+- **Rules applied:** Followed `04-prisma-and-data.md` by housing Prisma logic in `notification.repository.ts`, followed `03-service-layer.md` by keeping Express objects out of `notification.service.ts`.
+**Files:** `prisma/schema.prisma`, `src/modules/notifications/*`, `src/routes/index.ts`, `frontend/app/dashboard/page.tsx`
+**Follow-ups:**
+
 ### 2026-09-13 — Authentication module (JWT + Google OAuth)
 
 **Type:** feature
