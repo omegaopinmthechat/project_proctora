@@ -38,6 +38,38 @@ const envSchema = z.object({
   // Exact frontend origin for CORS. Use a concrete origin (not "*") in any
   // environment where the browser must send the credentialed visitor cookie.
   CORS_ORIGIN: z.string().default("*"),
+
+  // --- JWT Authentication ---
+  // Secrets for signing access and refresh tokens. Both are required — the server
+  // will not boot without them. Use long, random strings (≥32 chars).
+  JWT_ACCESS_SECRET: z.string().min(1, "JWT_ACCESS_SECRET is required"),
+  JWT_REFRESH_SECRET: z.string().min(1, "JWT_REFRESH_SECRET is required"),
+  // Token lifetimes in ms-compatible strings (e.g. "15m", "7d").
+  JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),
+  JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
+  // Refresh token cookie lifetime in seconds. Default: 7 days.
+  REFRESH_COOKIE_MAX_AGE: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60 * 60 * 24 * 7),
+
+  // --- Google OAuth 2.0 ---
+  // Register these in Google Cloud Console → APIs & Services → Credentials.
+  // The callback URL must match exactly what is registered there.
+  GOOGLE_CLIENT_ID: z.string().min(1, "GOOGLE_CLIENT_ID is required"),
+  GOOGLE_CLIENT_SECRET: z.string().min(1, "GOOGLE_CLIENT_SECRET is required"),
+  GOOGLE_CALLBACK_URL: z
+    .string()
+    .url()
+    .default("http://localhost:5000/api/auth/google/callback"),
+
+  // --- Mailer (SMTP) ---
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  EMAIL_FROM: z.string().default("noreply@proctora.com"),
 });
 
 export type Env = z.infer<typeof envSchema>;

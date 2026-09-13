@@ -1,49 +1,64 @@
 import type { Request, RequestHandler } from "express";
 import { UnauthorizedError } from "../core/errors/index.js";
+import { verifyAccessToken } from "../modules/auth/auth.service.js";
 
 /**
- * Resolves the authenticated user for a request. A real implementation verifies a
- * JWT / session / etc. and returns the user id. Returning `null` means "not
- * authenticated". The resolved id is the ONLY trusted source of a user id — it must
- * never be read from the request body or the visitor cookie.
+ * Resolves the authenticated user for a request. The real implementation
+ * extracts the Bearer token from the Authorization header, verifies the JWT,
+ * and returns { id } from the sub claim. Returning `null` means "not
+ * authenticated". The resolved id is the ONLY trusted source of a user id.
  */
 export type UserResolver = (
-    req: Request,
+  req: Request,
 ) => Promise<{ id: string } | null> | { id: string } | null;
 
-// Inert by default: authentication is deliberately deferred, so no user is resolved
-// and `requireAuth` responds 401 until real auth is wired via `configureAuth`.
-let userResolver: UserResolver = () => null;
+/**
+ * Default resolver: reads the Authorization header, verifies the access JWT,
+ * and returns { id: payload.sub } or null. Wired at module load time so auth
+ * is active as soon as the module is imported.
+ */
+const jwtResolver: UserResolver = (req: Request) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) return null;
+
+  const token = authHeader.slice(7); // strip "Bearer "
+  const payload = verifyAccessToken(token);
+  if (!payload) return null;
+
+  return { id: payload.sub };
+};
+
+// Active resolver — starts with the real JWT resolver (auth is now live).
+let userResolver: UserResolver = jwtResolver;
 
 /**
- * Wire real authentication here (call once at startup). Example:
- *   configureAuth((req) => verifyJwt(req.headers.authorization)?.sub ?? null);
+ * Override the resolver (used in tests to inject a fake user without a JWT).
+ *   configureAuth((req) => ({ id: "test-user-id" }));
  */
 export function configureAuth(resolver: UserResolver): void {
-    userResolver = resolver;
+  userResolver = resolver;
 }
 
-/** Restore the inert default resolver (used by tests). */
+/** Restore the default JWT resolver (called after each test that overrides it). */
 export function resetAuth(): void {
-    userResolver = () => null;
+  userResolver = jwtResolver;
 }
 
 /**
- * Guard requiring an authenticated user. Populates `req.user` from the server-side
- * resolver only. While inert it always yields 401, which safely disables the
- * association endpoint in production without removing its (fully implemented) logic.
+ * Guard requiring an authenticated user. Populates `req.user` from the
+ * server-side resolver only — never from req.body or the visitor cookie.
+ * Throws 401 when the resolver returns null.
  */
 export const requireAuth: RequestHandler = async (req, _res, next) => {
-    try {
-        const user = await userResolver(req);
-        if (!user) {
-            throw new UnauthorizedError(
-                "Authentication is required but has not been configured",
-            );
-        }
-        req.user = { id: user.id };
-        next();
-    } catch (err) {
-        next(err);
+  try {
+    const user = await userResolver(req);
+    if (!user) {
+      throw new UnauthorizedError("Valid access token required");
     }
+    req.user = { id: user.id };
+    next();
+  } catch (err) {
+    next(err);
+  }
 };
+

@@ -7,3 +7,4 @@ src/generated/
 # Jest coverage output
 coverage/
 */migrations/
+secret/

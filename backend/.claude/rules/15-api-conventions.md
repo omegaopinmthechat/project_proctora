@@ -31,6 +31,15 @@
 | `PATCH` | `/api/consent` | none | partial (≥1 optional category) | merged consent |
 | `GET` | `/api/visitors/me` | none | — | `{ visitorId, associated, consent }` |
 | `POST` | `/api/visitors/associate` | **requireAuth** | — (user id from server auth) | `{ associated: true, consent }` |
+| `POST` | `/api/auth/signup` | none | `{email, password, confirmPassword}` | 202 `{ status: "verification_required", email }` |
+| `POST` | `/api/auth/login` | none | `{email, password}` | `{ user, accessToken }` |
+| `POST` | `/api/auth/verify-code` | none | `{email, code}` | `{ user, accessToken }` |
+| `POST` | `/api/auth/resend-code` | none | `{email}` | `{ status: "code_sent" }` |
+| `GET` | `/api/auth/google` | none | — | redirects to Google |
+| `GET` | `/api/auth/google/callback` | none | — | `{ user, accessToken }` |
+| `POST` | `/api/auth/refresh` | none | — (reads refresh cookie) | `{ user, accessToken }` |
+| `POST` | `/api/auth/logout` | **requireAuth** | — | `{ ok: true }` |
+| `GET` | `/api/auth/me` | **requireAuth** | — | `{ user }` |
 
 > When you add, change, or remove an endpoint, update this table **and** the API
 > section of [`CLAUDE.md`](../../CLAUDE.md) in the same change (see

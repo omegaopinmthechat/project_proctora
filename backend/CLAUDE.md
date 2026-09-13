@@ -96,7 +96,10 @@ backend/
 │  ├─ routes/index.ts             ← /api aggregator (mounts visitorMiddleware + module routers)
 │  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
-└─ tests/                         ← Jest + Supertest (planned; see rule 14)
+└─ tests/
+   ├─ postman/
+   │  └─ postman_collection.json  ← Postman tests for the API
+   └─                             ← Jest + Supertest (planned; see rule 14)
 ```
 
 ## 5. Data model
@@ -106,9 +109,11 @@ account) with an **append-only audit log**; categories are validated JSON so new
 need no migration. See [`04-prisma-and-data.md`](.claude/rules/04-prisma-and-data.md)
 and [`07-consent.md`](.claude/rules/07-consent.md).
 
-- **`User`** — minimal placeholder (replace/merge with the real users table): `id`
-  (uuid PK), `email?` `@unique`, timestamps. Relations: `visitors[]`, `consentRecord?`,
-  `consentEvents[]`.
+- **`User`** — `id` (uuid PK), `username`, `email` `@unique`, `pictureUrl?`,
+  `occupation?`, `oauthProvider` (`email` | `google`), `lastLoggedInAt?`,
+  `firstLoginIp?`, `firstLoginBrowser?`, `firstLoginDevice?`, `deleted` (boolean, default false), timestamps.
+  Relations: `visitors[]`, `consentRecord?`, `consentEvents[]`, `refreshTokens[]`.
+- **`RefreshToken`** — `id` (uuid PK, `jti`), `tokenHash` `@unique`, `userId` FK, `expiresAt`, `revokedAt?`, `createdAt`.
 - **`AnonymousVisitor`** — **`id` (uuid PK) IS the `visitor_id` cookie value**;
   `userId?` (nullable FK, `onDelete: SetNull`); `createdAt`, `updatedAt`,
   `lastSeenAt`; `@@index([userId])`.
@@ -135,6 +140,15 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `PATCH` | `/api/consent` | none | partial (≥1 optional category) | merged consent |
 | `GET` | `/api/visitors/me` | none | — | `{ visitorId, associated, consent }` |
 | `POST` | `/api/visitors/associate` | **requireAuth** | — (user id from server auth only) | `{ associated: true, consent }` |
+| `POST` | `/api/auth/signup` | none | `{email, password, confirmPassword}` | 202 `{ status: "verification_required", email }` |
+| `POST` | `/api/auth/login` | none | `{email, password}` | `{ user, accessToken }` |
+| `POST` | `/api/auth/verify-code` | none | `{email, code}` | `{ user, accessToken }` |
+| `POST` | `/api/auth/resend-code` | none | `{email}` | `{ status: "code_sent" }` |
+| `GET` | `/api/auth/google` | none | — | redirects to Google |
+| `GET` | `/api/auth/google/callback` | none | — | `{ user, accessToken }` |
+| `POST` | `/api/auth/refresh` | none | — (reads refresh cookie) | `{ user, accessToken }` |
+| `POST` | `/api/auth/logout` | **requireAuth** | — | `{ ok: true }` |
+| `GET` | `/api/auth/me` | **requireAuth** | — | `{ user }` |
 
 Effective consent shape: `{ scope, status, preferences, policyVersion, decidedAt }`
 where `status ∈ PENDING | ACCEPTED | REJECTED | PARTIAL`.
@@ -157,6 +171,14 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `COOKIE_SAME_SITE` | no | `lax` | `lax`\|`strict`\|`none` |
 | `VISITOR_COOKIE_MAX_AGE` | no | `15552000` | seconds (180 days) |
 | `CORS_ORIGIN` | no | `*` | exact origin in prod |
+| `JWT_ACCESS_SECRET` | **yes** | — | signs short-lived access tokens |
+| `JWT_REFRESH_SECRET` | **yes** | — | signs long-lived refresh tokens |
+| `JWT_ACCESS_EXPIRES_IN` | no | `15m` | access token lifetime |
+| `JWT_REFRESH_EXPIRES_IN` | no | `7d` | refresh token lifetime |
+| `REFRESH_COOKIE_MAX_AGE` | no | `604800` | refresh cookie lifetime in seconds (7 days) |
+| `GOOGLE_CLIENT_ID` | **yes** | — | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | **yes** | — | Google OAuth client secret |
+| `GOOGLE_CALLBACK_URL` | no | `http://localhost:5000/api/auth/google/callback` | OAuth redirect URI |
 
 ## 8. Commands
 
@@ -185,7 +207,7 @@ pnpm db:studio           # prisma studio
    by zod at the edge).
 6. **`visitor_id` is never auth**; **user id never trusted from the client** — see the
    five non-negotiable rules in [`09-security.md`](.claude/rules/09-security.md).
-
+7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
 
 ## Feature Journal
@@ -202,6 +224,18 @@ pnpm db:studio           # prisma studio
 > **Files:** …
 > **Follow-ups:** …
 > ```
+
+### 2026-09-13 — Authentication module (JWT + Google OAuth)
+
+**Type:** feature
+**What & why:** Implemented a full authentication service including Google OAuth 2.0 and email/password sign-up/login. JWT access tokens (short-lived) and HttpOnly refresh tokens (long-lived) are issued upon successful authentication. A single `User` table holds both OAuth and email/password users with conflict guards in place.
+**AI decisions / fixes:**
+- **Data model:** Upgraded the placeholder `User` model to a production-ready schema with `username`, `email`, `pictureUrl`, `oauthProvider`, and device tracking fields. Added a `RefreshToken` model to track issued refresh tokens (stored as SHA-256 hashes, not raw tokens) for secure rotation and revocation.
+- **Seam wired:** Replaced the inert `userResolver` in `auth.middleware.ts` with `jwtResolver` that verifies the access token's signature and expiry, attaching the verified user `id` to `req.user`. Tests can still mock it via `configureAuth()`.
+- **Security:** Added strict Zod schemas for signup/login with `.strict()` to prevent body smuggling. Handled Passport Google strategy typing by explicitly letting TypeScript infer the `done` callback to avoid overload mismatch due to `passReqToCallback`. Placed the refresh token in an `HttpOnly`, `Strict` cookie scoped to `/api/auth` path.
+- **Rules applied:** Complied with rule 04 (Prisma operations inside repository), rule 03 (no res/req objects in service layer), and rule 08 (Authentication seam is used).
+**Files:** `prisma/schema.prisma`, `src/config/env.ts`, `src/modules/auth/*`, `src/middleware/auth.middleware.ts`, `src/routes/index.ts`, `src/types/http.d.ts`, `.env.example`.
+**Follow-ups:** The initial rate limiting was dropped from the scope per user request. 
 
 ### 2026-09-13 — Project ruleset + living CLAUDE.md
 
