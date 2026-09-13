@@ -1,26 +1,164 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-surface-tint: #715d00;
+  --color-on-secondary-container: #fffbff;
+  --color-on-secondary-fixed-variant: #5410c4;
+  --color-on-error-container: #93000a;
+  --color-secondary-container: #8353f4;
+  --color-surface-dim: #dcd8e5;
+  --color-on-surface-variant: #4d4632;
+  --color-outline-variant: #d0c6ab;
+  --color-error-container: #ffdad6;
+  --color-tertiary-fixed: #ffd9de;
+  --color-inverse-on-surface: #f3effc;
+  --color-background: #fcf8ff;
+  --color-on-primary-fixed-variant: #554500;
+  --color-primary-fixed-dim: #ebc300;
+  --color-secondary-fixed: #e9ddff;
+  --color-on-primary-container: #715c00;
+  --color-tertiary-fixed-dim: #ffb2be;
+  --color-surface-container-low: #f6f1ff;
+  --color-on-secondary: #ffffff;
+  --color-tertiary-container: #ffccd3;
+  --color-on-tertiary-fixed-variant: #900039;
+  --color-secondary: #6a35d9;
+  --color-surface-container: #f0ecf9;
+  --color-tertiary: #bc024c;
+  --color-surface-bright: #fcf8ff;
+  --color-surface-variant: #e5e0ee;
+  --color-on-error: #ffffff;
+  --color-on-tertiary-fixed: #400015;
+  --color-on-primary: #ffffff;
+  --color-on-background: #1c1a24;
+  --color-on-primary-fixed: #231b00;
+  --color-surface-container-highest: #e5e0ee;
+  --color-inverse-primary: #ebc300;
+  --color-on-secondary-fixed: #22005c;
+  --color-on-surface: #1c1a24;
+  --color-primary: #715d00;
+  --color-surface-container-lowest: #ffffff;
+  --color-on-tertiary-container: #bc024c;
+  --color-inverse-surface: #312f39;
+  --color-primary-fixed: #ffe177;
+  --color-surface: #fcf8ff;
+  --color-secondary-fixed-dim: #cfbcff;
+  --color-outline: #7f7760;
+  --color-error: #ba1a1a;
+  --color-on-tertiary: #ffffff;
+  --color-primary-container: #ffd51e;
+  --color-surface-container-high: #ebe6f4;
+
+  --radius-DEFAULT: 0.25rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-full: 9999px;
+
+  --spacing-gutter: 1.5rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-xl: 2.5rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-margin: 3rem;
+  --spacing-space-md: 1rem;
+  --spacing-margin-mobile: 1.25rem;
+  --spacing-gutter-sm: 1rem;
+
+  --font-headline-2xl: "Newsreader", serif;
+  --font-headline-md: "Newsreader", serif;
+  --font-label-md: "Plus Jakarta Sans", sans-serif;
+  --font-headline-lg: "Newsreader", serif;
+  --font-body-md: "Plus Jakarta Sans", sans-serif;
+  --font-label-lg: "Plus Jakarta Sans", sans-serif;
+  --font-headline-sm: "Newsreader", serif;
+  --font-body-lg: "Plus Jakarta Sans", sans-serif;
+  --font-label-sm: "Plus Jakarta Sans", sans-serif;
+  --font-body-xl: "Plus Jakarta Sans", sans-serif;
+  --font-headline-xl-mobile: "Newsreader", serif;
+  --font-body-sm: "Plus Jakarta Sans", sans-serif;
+  --font-headline-2xl-mobile: "Newsreader", serif;
+  --font-headline-xl: "Newsreader", serif;
+
+  --text-headline-2xl: 64px;
+  --text-headline-2xl--line-height: 72px;
+  --text-headline-2xl--letter-spacing: -0.02em;
+  --text-headline-2xl--font-weight: 500;
+
+  --text-headline-md: 28px;
+  --text-headline-md--line-height: 36px;
+  --text-headline-md--font-weight: 600;
+
+  --text-label-md: 14px;
+  --text-label-md--line-height: 18px;
+  --text-label-md--font-weight: 600;
+
+  --text-headline-lg: 36px;
+  --text-headline-lg--line-height: 44px;
+  --text-headline-lg--letter-spacing: -0.01em;
+  --text-headline-lg--font-weight: 600;
+
+  --text-body-md: 16px;
+  --text-body-md--line-height: 24px;
+  --text-body-md--font-weight: 400;
+
+  --text-label-lg: 16px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.01em;
+  --text-label-lg--font-weight: 700;
+
+  --text-headline-sm: 22px;
+  --text-headline-sm--line-height: 30px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 28px;
+  --text-body-lg--font-weight: 400;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.04em;
+  --text-label-sm--font-weight: 700;
+
+  --text-body-xl: 20px;
+  --text-body-xl--line-height: 32px;
+  --text-body-xl--font-weight: 400;
+
+  --text-headline-xl-mobile: 32px;
+  --text-headline-xl-mobile--line-height: 40px;
+  --text-headline-xl-mobile--letter-spacing: -0.01em;
+  --text-headline-xl-mobile--font-weight: 500;
+
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 20px;
+  --text-body-sm--font-weight: 400;
+
+  --text-headline-2xl-mobile: 40px;
+  --text-headline-2xl-mobile--line-height: 48px;
+  --text-headline-2xl-mobile--letter-spacing: -0.01em;
+  --text-headline-2xl-mobile--font-weight: 500;
+
+  --text-headline-xl: 48px;
+  --text-headline-xl--line-height: 56px;
+  --text-headline-xl--letter-spacing: -0.015em;
+  --text-headline-xl--font-weight: 500;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    overscroll-behavior: none;
+  }
+  main > :first-child {
+    margin-top: 0 !important;
+  }
+  main > :last-child {
+    margin-bottom: 0 !important;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+::-webkit-scrollbar {
+  display: none;
 }
