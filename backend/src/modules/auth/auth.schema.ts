@@ -12,6 +12,10 @@ export const signupSchema = z
       .min(8, "Password must be at least 8 characters")
       .max(128, "Password must be at most 128 characters"),
     confirmPassword: z.string(),
+    username: z.string().min(1, "Name is required").max(100, "Name must be at most 100 characters"),
+    occupation: z.union([z.literal("educator"), z.literal("student")], {
+      error: "Occupation must be 'educator' or 'student'",
+    }),
   })
   .strict()
   .refine((data) => data.password === data.confirmPassword, {

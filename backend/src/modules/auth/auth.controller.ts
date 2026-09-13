@@ -39,11 +39,18 @@ function clearRefreshCookie(res: import("express").Response): void {
  * Responds 202 with { data: { status: "verification_required", email } }.
  */
 export const signup: RequestHandler = async (req, res) => {
-  const { email, password } = req.body as { email: string; password: string };
+  const { email, password, username, occupation } = req.body as {
+    email: string;
+    password: string;
+    username: string;
+    occupation: string;
+  };
 
   const result = await authService.signup({
     email,
     password,
+    username,
+    occupation,
     ip: req.ip ?? null,
     userAgent: req.headers["user-agent"],
   });
@@ -136,7 +143,10 @@ export const googleCallback: RequestHandler = async (req, res) => {
 
   setRefreshCookie(res, tokens.refreshToken);
 
-  res.json({ data: { user, accessToken: tokens.accessToken } });
+  // Redirect to the frontend dashboard. Pass the access token in the URL
+  // fragment (#) — never sent to the server but readable by JS.
+  const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
+  res.redirect(`${frontendUrl}/dashboard#token=${tokens.accessToken}`);
 };
 
 /**

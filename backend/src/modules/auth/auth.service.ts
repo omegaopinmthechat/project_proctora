@@ -149,6 +149,8 @@ export function verifyAccessToken(raw: string): AccessTokenPayload | null {
 export async function signup(params: {
   email: string;
   password: string;
+  username: string;
+  occupation: string;
   ip: string | null;
   userAgent: string | undefined;
 }): Promise<{ status: "verification_required"; email: string }> {
@@ -167,7 +169,12 @@ export async function signup(params: {
   }
 
   const passwordHash = await bcrypt.hash(params.password, BCRYPT_ROUNDS);
-  const user = await authRepo.createEmailUser({ email: params.email, passwordHash });
+  const user = await authRepo.createEmailUser({
+    email: params.email,
+    passwordHash,
+    username: params.username,
+    occupation: params.occupation,
+  });
 
   // Generate 6-digit code
   const code = Math.floor(100000 + Math.random() * 900000).toString();

@@ -1,4 +1,13 @@
+"use client";
+import { useEffect, useState } from "react";
+
 export default function Home() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  useEffect(() => {
+    setIsLoggedIn(!!localStorage.getItem("accessToken"));
+  }, []);
+
   return (
     <main className="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]">
       <div className="flex flex-col w-full font-body-md text-on-surface">
@@ -35,9 +44,9 @@ export default function Home() {
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-16">
               <a
                 className="px-8 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all flex items-center gap-2 group"
-                href="/auth"
+                href={isLoggedIn ? "/dashboard" : "/auth"}
               >
-                <span>Create a Quiz with AI</span>
+                <span>{isLoggedIn ? "Go to Dashboard" : "Create a Quiz with AI"}</span>
                 <span className="material-symbols-outlined transition-transform group-hover:translate-x-1">
                   bolt
                 </span>
@@ -524,9 +533,9 @@ export default function Home() {
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-8">
               <a
                 className="px-10 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all"
-                href="/auth"
+                href={isLoggedIn ? "/dashboard" : "/auth"}
               >
-                Launch Your First Quiz Now — Free
+                {isLoggedIn ? "Go to Dashboard" : "Launch Your First Quiz Now — Free"}
               </a>
               <a
                 className="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all"

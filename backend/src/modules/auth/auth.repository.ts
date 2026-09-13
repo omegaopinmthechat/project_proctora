@@ -7,6 +7,8 @@ import type { User, RefreshToken, OAuthProvider } from "../../generated/prisma/c
 export interface CreateEmailUserParams {
   email: string;
   passwordHash: string;
+  username: string;
+  occupation: string;
 }
 
 export interface CreateOAuthUserParams {
@@ -52,6 +54,8 @@ export async function createEmailUser(
     data: {
       email: params.email,
       passwordHash: params.passwordHash,
+      username: params.username,
+      occupation: params.occupation,
       oauthProvider: "email",
     },
   });

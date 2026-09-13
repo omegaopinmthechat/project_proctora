@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+<!-- STITCH_SVG_START:ANIMATION_18 class="fixed inset-0 w-full h-full" --><div class="fixed inset-0 w-full h-full" id="animated-svg-ANIMATION_18" style="display:block;"><svg height="100%" style="background:transparent; overflow:visible;" viewbox="0 0 500 420" width="100%" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<style>
+      @keyframes floaty {
+        0%, 100% { transform: translateY(0px) rotate(0deg); }
+        50% { transform: translateY(-8px) rotate(1deg); }
+      }
+      @keyframes pencilWiggle {
+        0%, 100% { transform: rotate(0deg); }
+        25% { transform: rotate(-12deg); }
+        75% { transform: rotate(8deg); }
+      }
+      @keyframes steamPulse {
+        0% { opacity: 0.2; transform: translateY(0) scale(0.9); }
+        50% { opacity: 0.8; transform: translateY(-10px) scale(1.1); }
+        100% { opacity: 0.2; transform: translateY(-20px) scale(0.9); }
+      }
+      @keyframes blink {
+        0%, 90%, 100% { transform: scaleY(1); }
+        95% { transform: scaleY(0.1); }
+      }
+      @keyframes sparkle {
+        0%, 100% { transform: scale(0.8) rotate(0deg); opacity: 0.3; }
+        50% { transform: scale(1.2) rotate(45deg); opacity: 1; }
+      }
+      @keyframes gearSpin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      @keyframes paperSlide {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
+      }
+      .char-body { animation: floaty 4s ease-in-out infinite; transform-origin: center bottom; }
+      .arm-drawing { animation: pencilWiggle 1.8s ease-in-out infinite; transform-origin: 220px 240px; }
+      .steam-1 { animation: steamPulse 2.8s ease-in-out infinite; transform-origin: center; }
+      .steam-2 { animation: steamPulse 3.2s ease-in-out infinite 0.9s; transform-origin: center; }
+      .eye-blink { animation: blink 4s infinite; transform-origin: center; }
+      .sparkle-star { animation: sparkle 2.2s infinite ease-in-out; transform-origin: center; }
+      .gear-turn { animation: gearSpin 8s linear infinite; transform-origin: center; }
+      .paper-card { animation: paperSlide 3.5s ease-in-out infinite; }
+    </style>
+<!-- Soft Watercolor-like shadow filter -->
+<filter height="130%" id="softShadow" width="130%" x="-10%" y="-10%">
+<fedropshadow dx="0" dy="6" flood-color="#5003c0" flood-opacity="0.12" stddeviation="6"></fedropshadow>
+</filter>
+</defs>
+<!-- Background Ambient Shapes & Construction Elements (Mailchimp style ink doodles) -->
+<g class="gear-turn" style="transform-origin: 410px 80px;">
+<circle cx="410" cy="80" fill="#FFF8D6" r="28" stroke="#1E1926" stroke-dasharray="6,4" stroke-width="2.5"></circle>
+<circle cx="410" cy="80" fill="#FFD51E" r="10" stroke="#1E1926" stroke-width="2.5"></circle>
+</g>
+<!-- Floating Sparkles / AI Magic -->
+<g class="sparkle-star" style="transform-origin: 90px 110px;">
+<path d="M90,95 L93,106 L104,110 L93,114 L90,125 L87,114 L76,110 L87,106 Z" fill="#FFD51E" stroke="#1E1926" stroke-width="2"></path>
+</g>
+<g class="sparkle-star" style="transform-origin: 430px 180px; animation-delay: 1.1s;">
+<path d="M430,170 L432,177 L439,180 L432,183 L430,190 L428,183 L421,180 L428,177 Z" fill="#FF467A" stroke="#1E1926" stroke-width="1.8"></path>
+</g>
+<g class="sparkle-star" style="transform-origin: 70px 220px; animation-delay: 0.6s;">
+<path d="M70,212 L72,217 L78,220 L72,223 L70,228 L68,223 L62,220 L68,217 Z" fill="#5003C0" stroke="#1E1926" stroke-width="1.8"></path>
+</g>
+<!-- Cute floating clouds with gentle ink lines -->
+<g opacity="0.85" transform="translate(40, 50)">
+<path d="M30 40 C20 40 10 48 10 58 C10 68 20 75 35 75 C42 75 70 75 80 75 C92 75 100 66 100 55 C100 45 92 37 82 37 C80 27 70 20 58 20 C46 20 36 28 30 40 Z" fill="#F5EEFF" stroke="#1E1926" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+<circle cx="46" cy="50" fill="#1E1926" r="2.5"></circle>
+<circle cx="64" cy="50" fill="#1E1926" r="2.5"></circle>
+<path d="M50 56 Q55 60 60 56" fill="none" stroke="#1E1926" stroke-linecap="round" stroke-width="2"></path>
+</g>
+<!-- Ground / Desk Platform in soft watercolor wash and ink -->
+<ellipse cx="250" cy="380" fill="#EAE0FF" opacity="0.6" rx="190" ry="24"></ellipse>
+<ellipse cx="250" cy="378" fill="#DDD0FF" opacity="0.7" rx="140" ry="14"></ellipse>
+<!-- Coffee Mug steaming with "PRO" on desk -->
+<g transform="translate(90, 310)">
+<!-- Mug Body -->
+<rect fill="#FFFFFF" height="42" rx="6" stroke="#1E1926" stroke-width="2.5" width="34" x="0" y="20"></rect>
+<path d="M34 28 C42 28 44 44 34 46" fill="none" stroke="#1E1926" stroke-linecap="round" stroke-width="2.5"></path>
+<rect fill="#FFD51E" height="8" rx="3" width="24" x="5" y="32"></rect>
+<!-- Steam -->
+<path class="steam-1" d="M12 14 Q8 6 13 0" fill="none" stroke="#AB03A9" stroke-linecap="round" stroke-width="2"></path>
+<path class="steam-2" d="M22 16 Q26 8 20 2" fill="none" stroke="#5003C0" stroke-linecap="round" stroke-width="2"></path>
+</g>
+<!-- Work In Progress Draft Papers on desk -->
+<g class="paper-card" transform="translate(340, 290)">
+<!-- Back paper -->
+<rect fill="#FFFCEB" height="85" rx="5" stroke="#1E1926" stroke-width="2" transform="rotate(12 45 52)" width="70" x="10" y="10"></rect>
+<!-- Front quiz paper with checkmarks -->
+<rect fill="#FFFFFF" height="88" rx="5" stroke="#1E1926" stroke-width="2.5" transform="rotate(-6 36 44)" width="72" x="0" y="0"></rect>
+<!-- Header banner on paper -->
+<rect fill="#5003C0" height="6" rx="2" transform="rotate(-6 36 44)" width="40" x="8" y="12"></rect>
+<!-- Simulated quiz lines -->
+<line stroke="#999" stroke-linecap="round" stroke-width="2" transform="rotate(-6 36 44)" x1="8" x2="48" y1="26" y2="26"></line>
+<line stroke="#999" stroke-linecap="round" stroke-width="2" transform="rotate(-6 36 44)" x1="8" x2="56" y1="36" y2="36"></line>
+<!-- Cute checkmark -->
+<path d="M12 50 L16 54 L26 44" fill="none" stroke="#22C55E" stroke-linecap="round" stroke-width="2.5" transform="rotate(-6 36 44)"></path>
+<line stroke="#1E1926" stroke-linecap="round" stroke-width="2" transform="rotate(-6 36 44)" x1="30" x2="58" y1="50" y2="50"></line>
+<!-- AI badge stamp on paper -->
+<circle cx="50" cy="70" fill="#FFD51E" r="10" stroke="#1E1926" stroke-width="1.8" transform="rotate(-6 36 44)"></circle>
+<text fill="#1E1926" font-family="sans-serif" font-size="9" font-weight="900" transform="rotate(-6 36 44)" x="44" y="74">AI</text>
+</g>
+<!-- THE MAIN WORK-IN-PROGRESS CHARACTER (Mailchimp style ink & watercolor mascot) -->
+<g class="char-body">
+<!-- Character Drop Shadow -->
+<ellipse cx="245" cy="366" fill="#3D0075" opacity="0.25" rx="65" ry="12"></ellipse>
+<!-- Cute Potato / Marshmallow Body shape -->
+<path d="M 180 340 
+             C 150 330 140 280 145 230 
+             C 150 170 180 130 240 128 
+             C 305 126 345 170 345 235 
+             C 345 295 330 335 295 348 
+             C 260 360 210 355 180 340 Z" fill="#FAF8F5" stroke="#1E1926" stroke-linejoin="round" stroke-width="3.5"></path>
+<!-- Watercolor ink-wash belly tint -->
+<path d="M 175 250 
+             C 170 290 200 335 250 335 
+             C 300 335 325 295 325 250 
+             C 310 270 280 285 245 285 
+             C 210 285 185 270 175 250 Z" fill="#EFEBDE" opacity="0.6"></path>
+<!-- Graduation Cap / Scholar Hat (angled playfully) -->
+<g transform="translate(195, 60)">
+<!-- Cap base skull band -->
+<ellipse cx="45" cy="68" fill="#1E1926" rx="28" ry="10"></ellipse>
+<!-- Diamond mortarboard top -->
+<polygon fill="#2A1B4E" points="45,30 96,52 45,74 -6,52" stroke="#1E1926" stroke-width="3"></polygon>
+<!-- Yellow button center -->
+<circle cx="45" cy="52" fill="#FFD51E" r="5" stroke="#1E1926" stroke-width="2"></circle>
+<!-- Tassel swaying -->
+<path d="M 45 52 Q 20 68 18 84" fill="none" stroke="#FFD51E" stroke-linecap="round" stroke-width="2.5"></path>
+<polygon fill="#FFD51E" points="14,84 22,84 20,96 16,96" stroke="#1E1926" stroke-width="1.5"></polygon>
+</g>
+<!-- Big Expressive Googly Eyes -->
+<!-- Left Eye -->
+<g class="eye-blink" style="transform-origin: 208px 200px;">
+<ellipse cx="208" cy="200" fill="#FFFFFF" rx="26" ry="30" stroke="#1E1926" stroke-width="3.5"></ellipse>
+<!-- Pupil looking down toward desk with laser focus -->
+<ellipse cx="214" cy="210" fill="#1E1926" rx="15" ry="17"></ellipse>
+<circle cx="210" cy="204" fill="#FFFFFF" r="5"></circle>
+<circle cx="221" cy="216" fill="#FFFFFF" r="2.5"></circle>
+</g>
+<!-- Right Eye -->
+<g class="eye-blink" style="transform-origin: 268px 200px;">
+<ellipse cx="268" cy="200" fill="#FFFFFF" rx="26" ry="30" stroke="#1E1926" stroke-width="3.5"></ellipse>
+<!-- Pupil looking down toward work -->
+<ellipse cx="264" cy="210" fill="#1E1926" rx="15" ry="17"></ellipse>
+<circle cx="260" cy="204" fill="#FFFFFF" r="5"></circle>
+<circle cx="271" cy="216" fill="#FFFFFF" r="2.5"></circle>
+</g>
+<!-- Rosy Cheek blushes -->
+<ellipse cx="178" cy="236" fill="#FF467A" opacity="0.45" rx="10" ry="6"></ellipse>
+<ellipse cx="298" cy="236" fill="#FF467A" opacity="0.45" rx="10" ry="6"></ellipse>
+<!-- Concentrated Cute Tongue / Smile (in-the-zone expression) -->
+<path d="M 232 238 Q 238 244 246 238" fill="none" stroke="#1E1926" stroke-linecap="round" stroke-width="3"></path>
+<path d="M 240 240 Q 244 252 248 244" fill="#FF467A" stroke="#1E1926" stroke-width="1.5"></path>
+<!-- Cute little feet tucked under -->
+<ellipse cx="190" cy="352" fill="#FAF8F5" rx="20" ry="10" stroke="#1E1926" stroke-width="3" transform="rotate(-5 190 352)"></ellipse>
+<ellipse cx="295" cy="352" fill="#FAF8F5" rx="20" ry="10" stroke="#1E1926" stroke-width="3" transform="rotate(5 295 352)"></ellipse>
+<!-- Left hand resting on paper clip / draft folder -->
+<path d="M 160 255 C 150 280 170 305 195 305" fill="none" stroke="#1E1926" stroke-linecap="round" stroke-width="3.5"></path>
+<!-- Active Right Hand holding big yellow pencil drafting exam questions -->
+<g class="arm-drawing">
+<!-- Arm reach -->
+<path d="M 285 245 C 310 255 315 285 295 305" fill="none" stroke="#1E1926" stroke-linecap="round" stroke-width="3.5"></path>
+<!-- Giant Stylus / Pencil -->
+<g transform="translate(285, 260) rotate(45)">
+<!-- Pencil wood/body -->
+<rect fill="#FFD51E" height="60" rx="2" stroke="#1E1926" stroke-width="2.5" width="14" x="0" y="0"></rect>
+<!-- Pink eraser on top -->
+<rect fill="#FF467A" height="12" rx="3" stroke="#1E1926" stroke-width="2.5" width="14" x="0" y="-12"></rect>
+<rect fill="#CBD5E1" height="4" stroke="#1E1926" stroke-width="1.5" width="14" x="0" y="-3"></rect>
+<!-- Pencil tip -->
+<polygon fill="#FEE2E2" points="0,60 14,60 7,74" stroke="#1E1926" stroke-width="2"></polygon>
+<polygon fill="#1E1926" points="4,68 10,68 7,74"></polygon>
+</g>
+<!-- Hand grip fingers -->
+<circle cx="295" cy="285" fill="#FAF8F5" r="9" stroke="#1E1926" stroke-width="2.5"></circle>
+</g>
+<!-- Floating Thought / WIP Bubble: "WIP · AI Generating Distractors..." -->
+<g filter="url(#softShadow)" transform="translate(230, 95)">
+<rect fill="#5003C0" height="36" rx="18" stroke="#FFD51E" stroke-width="2" width="175" x="0" y="0"></rect>
+<!-- Pulsing yellow status dot -->
+<circle cx="18" cy="18" fill="#FFD51E" r="5">
+<animate attributename="opacity" dur="1.5s" repeatcount="indefinite" values="1;0.4;1"></animate>
+</circle>
+<text fill="#FFFFFF" font-family="sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.2" x="32" y="22">GENERATING QUIZ · 74%</text>
+<!-- Bubble tail -->
+<polygon fill="#5003C0" points="30,36 38,44 44,36"></polygon>
+</g>
+</g>
+</svg></div><!-- STITCH_SVG_END:ANIMATION_18 -->
+</body>
+</html>
