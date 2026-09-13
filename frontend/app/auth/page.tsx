@@ -391,7 +391,7 @@ function AuthContent() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden border-2 border-on-surface shadow-[6px_6px_0px_#1c1a24]">
               {/*  Left Panel (5 Cols) — Brand/Assurance  */}
-              <div className="lg:col-span-5 p-8 lg:p-10 bg-surface-container relative overflow-hidden flex flex-col gap-6">
+              <div className="lg:col-span-5 p-8 lg:p-10 bg-primary-container relative overflow-hidden flex flex-col gap-6">
                 {/*  Decorative Background Ellipse  */}
                 <div className="absolute -bottom-12 -right-12 w-48 h-48 bg-secondary/10 rounded-full blur-2xl pointer-events-none"></div>
                 <div className="relative z-10 space-y-5">
