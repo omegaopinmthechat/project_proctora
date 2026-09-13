@@ -546,7 +546,7 @@ function AuthContent() {
                           fill="#34A853"
                         ></path>
                       </svg>
-                      <span>Continue with Google Academic</span>
+                      <span>Continue with Google</span>
                     </a>
                     {/*  Divider  */}
                     <div className="relative flex items-center justify-center my-4">
