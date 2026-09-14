@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { getValidToken, setAccessToken } from "../../lib/auth";
 
 // ─── API helper ──────────────────────────────────────────────────────────────
 
@@ -123,7 +124,7 @@ function VerifyCodeScreen({
     }
     const data = result.data as { accessToken?: string };
     if (data?.accessToken) {
-      localStorage.setItem("accessToken", data.accessToken);
+      setAccessToken(data.accessToken);
     }
     setSuccess("Email verified! Redirecting…");
     setTimeout(() => {
@@ -248,9 +249,12 @@ function AuthContent() {
   );
 
   useEffect(() => {
-    if (localStorage.getItem("accessToken")) {
-      window.location.href = "/dashboard";
-    }
+    // If the user already has a valid session (access token in localStorage
+    // OR a valid refresh cookie), skip the login form and go straight to the
+    // dashboard. getValidToken() handles the silent refresh transparently.
+    getValidToken().then((token) => {
+      if (token) window.location.href = "/dashboard";
+    });
     if (tabParam === "login" || tabParam === "signup") setTab(tabParam);
   }, [tabParam]);
 
@@ -307,7 +311,7 @@ function AuthContent() {
       user?: { username?: string };
     };
     if (data?.accessToken) {
-      localStorage.setItem("accessToken", data.accessToken);
+      setAccessToken(data.accessToken);
     }
     setFormSuccess(`Welcome back! Redirecting…`);
     setTimeout(() => {

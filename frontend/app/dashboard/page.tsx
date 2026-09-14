@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { getValidToken, clearAccessToken, setAccessToken } from "../../lib/auth";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 
@@ -22,8 +23,11 @@ export default function DashboardPage() {
   const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "success" | "already" | "error">("idle");
 
   const handleNotifyMe = async () => {
-    const accessToken = localStorage.getItem("accessToken");
-    if (!accessToken) return;
+    const accessToken = await getValidToken();
+    if (!accessToken) {
+      router.replace("/auth?tab=login");
+      return;
+    }
     
     setNotifyStatus("loading");
     try {
@@ -55,48 +59,50 @@ export default function DashboardPage() {
       const hash = window.location.hash;
       if (hash.startsWith("#token=")) {
         const token = hash.slice("#token=".length);
-        localStorage.setItem("accessToken", token);
+        setAccessToken(token);
         // Clean URL
         window.history.replaceState(null, "", window.location.pathname);
       }
     }
 
-    // Fetch user profile
-    const accessToken = localStorage.getItem("accessToken");
-    if (!accessToken) {
-      router.replace("/auth?tab=login");
-      return;
-    }
+    // Fetch user profile — silently refresh the access token if needed
+    (async () => {
+      const accessToken = await getValidToken();
+      if (!accessToken) {
+        router.replace("/auth?tab=login");
+        return;
+      }
 
-    fetch(`${API}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      credentials: "include",
-    })
-      .then((r) => r.json())
-      .then((json) => {
+      try {
+        const r = await fetch(`${API}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          credentials: "include",
+        });
+        const json = await r.json();
         if (json?.data?.user) {
           setUser(json.data.user);
         } else {
-          // Token invalid – clear and redirect
-          localStorage.removeItem("accessToken");
+          // Token invalid even after refresh – clear and redirect
+          clearAccessToken();
           router.replace("/auth?tab=login");
         }
-      })
-      .catch(() => {
-        localStorage.removeItem("accessToken");
+      } catch {
+        clearAccessToken();
         router.replace("/auth?tab=login");
-      })
-      .finally(() => setLoading(false));
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [router]);
 
   const handleLogout = async () => {
-    const accessToken = localStorage.getItem("accessToken");
+    const accessToken = await getValidToken();
     await fetch(`${API}/api/auth/logout`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken ?? ""}` },
       credentials: "include",
     });
-    localStorage.removeItem("accessToken");
+    clearAccessToken();
     router.replace("/auth?tab=login");
   };
 
