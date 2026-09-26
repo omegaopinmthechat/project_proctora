@@ -1,4 +1,4 @@
-// Prisma schema — anonymous visitor tracking + cookie consent + authentication.
+// Prisma schema — anonymous visitor tracking + cookie consent + authentication + quiz service.
 // Prisma 7.10: new `prisma-client` generator (ESM) + node-postgres driver adapter.
 // NOTE (v7): the datasource connection URL is configured in ../prisma.config.ts,
 // not in this block. Run `pnpm db:generate` after editing this file.
@@ -33,6 +33,26 @@ enum ConsentScope {
 enum OAuthProvider {
   email // email + password signup
   google // Google OAuth 2.0
+}
+
+enum QuestionType {
+  MCQ
+  Subjective
+  Coding
+}
+
+enum QuizStatus {
+  draft
+  published
+  closed
+  archived
+}
+
+enum AttemptStatus {
+  in_progress
+  submitted
+  auto_submitted
+  timed_out
 }
 
 /// Production users table. Replaces the original placeholder model.
@@ -71,6 +91,11 @@ model User {
   consentEvents ConsentEvent[]
   refreshTokens RefreshToken[]
   notifications Notification[]
+
+  quizzesCreated     Quiz[]        @relation("QuizCreater")
+  quizAttempts       QuizAttempt[]
+  certificatesEarned Certificate[] @relation("CertificateUser")
+  certificatesIssued Certificate[] @relation("CertificateCreater")
 
   @@index([email])
 }
@@ -163,4 +188,170 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A quiz definition created by a User. One quiz can produce many
+/// QuizAttempts (one per user per attempt) and many Certificates.
+model Quiz {
+  id                    String     @id @default(uuid())
+  createrId             String
+  createrEmail          String // denormalized from User; keep in sync via app logic, not source of truth
+  quizName              String
+  status                QuizStatus @default(draft)
+  questionTimed         Boolean    @default(false)
+  perQuestionTime       Int? // seconds; set when questionTimed = true
+  quizTime              Int // total quiz duration, seconds
+  quizStartDateTime     DateTime?
+  activeTillDateTime    DateTime?
+  fullScreenTest        Boolean    @default(false)
+  certificate           Boolean    @default(false)
+  passingPercentage     Float? // required if certificate = true
+  proctorLevel          Int?       @default(0) // proctoring strictness: 0 = none
+  maxAttempts           Int?       @default(1)
+  shuffleQuestions      Boolean    @default(false)
+  shuffleOptions        Boolean    @default(false)
+  showResultImmediately Boolean    @default(false)
+  showCorrectAnswers    Boolean    @default(false)
+  domainAllowed         String? // e.g. "gmail.com", "vitapstudent.ac.in"
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  creater      User          @relation("QuizCreater", fields: [createrId], references: [id], onDelete: Cascade)
+  questions    Question[]
+  invites      QuizInvite[]
+  attempts     QuizAttempt[]
+  certificates Certificate[]
+
+  @@index([createrId])
+}
+
+/// One row per invited email address. Queryable alternative to a JSON blob.
+model QuizInvite {
+  id     String @id @default(uuid())
+  quizId String
+  email  String
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, email])
+  @@index([quizId])
+}
+
+model Question {
+  id            String       @id @default(uuid())
+  quizId        String
+  question      String
+  questionType  QuestionType
+  marks         Float        @default(1)
+  negativeMarks Float?       @default(0)
+  sequence      Int? // question order, used when shuffleQuestions = false
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  quiz            Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answer          Answer?
+  codingTestCases CodingTestCase[]
+  responses       UserResponse[]
+
+  @@index([quizId])
+}
+
+/// Handles MCQ directly. Subjective uses modelAnswer as a grading
+/// reference; Coding uses the separate CodingTestCase table instead.
+model Answer {
+  id            String   @id @default(uuid())
+  questionId    String   @unique
+  options       Json? // MCQ only — array of option objects
+  correctOption String? // MCQ only — the correct option identifier
+  modelAnswer   String? // Subjective only — reference answer / rubric
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model CodingTestCase {
+  id             String  @id @default(uuid())
+  questionId     String
+  input          String
+  expectedOutput String
+  isSample       Boolean @default(false) // shown to the user vs. hidden grading case
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+/// One row per user per attempt at a quiz. Nothing currently tracks that a
+/// user actually took a quiz — this is that record.
+model QuizAttempt {
+  id          String        @id @default(uuid())
+  quizId      String
+  userId      String
+  status      AttemptStatus @default(in_progress)
+  startedAt   DateTime      @default(now())
+  submittedAt DateTime?
+  score       Float?
+  maxScore    Float?
+  passed      Boolean?
+
+  quiz        Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses   UserResponse[]
+  certificate Certificate?
+  proctorLogs ProctoringLog[]
+
+  @@index([quizId])
+  @@index([userId])
+}
+
+/// One row per question answered within an attempt.
+model UserResponse {
+  id              String    @id @default(uuid())
+  attemptId       String
+  questionId      String
+  submittedAnswer String? // MCQ: selected option id; Subjective: text; Coding: submitted code
+  isCorrect       Boolean? // null until graded — Subjective/Coding may need manual grading
+  marksAwarded    Float?
+  gradedBy        String? // userId of the grader, for manual grading
+  gradedAt        DateTime?
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}
+
+model Certificate {
+  id             String   @id @default(uuid())
+  quizId         String
+  attemptId      String?  @unique // which attempt earned this
+  examName       String
+  certificateUrl String
+  userId         String
+  quizCreaterId  String
+  userEmail      String
+  issuedAt       DateTime @default(now())
+
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  attempt QuizAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  user    User         @relation("CertificateUser", fields: [userId], references: [id], onDelete: Cascade)
+  creater User         @relation("CertificateCreater", fields: [quizCreaterId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+  @@index([userId])
+}
+
+/// Records proctoring events during a quiz attempt.
+/// The fullScreenTest boolean on Quiz tells you proctoring is on, but
+/// nothing records what happened during proctoring without this table.
+model ProctoringLog {
+  id         String   @id @default(uuid())
+  attemptId  String
+  eventType  String // "tab_switch" | "face_not_detected" | "multiple_faces" | "screenshot" | ...
+  metadata   Json?
+  occurredAt DateTime @default(now())
+
+  attempt QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
 }
