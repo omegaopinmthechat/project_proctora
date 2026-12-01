@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 import { AppError } from "../core/errors/index.js";
+import { RateLimitedError } from "../modules/quiz/quiz.errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { logger } from "../core/logger/logger.js";
 import { isProduction } from "../config/env.js";
@@ -35,6 +36,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
         code = err.code;
         message = err.message;
         details = err.details;
+        if (err instanceof RateLimitedError) {
+            res.setHeader("Retry-After", String(err.retryAfter));
+        }
     } else if (err instanceof ZodError) {
         statusCode = 400;
         code = "VALIDATION_ERROR";

@@ -225,6 +225,39 @@ pnpm db:studio           # prisma studio
 > **Follow-ups:** …
 > ```
 
+### 2025-07-14 — M2: Backend foundations (quiz feature)
+
+**Type:** feature
+**What & why:** Implemented all backend foundations for the quiz feature: constants, Zod schemas, error classes, idempotency middleware, rate limiting, pagination, revision checking, and four pure helpers (scoring, snapshot, access, order).
+**AI decisions / fixes:**
+- Created `quiz.constants.ts` with all magic numbers (duration bounds, option counts, pagination limits).
+- Created comprehensive Zod schemas in `quiz.schema.ts` with timing refinement (§4.1) and option validation (§4.2/O5).
+- Extended `AppError` with all quiz-specific error codes from §5.5 in `quiz.errors.ts`.
+- Built `idempotency.ts` middleware that checks/stores idempotency keys in Postgres, replays identical requests, rejects reused keys with different bodies.
+- Built `rateLimit.ts` middleware with Postgres-backed fixed‑window limiting; returns 429 with `Retry‑After` header.
+- Added `pagination.ts` and `revision.ts` utility helpers.
+- Created four pure helpers (no Express/Prisma imports): `scoring.ts` (all‑or‑nothing scoring), `snapshot.ts` (QuizVersion snapshot builder), `access.ts` (eligibility check), `order.ts` (crypto‑random shuffle).
+- Updated `errorHandler.ts` to emit `Retry‑After` header for `RateLimitedError`.
+- Updated `app.ts` with 2 MB body‑limit for `/api/quizzes` and `/api/attempts` routes (O2).
+- All files pass `pnpm typecheck`.
+**Files:** `src/modules/quiz/quiz.constants.ts`, `quiz.schema.ts`, `quiz.errors.ts`; `src/middleware/idempotency.ts`, `rateLimit.ts`; `src/core/utils/pagination.ts`, `revision.ts`; `src/modules/quiz/scoring.ts`, `snapshot.ts`, `access.ts`, `order.ts`; `src/middleware/errorHandler.ts`, `src/app.ts`.
+**Follow-ups:** M3 (Quiz authoring API) is blocked by O7.
+
+### 2025-07-14 — M0: Discovery & repo conformance (quiz feature)
+
+**Type:** docs
+**What & why:** Executed M0 of the quiz feature spec. Discovered the real repo state, filled §8.1 (frontend stack) and §11 (AppError hierarchy, auth shape) in `quiz_service.md`, and updated two stale rule files.
+**AI decisions / fixes:**
+- `01-scope-and-boundaries.md` rewritten: project is now full-stack (backend + Next.js frontend).
+- `08-authentication-seam.md` rewritten: reflects the live `jwtResolver` (not the old inert seam description).
+- §8.1 filled: Next.js 16 App Router, TypeScript strict, Tailwind 4, no UI lib, no test runner installed.
+- §11 filled: AppError subclasses, error codes, `requireAuth` import path, `req.user` shape.
+- ⚠️ Flagged: `frontend/lib/auth.ts` stores access token in `localStorage` — this conflicts with §8.2 (in-memory only). Must be fixed in M8.
+- ⚠️ Flagged: No unit-test runner installed in the frontend — user must confirm which to install before M13.
+- Presented all O1–O13 open decisions to the user for confirmation.
+**Files:** `workflows/ai/quiz_service.md`, `backend/.claude/rules/01-scope-and-boundaries.md`, `backend/.claude/rules/08-authentication-seam.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User must confirm O1–O13 before M1 can start. User must pick a frontend unit-test runner.
+
 ### 2026-09-13 — Notifications module (waitlist/subscribe)
 
 **Type:** feature

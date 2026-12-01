@@ -1,55 +1,63 @@
 # 08 — Authentication Seam
 
-**Status:** Enforced (JWT auth implemented) · **Applies to:** `src/middleware/auth.middleware.ts`, `src/modules/visitors/visitor.controller.ts`, `src/modules/auth/*`
+**Status:** Enforced (JWT auth live) · **Applies to:** `src/middleware/auth.middleware.ts`, all authenticated routes, `src/modules/auth/*`
 
 ## Rule
 
-- **Authentication is wired via JWT.** The system uses stateless JWT access tokens (short-lived) and HttpOnly refresh tokens.
-- Authenticated routes MUST be gated behind the **pluggable `requireAuth` seam** in
-  [`src/middleware/auth.middleware.ts`](../../src/middleware/auth.middleware.ts). The seam uses the `jwtResolver` by default which extracts the Bearer token, verifies it, and returns the payload's `sub` as the user ID.
-- The authenticated user id MUST be produced **only** by the resolver
-  (`configureAuth(resolver)`) and exposed as `req.user.id`. Controllers read
-  `req.user!.id` — they MUST NOT read a user id from the request body, query, params,
-  or the `visitor_id` cookie. See [09-security.md](09-security.md) rule #2.
-- The `configureAuth` and `resetAuth` functions are retained for testing, allowing tests to override the resolver and bypass JWT verification when needed.
+- **Authentication is wired via JWT.** The system uses stateless JWT access tokens
+  (short-lived, Bearer header) and HttpOnly refresh tokens (long-lived, cookie).
+- Authenticated routes MUST be gated behind `requireAuth` in
+  [`src/middleware/auth.middleware.ts`](../../src/middleware/auth.middleware.ts).
+- The active resolver is `jwtResolver` (default at module load). It reads the
+  `Authorization: Bearer <token>` header, calls `verifyAccessToken`, and returns
+  `{ id: payload.sub }` or `null`.
+- The authenticated user id MUST be produced **only** by the resolver and exposed as
+  `req.user.id`. Controllers read `req.user!.id`. They MUST NOT read a user id from
+  the request body, query, params, or any cookie.
+- `configureAuth(resolver)` and `resetAuth()` are retained for tests to inject a fake
+  user without a real JWT.
 
 ## Why
 
-- Forcing the user id to come from the server-side resolver (never the client) is the
-  single most important defense against privilege escalation in this system.
-- Maintaining the seam abstraction allows tests to remain fast and decoupled from JWT signing logic.
+Forcing the user id to come from the server-side resolver (never the client) is the
+single most important defense against privilege escalation. The seam abstraction keeps
+tests fast and decoupled from JWT signing.
 
 ## How it's implemented
 
 ```ts
-export type UserResolver =
-  (req: Request) => Promise<{ id: string } | null> | { id: string } | null;
+// Default resolver — active at runtime
+const jwtResolver: UserResolver = (req) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const payload = verifyAccessToken(authHeader.slice(7));
+  if (!payload) return null;
+  return { id: payload.sub };
+};
 
-let userResolver: UserResolver = () => null;          // inert by default
+let userResolver: UserResolver = jwtResolver;
+
 export function configureAuth(resolver: UserResolver) { userResolver = resolver; }
-export function resetAuth() { userResolver = () => null; }   // used by tests
+export function resetAuth() { userResolver = jwtResolver; }  // restores real JWT resolver
 
 export const requireAuth: RequestHandler = async (req, _res, next) => {
   try {
     const user = await userResolver(req);
-    if (!user) throw new UnauthorizedError();
+    if (!user) throw new UnauthorizedError("Valid access token required");
     req.user = { id: user.id };
     next();
   } catch (err) { next(err); }
 };
 ```
 
-- `POST /api/visitors/associate` is the only route behind `requireAuth` today.
-- Tests inject a fake user via `configureAuth` and clear it with `resetAuth`.
-
 ## Do
 
-- ✅ Gate any future authenticated route with `requireAuth`.
-- ✅ Read the user id as `req.user!.id` inside the guarded controller.
-- ✅ Wire real auth by implementing a `UserResolver` and calling `configureAuth` at boot.
+- ✅ Gate every authenticated route with `requireAuth`.
+- ✅ Read the user id as `req.user!.id` inside guarded controllers.
+- ✅ Use `configureAuth` / `resetAuth` in tests only.
 
 ## Don't
 
-- ❌ Add JWT/session/password logic to this repo while auth is deferred.
-- ❌ Read `userId` from `req.body`/`req.query`/`req.params`/cookie.
-- ❌ Make `requireAuth` "pass through" for convenience — inert means 401, not allow-all.
+- ❌ Read `userId` from `req.body` / `req.query` / `req.params` / any cookie.
+- ❌ Make `requireAuth` pass-through for convenience — no resolver result means 401.
+- ❌ Store or log raw JWT tokens.

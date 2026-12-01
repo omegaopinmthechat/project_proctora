@@ -139,14 +139,6 @@ export default function DashboardPage() {
             <DashboardMascot />
           </div>
 
-          {/* Greeting */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/40 border border-[#5003C0]/30 font-label-sm text-label-sm uppercase tracking-wide text-on-surface mb-4">
-            <span className="material-symbols-outlined text-[14px] text-[#5003C0]">
-              waving_hand
-            </span>
-            {isEducator ? "Educator Dashboard" : "Student Dashboard"}
-          </div>
-
           <h1 className="font-headline-xl text-headline-xl text-on-surface leading-tight tracking-tight mb-3">
             Welcome, {displayName.split(" ")[0]}!
           </h1>

@@ -23,11 +23,11 @@ export default function Home() {
             <div className="absolute bottom-6 left-1/4 w-32 h-6 bg-on-surface -rotate-3"></div>
           </div>
           <div className="max-w-[1280px] mx-auto px-6 lg:px-12 relative z-10 flex flex-col items-center text-center">
-            {/*  Eyebrow Pill  */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface text-secondary font-label-md text-label-md mb-8 shadow-md">
+             {/* Eyebrow Pill*/}
+            {/* <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface text-secondary font-label-md text-label-md mb-8 shadow-md">
               <span className="inline-block w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse"></span>
               <span>The New Standard in Academic AI &amp; Proctoring</span>
-            </div>
+            </div> */}
             {/*  High-impact Serif Headline (Editorial broadside scale)  */}
             <h1 className="font-headline-2xl text-headline-2xl max-w-4xl tracking-tight text-on-surface mb-6">
               Crafting fair exams with{" "}
@@ -100,7 +100,7 @@ export default function Home() {
                 </h2>
                 <p className="font-body-lg text-body-lg text-on-surface-variant">
                   Say goodbye to late-night question writing. Simply state your
-                  subject, grade level, and learning goals. Proctora's
+                  subject, grade level, and learning goals. Proctora&apos;s
                   pedagogical AI crafts balanced, bias-tested questions with
                   automated rubric criteria, distractors, and answer keys.
                 </p>

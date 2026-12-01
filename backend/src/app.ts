@@ -27,6 +27,9 @@ const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN;
 app.use(cors({ origin: corsOrigin, credentials: true }));
 
 // Body & cookie parsing (cookie-parser populates req.cookies).
+// Quiz routes get a larger 2 MB limit (O2); all other routes keep the default 100 kb.
+app.use("/api/quizzes", express.json({ limit: "2mb" }));
+app.use("/api/attempts", express.json({ limit: "2mb" }));
 app.use(express.json());
 app.use(cookieParser());
 

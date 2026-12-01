@@ -1,0 +1,250 @@
+import { z } from "zod";
+import {
+  DURATION_MIN_SECONDS,
+  DURATION_MAX_SECONDS,
+  OPTIONS_PER_QUESTION,
+  SINGLE_CORRECT_COUNT,
+  MULTI_MIN_CORRECT,
+  MULTI_MAX_CORRECT,
+  PAGE_DEFAULT,
+  PAGE_MAX,
+} from "./quiz.constants.js";
+
+// ---------------------------------------------------------------------------
+// Option & Question
+// ---------------------------------------------------------------------------
+
+const OptionSchema = z
+  .object({ text: z.string().trim().min(1), isCorrect: z.boolean() })
+  .strict();
+
+export const QuestionSchema = z
+  .object({
+    type: z.enum(["single_choice", "multi_choice"]),
+    prompt: z.string().trim().min(1),
+    options: z.array(OptionSchema).length(OPTIONS_PER_QUESTION),
+    points: z.number().int().positive().default(1),
+  })
+  .strict()
+  .superRefine((q, ctx) => {
+    const correctCount = q.options.filter((o) => o.isCorrect).length;
+    if (q.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `single_choice requires exactly ${SINGLE_CORRECT_COUNT} correct option`,
+      });
+    }
+    if (
+      q.type === "multi_choice" &&
+      (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `multi_choice requires ${MULTI_MIN_CORRECT}–${MULTI_MAX_CORRECT} correct options`,
+      });
+    }
+    // Unique option text (case-insensitive)
+    const texts = q.options.map((o) => o.text.toLowerCase());
+    if (new Set(texts).size !== texts.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Option texts must be unique (case-insensitive)",
+      });
+    }
+  });
+
+// ---------------------------------------------------------------------------
+// Settings (used for create and patch)
+// ---------------------------------------------------------------------------
+
+const SettingsBase = z
+  .object({
+    title: z.string().trim().min(1),
+    description: z.string().trim().min(1).optional(),
+    topic: z.string().trim().min(1).optional(),
+    subtopics: z.array(z.string().trim().min(1)).optional(),
+    difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+    timed: z.boolean(),
+    durationSeconds: z.number().int().optional(),
+    opensAt: z.iso.datetime().optional(),
+    closesAt: z.iso.datetime().optional(),
+    maxAttempts: z.number().int().min(1).optional(),
+    shuffleQuestions: z.boolean().optional(),
+    shuffleOptions: z.boolean().optional(),
+    resultDisplay: z.enum(["score_and_answers", "score_only"]).optional(),
+    listedPublicly: z.boolean().optional(),
+    allowedEmailDomains: z.array(z.string()).optional(),
+    allowedEmails: z.array(z.email()).optional(),
+  })
+  .strict();
+
+function refineTiming<T extends { timed: boolean; durationSeconds?: number }>(
+  val: T,
+  ctx: z.RefinementCtx,
+) {
+  if (val.timed) {
+    if (val.durationSeconds === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["durationSeconds"],
+        message: "durationSeconds is required when timed is true",
+      });
+    } else if (
+      val.durationSeconds < DURATION_MIN_SECONDS ||
+      val.durationSeconds > DURATION_MAX_SECONDS
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["durationSeconds"],
+        message: `durationSeconds must be between ${DURATION_MIN_SECONDS} and ${DURATION_MAX_SECONDS}`,
+      });
+    }
+  } else {
+    if (val.durationSeconds !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["durationSeconds"],
+        message: "durationSeconds must be absent when timed is false",
+      });
+    }
+  }
+}
+
+function refineWindow<T extends { opensAt?: string; closesAt?: string }>(
+  val: T,
+  ctx: z.RefinementCtx,
+) {
+  if (val.opensAt && val.closesAt) {
+    if (new Date(val.closesAt) <= new Date(val.opensAt)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["closesAt"],
+        message: "closesAt must be after opensAt",
+      });
+    }
+  }
+}
+
+export const SettingsSchema = SettingsBase.superRefine(refineTiming).superRefine(refineWindow);
+
+// ---------------------------------------------------------------------------
+// CreateQuizBody
+// ---------------------------------------------------------------------------
+
+export const CreateQuizBodySchema = SettingsBase.extend({
+  questions: z.array(QuestionSchema).default([]),
+})
+  .strict()
+  .superRefine(refineTiming)
+  .superRefine(refineWindow);
+
+// ---------------------------------------------------------------------------
+// PatchQuizBody — all settings optional except revision
+// ---------------------------------------------------------------------------
+
+export const PatchQuizBodySchema = SettingsBase.partial()
+  .extend({ revision: z.number().int().positive() })
+  .strict()
+  .superRefine((val, ctx) => {
+    // Only re-apply timing rule if timed or durationSeconds is present
+    if (val.timed !== undefined || val.durationSeconds !== undefined) {
+      if (val.timed === undefined) return; // can't validate without timed flag
+      refineTiming(val as { timed: boolean; durationSeconds?: number }, ctx);
+    }
+    refineWindow(val, ctx);
+  });
+
+// ---------------------------------------------------------------------------
+// Revision-only body (for lifecycle routes)
+// ---------------------------------------------------------------------------
+
+export const RevisionBodySchema = z.object({ revision: z.number().int().positive() }).strict();
+
+// ---------------------------------------------------------------------------
+// Batch add questions
+// ---------------------------------------------------------------------------
+
+export const AddQuestionsBodySchema = z
+  .object({
+    revision: z.number().int().positive(),
+    questions: z.array(QuestionSchema).min(1),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Patch single question
+// ---------------------------------------------------------------------------
+
+export const PatchQuestionBodySchema = z
+  .object({
+    revision: z.number().int().positive(),
+    prompt: z.string().trim().min(1).optional(),
+    type: z.enum(["single_choice", "multi_choice"]).optional(),
+    options: z.array(OptionSchema).length(OPTIONS_PER_QUESTION).optional(),
+    points: z.number().int().positive().optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.options && val.type) {
+      // Full re-validation when both present
+      const correctCount = val.options.filter((o) => o.isCorrect).length;
+      if (val.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "single_choice requires exactly 1 correct option" });
+      }
+      if (val.type === "multi_choice" && (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `multi_choice requires ${MULTI_MIN_CORRECT}–${MULTI_MAX_CORRECT} correct options` });
+      }
+      const texts = val.options.map((o) => o.text.toLowerCase());
+      if (new Set(texts).size !== texts.length) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Option texts must be unique (case-insensitive)" });
+      }
+    }
+  });
+
+// ---------------------------------------------------------------------------
+// Reorder questions
+// ---------------------------------------------------------------------------
+
+export const ReorderQuestionsBodySchema = z
+  .object({
+    revision: z.number().int().positive(),
+    questionIds: z.array(z.string().uuid()).min(1),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Autosave answer
+// ---------------------------------------------------------------------------
+
+export const AutosaveAnswerBodySchema = z
+  .object({ selectedOptionIds: z.array(z.string().uuid()) })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Proctor event
+// ---------------------------------------------------------------------------
+
+export const ProctorEventBodySchema = z
+  .object({
+    type: z.enum(["tab_hidden", "tab_visible", "window_blur", "window_focus", "paste", "copy"]),
+    clientOccurredAt: z.iso.datetime().optional(),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Pagination
+// ---------------------------------------------------------------------------
+
+export const PaginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(PAGE_DEFAULT > 1 ? 1 : 1),
+  pageSize: z.coerce.number().int().min(1).max(PAGE_MAX).default(PAGE_DEFAULT),
+});
+
+export const QuizListQuerySchema = PaginationSchema.extend({
+  status: z.enum(["draft", "published", "unpublished", "archived"]).optional(),
+  includeArchived: z.coerce.boolean().default(false),
+});
+
+export const StatsQuerySchema = z.object({
+  versionNumber: z.coerce.number().int().positive().optional(),
+});

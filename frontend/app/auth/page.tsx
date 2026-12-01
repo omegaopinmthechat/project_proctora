@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { getValidToken, setAccessToken } from "../../lib/auth";
+import Link from "next/link";
 
 // ─── API helper ──────────────────────────────────────────────────────────────
 
@@ -244,9 +245,11 @@ function VerifyCodeScreen({
 function AuthContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const [tab, setTab] = useState<"login" | "signup">(
-    tabParam === "login" ? "login" : "signup",
+  const [selectedTab, setSelectedTab] = useState<"login" | "signup" | null>(
+    null,
   );
+
+  const tab = selectedTab ?? (tabParam === "login" ? "login" : "signup");
 
   useEffect(() => {
     // If the user already has a valid session (access token in localStorage
@@ -255,8 +258,7 @@ function AuthContent() {
     getValidToken().then((token) => {
       if (token) window.location.href = "/dashboard";
     });
-    if (tabParam === "login" || tabParam === "signup") setTab(tabParam);
-  }, [tabParam]);
+  }, []);
 
   // Shared UI state
   const [showPassword, setShowPassword] = useState(false);
@@ -268,7 +270,7 @@ function AuthContent() {
   const switchTab = (t: "login" | "signup") => {
     setFormError("");
     setFormSuccess("");
-    setTab(t);
+    setSelectedTab(t);
   };
 
   // Login state
@@ -372,15 +374,10 @@ function AuthContent() {
           {/*  Ambient Subtle Watermark Geometry  */}
           <div className="absolute -right-24 -top-24 w-96 h-96 bg-primary-container/20 rounded-full blur-3xl pointer-events-none"></div>
           <div className="absolute -left-20 bottom-10 w-80 h-80 bg-secondary-container/10 rounded-full blur-3xl pointer-events-none"></div>
-          <div className="max-w-[1180px] mx-auto">
+          <div className="max-w-295 mx-auto">
             {/*  Center Editorial Header  */}
             <div className="text-center max-w-2xl mx-auto mb-10 space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/40 border border-primary text-on-surface font-label-sm text-label-sm uppercase tracking-wide">
-                <span className="material-symbols-outlined text-body-sm text-primary">
-                  verified_user
-                </span>
-                <span className="">Integrity-First Verification Protocol</span>
-              </div>
+              
               <h1 className="font-headline-2xl text-headline-2xl text-on-surface font-normal">
                 Fair exams.{" "}
                 <span className="italic font-normal text-secondary underline decoration-primary-container decoration-4 underline-offset-4">
@@ -591,12 +588,9 @@ function AuthContent() {
                           >
                             Password
                           </label>
-                          <a
-                            className="font-label-sm text-label-sm text-secondary hover:underline"
-                            href="/"
-                          >
+                          <Link className="font-label-sm text-label-sm text-secondary hover:underline" href="/">
                             Forgot password?
-                          </a>
+                          </Link>
                         </div>
                         <div className="relative">
                           <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-body-lg">
@@ -862,16 +856,16 @@ function AuthContent() {
                           />
                           <span className="font-body-sm text-body-sm text-on-surface-variant">
                             I accept the{" "}
-                            <a
+                            <Link
                               className="text-secondary underline font-semibold"
                               href="/"
                             >
                               Proctora Academic Dignity Charter
-                            </a>
+                            </Link>
                             ,{" "}
-                            <a className="text-secondary underline" href="/">
+                            <Link className="text-secondary underline" href="/">
                               Honor Code
-                            </a>
+                            </Link>
                             , and Student Rights Policy.
                           </span>
                         </label>

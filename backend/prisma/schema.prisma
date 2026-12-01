@@ -15,6 +15,10 @@ datasource db {
   provider = "postgresql"
 }
 
+// ---------------------------------------------------------------------------
+// Consent / visitor enums
+// ---------------------------------------------------------------------------
+
 /// Consent decision for a single category.
 enum ConsentStatus {
   granted
@@ -23,68 +27,82 @@ enum ConsentStatus {
 
 /// Which identity a consent row belongs to.
 enum ConsentScope {
-  device // tied to an AnonymousVisitor (one browser)
+  device  // tied to an AnonymousVisitor (one browser)
   account // tied to a User (follows them across devices)
 }
 
-/// How the user authenticated. An account created via Google OAuth cannot be
-/// used to log in with email/password and vice-versa (conflict guard in the
-/// auth service).
+/// How the user authenticated.
 enum OAuthProvider {
-  email // email + password signup
+  email  // email + password signup
   google // Google OAuth 2.0
 }
 
-enum QuestionType {
-  MCQ
-  Subjective
-  Coding
-}
+// ---------------------------------------------------------------------------
+// Quiz service enums
+// ---------------------------------------------------------------------------
 
 enum QuizStatus {
   draft
   published
-  closed
+  unpublished
   archived
+}
+
+enum QuestionType {
+  single_choice
+  multi_choice
+}
+
+enum Difficulty {
+  easy
+  medium
+  hard
+}
+
+enum ResultDisplay {
+  score_and_answers
+  score_only
 }
 
 enum AttemptStatus {
   in_progress
   submitted
   auto_submitted
-  timed_out
 }
 
-/// Production users table. Replaces the original placeholder model.
-///
-/// - username defaults to a UUID and can be updated later (no name collected at
-///   email/password signup; Google OAuth users get their Google display name).
-/// - passwordHash is null for Google OAuth users; non-null for email users.
-/// - pictureUrl is populated from the Google profile on first OAuth login.
-/// - First-login device columns (ip, browser, device) are written exactly once
-///   on the first successful authentication and never updated.
-/// - deleted + deletedAt together support soft-delete (deleted = true and
-///   deletedAt = timestamp when the user requests account deletion).
+enum ProctorEventType {
+  tab_hidden
+  tab_visible
+  window_blur
+  window_focus
+  paste
+  copy
+}
+
+// ---------------------------------------------------------------------------
+// Auth / visitor models
+// ---------------------------------------------------------------------------
+
 model User {
   id                String        @id @default(uuid())
   username          String        @default(dbgenerated("gen_random_uuid()::text"))
   email             String        @unique
-  passwordHash      String? // null for Google OAuth users
-  pictureUrl        String? // populated from Google profile
-  occupation        String? // optional; user-editable after signup
+  passwordHash      String?
+  pictureUrl        String?
+  occupation        String?
   oauthProvider     OAuthProvider @default(email)
   deleted           Boolean       @default(false)
-  deletedAt         DateTime? // set when deleted = true (soft-delete timestamp)
+  deletedAt         DateTime?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
-  lastLoggedInAt    DateTime? // updated on every successful login
-  firstLoginIp      String? // written once on first successful login
-  firstLoginBrowser String? // User-Agent browser string; written once
-  firstLoginDevice  String? // User-Agent device string; written once
+  lastLoggedInAt    DateTime?
+  firstLoginIp      String?
+  firstLoginBrowser String?
+  firstLoginDevice  String?
 
-  loginCode           String? // hashed 6-digit code for 2FA
-  loginCodeExpiresAt  DateTime? // when the code expires
-  loginCodeLastSentAt DateTime? // for the 2-minute cooldown
+  loginCode           String?
+  loginCodeExpiresAt  DateTime?
+  loginCodeLastSentAt DateTime?
 
   visitors      AnonymousVisitor[]
   consentRecord ConsentRecord?
@@ -92,61 +110,45 @@ model User {
   refreshTokens RefreshToken[]
   notifications Notification[]
 
-  quizzesCreated     Quiz[]        @relation("QuizCreater")
-  quizAttempts       QuizAttempt[]
-  certificatesEarned Certificate[] @relation("CertificateUser")
-  certificatesIssued Certificate[] @relation("CertificateCreater")
+  quizzes  Quiz[]    @relation("QuizOwner")
+  attempts Attempt[]
 
   @@index([email])
 }
 
-/// Stateful refresh tokens for JWT rotation. The token value stored here is a
-/// SHA-256 hash of the raw token (so the raw token is never persisted). On
-/// refresh, the raw token is hashed and looked up; on revocation the row is
-/// soft-deleted (revokedAt set). Cascades on user deletion.
 model RefreshToken {
   id        String    @id @default(uuid())
-  tokenHash String    @unique // SHA-256(raw_token) — never store raw tokens in DB
+  tokenHash String    @unique
   userId    String
   expiresAt DateTime
   createdAt DateTime  @default(now())
-  revokedAt DateTime? // set on logout or token rotation
+  revokedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
 
-/// One row per browser. Its `id` IS the value stored in the `visitor_id` cookie,
-/// so uniqueness of the identifier is guaranteed by the primary key.
 model AnonymousVisitor {
-  id         String   @id @default(uuid()) // == visitor_id cookie value (UUID v4)
-  userId     String? // null until associated with an authenticated account
+  id         String   @id @default(uuid())
+  userId     String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   lastSeenAt DateTime @default(now())
 
   user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
-  consentRecord ConsentRecord? // 0..1 device-level current consent
+  consentRecord ConsentRecord?
   consentEvents ConsentEvent[]
 
   @@index([userId])
 }
 
-/// Materialized CURRENT consent state for exactly one scope (device OR account).
-/// `preferences` is a JSON map { "<category>": boolean } so new categories can be
-/// added later WITHOUT a migration; the API validates the shape with zod.
-///
-/// Unique-per-scope is enforced by `visitorId @unique` (device rows) and
-/// `userId @unique` (account rows). Postgres treats NULLs as distinct in unique
-/// indexes, so many device rows (userId = NULL) and many account rows
-/// (visitorId = NULL) coexist while each concrete owner has at most one record.
 model ConsentRecord {
   id            String       @id @default(uuid())
   scope         ConsentScope
-  visitorId     String?      @unique // set when scope = device
-  userId        String?      @unique // set when scope = account
-  preferences   Json // e.g. { "necessary": true, "analytics": true, "marketing": false }
+  visitorId     String?      @unique
+  userId        String?      @unique
+  preferences   Json
   policyVersion Int          @default(1)
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
@@ -157,9 +159,6 @@ model ConsentRecord {
   @@index([scope])
 }
 
-/// Append-only audit log: one row per category decision per operation. This is the
-/// authoritative timestamp source for "most-recent-wins" reconciliation and
-/// satisfies the requirement to never silently overwrite consent.
 model ConsentEvent {
   id            String        @id @default(uuid())
   scope         ConsentScope
@@ -167,7 +166,7 @@ model ConsentEvent {
   userId        String?
   category      String
   status        ConsentStatus
-  source        String? // "banner" | "settings" | "association" | ...
+  source        String?
   policyVersion Int           @default(1)
   createdAt     DateTime      @default(now())
 
@@ -178,7 +177,6 @@ model ConsentEvent {
   @@index([userId, category, createdAt])
 }
 
-/// Stores notification subscriptions. A single email cannot be stored multiple times.
 model Notification {
   id        String   @id @default(uuid())
   email     String   @unique
@@ -190,168 +188,142 @@ model Notification {
   @@index([userId])
 }
 
-/// A quiz definition created by a User. One quiz can produce many
-/// QuizAttempts (one per user per attempt) and many Certificates.
+// ---------------------------------------------------------------------------
+// Quiz service models
+// ---------------------------------------------------------------------------
+
 model Quiz {
-  id                    String     @id @default(uuid())
-  createrId             String
-  createrEmail          String // denormalized from User; keep in sync via app logic, not source of truth
-  quizName              String
-  status                QuizStatus @default(draft)
-  questionTimed         Boolean    @default(false)
-  perQuestionTime       Int? // seconds; set when questionTimed = true
-  quizTime              Int // total quiz duration, seconds
-  quizStartDateTime     DateTime?
-  activeTillDateTime    DateTime?
-  fullScreenTest        Boolean    @default(false)
-  certificate           Boolean    @default(false)
-  passingPercentage     Float? // required if certificate = true
-  proctorLevel          Int?       @default(0) // proctoring strictness: 0 = none
-  maxAttempts           Int?       @default(1)
-  shuffleQuestions      Boolean    @default(false)
-  shuffleOptions        Boolean    @default(false)
-  showResultImmediately Boolean    @default(false)
-  showCorrectAnswers    Boolean    @default(false)
-  domainAllowed         String? // e.g. "gmail.com", "vitapstudent.ac.in"
-  createdAt             DateTime   @default(now())
-  updatedAt             DateTime   @updatedAt
+  id                   String        @id @default(uuid())
+  ownerId              String
+  owner                User          @relation("QuizOwner", fields: [ownerId], references: [id])
+  title                String
+  description          String?
+  topic                String?
+  subtopics            String[]
+  difficulty           Difficulty?
+  status               QuizStatus    @default(draft)
+  durationSeconds      Int?          // null = untimed. No default.
+  opensAt              DateTime?
+  closesAt             DateTime?
+  maxAttempts          Int?          // null = unlimited
+  shuffleQuestions     Boolean       @default(false)
+  shuffleOptions       Boolean       @default(false)
+  resultDisplay        ResultDisplay @default(score_and_answers)
+  shareSlug            String        @unique
+  listedPublicly       Boolean       @default(false)
+  allowedEmailDomains  String[]
+  allowedEmails        String[]
+  revision             Int           @default(1)
+  publishedRevision    Int?
+  currentVersionNumber Int?
+  deleted              Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
-  creater      User          @relation("QuizCreater", fields: [createrId], references: [id], onDelete: Cascade)
-  questions    Question[]
-  invites      QuizInvite[]
-  attempts     QuizAttempt[]
-  certificates Certificate[]
+  questions Question[]
+  versions  QuizVersion[]
+  attempts  Attempt[]
 
-  @@index([createrId])
-}
-
-/// One row per invited email address. Queryable alternative to a JSON blob.
-model QuizInvite {
-  id     String @id @default(uuid())
-  quizId String
-  email  String
-
-  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
-
-  @@unique([quizId, email])
-  @@index([quizId])
+  @@index([ownerId, deleted, status])
+  @@index([listedPublicly, status, deleted])
 }
 
 model Question {
-  id            String       @id @default(uuid())
-  quizId        String
-  question      String
-  questionType  QuestionType
-  marks         Float        @default(1)
-  negativeMarks Float?       @default(0)
-  sequence      Int? // question order, used when shuffleQuestions = false
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id        String       @id @default(uuid())
+  quizId    String
+  quiz      Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position  Int          // 0-based, contiguous
+  type      QuestionType
+  prompt    String
+  options   Json         // [{ id: uuid, text: string, isCorrect: boolean }]
+  points    Int          @default(1)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
-  quiz            Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  answer          Answer?
-  codingTestCases CodingTestCase[]
-  responses       UserResponse[]
-
-  @@index([quizId])
+  @@index([quizId, position])
 }
 
-/// Handles MCQ directly. Subjective uses modelAnswer as a grading
-/// reference; Coding uses the separate CodingTestCase table instead.
-model Answer {
+model QuizVersion {
   id            String   @id @default(uuid())
-  questionId    String   @unique
-  options       Json? // MCQ only — array of option objects
-  correctOption String? // MCQ only — the correct option identifier
-  modelAnswer   String? // Subjective only — reference answer / rubric
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id])
+  versionNumber Int
+  snapshot      Json     // shape in §3.3 of quiz_service.md
+  publishedAt   DateTime @default(now())
 
-  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  attempts Attempt[]
+
+  @@unique([quizId, versionNumber])
 }
 
-model CodingTestCase {
-  id             String  @id @default(uuid())
-  questionId     String
-  input          String
-  expectedOutput String
-  isSample       Boolean @default(false) // shown to the user vs. hidden grading case
+model Attempt {
+  id            String        @id @default(uuid())
+  quizId        String
+  quiz          Quiz          @relation(fields: [quizId], references: [id])
+  quizVersionId String
+  quizVersion   QuizVersion   @relation(fields: [quizVersionId], references: [id])
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  attemptNumber Int
+  status        AttemptStatus @default(in_progress)
+  startedAt     DateTime      @default(now())
+  expiresAt     DateTime?
+  submittedAt   DateTime?
+  score         Int?
+  maxScore      Int?
+  questionOrder Json          // string[] of question ids
+  optionOrders  Json          // { [questionId]: string[] of option ids }
 
-  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+  events  ProctorEvent[]
 
-  @@index([questionId])
+  @@unique([quizId, userId, attemptNumber])
+  @@index([userId, startedAt])
+  @@index([quizId, status])
 }
 
-/// One row per user per attempt at a quiz. Nothing currently tracks that a
-/// user actually took a quiz — this is that record.
-model QuizAttempt {
-  id          String        @id @default(uuid())
-  quizId      String
-  userId      String
-  status      AttemptStatus @default(in_progress)
-  startedAt   DateTime      @default(now())
-  submittedAt DateTime?
-  score       Float?
-  maxScore    Float?
-  passed      Boolean?
-
-  quiz        Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  responses   UserResponse[]
-  certificate Certificate?
-  proctorLogs ProctoringLog[]
-
-  @@index([quizId])
-  @@index([userId])
-}
-
-/// One row per question answered within an attempt.
-model UserResponse {
-  id              String    @id @default(uuid())
-  attemptId       String
-  questionId      String
-  submittedAnswer String? // MCQ: selected option id; Subjective: text; Coding: submitted code
-  isCorrect       Boolean? // null until graded — Subjective/Coding may need manual grading
-  marksAwarded    Float?
-  gradedBy        String? // userId of the grader, for manual grading
-  gradedAt        DateTime?
-
-  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+model AttemptAnswer {
+  id                String   @id @default(uuid())
+  attemptId         String
+  attempt           Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId        String   // id inside the pinned snapshot (no FK on purpose)
+  selectedOptionIds String[]
+  isCorrect         Boolean? // set at finalize only
+  pointsAwarded     Int?     // set at finalize only
+  updatedAt         DateTime @updatedAt
 
   @@unique([attemptId, questionId])
-  @@index([questionId])
 }
 
-model Certificate {
+model ProctorEvent {
+  id               String           @id @default(uuid())
+  attemptId        String
+  attempt          Attempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  type             ProctorEventType
+  clientOccurredAt DateTime?
+  createdAt        DateTime         @default(now())
+
+  @@index([attemptId, createdAt])
+}
+
+model IdempotencyKey {
   id             String   @id @default(uuid())
-  quizId         String
-  attemptId      String?  @unique // which attempt earned this
-  examName       String
-  certificateUrl String
   userId         String
-  quizCreaterId  String
-  userEmail      String
-  issuedAt       DateTime @default(now())
+  key            String
+  route          String   // "<METHOD> <path template>"
+  requestHash    String   // sha256 of canonical JSON body
+  responseStatus Int
+  responseBody   Json
+  createdAt      DateTime @default(now())
 
-  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  attempt QuizAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
-  user    User         @relation("CertificateUser", fields: [userId], references: [id], onDelete: Cascade)
-  creater User         @relation("CertificateCreater", fields: [quizCreaterId], references: [id], onDelete: Cascade)
-
-  @@index([quizId])
-  @@index([userId])
+  @@unique([userId, key, route])
 }
 
-/// Records proctoring events during a quiz attempt.
-/// The fullScreenTest boolean on Quiz tells you proctoring is on, but
-/// nothing records what happened during proctoring without this table.
-model ProctoringLog {
-  id         String   @id @default(uuid())
-  attemptId  String
-  eventType  String // "tab_switch" | "face_not_detected" | "multiple_faces" | "screenshot" | ...
-  metadata   Json?
-  occurredAt DateTime @default(now())
+model RateLimitBucket {
+  id          String   @id @default(uuid())
+  bucketKey   String   // e.g. "user:<id>:quiz_write"
+  windowStart DateTime
+  count       Int      @default(0)
 
-  attempt QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-
-  @@index([attemptId])
+  @@unique([bucketKey, windowStart])
 }

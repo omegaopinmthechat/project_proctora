@@ -1,0 +1,87 @@
+import { AppError } from "../../core/errors/AppError.js";
+
+export class IdempotencyKeyRequiredError extends AppError {
+  constructor() {
+    super("Idempotency-Key header is required", 400, "IDEMPOTENCY_KEY_REQUIRED");
+  }
+}
+
+export class IdempotencyKeyReusedError extends AppError {
+  constructor() {
+    super("Idempotency-Key was already used with a different request body", 422, "IDEMPOTENCY_KEY_REUSED");
+  }
+}
+
+export class NotEligibleError extends AppError {
+  constructor() {
+    super("You are not eligible to access this quiz", 403, "NOT_ELIGIBLE");
+  }
+}
+
+export class RevisionConflictError extends AppError {
+  constructor(currentRevision: number) {
+    super("Quiz was modified by another request", 409, "REVISION_CONFLICT", { currentRevision });
+  }
+}
+
+export class NothingToPublishError extends AppError {
+  constructor() {
+    super("No changes since last publish", 409, "NOTHING_TO_PUBLISH");
+  }
+}
+
+export class QuizNotAvailableError extends AppError {
+  constructor() {
+    super("Quiz is not available for attempts", 409, "QUIZ_NOT_AVAILABLE");
+  }
+}
+
+export class QuizNotOpenError extends AppError {
+  constructor() {
+    super("Quiz has not opened yet", 409, "QUIZ_NOT_OPEN");
+  }
+}
+
+export class QuizClosedError extends AppError {
+  constructor() {
+    super("Quiz has closed", 409, "QUIZ_CLOSED");
+  }
+}
+
+export class MaxAttemptsReachedError extends AppError {
+  constructor() {
+    super("You have used all allowed attempts", 409, "MAX_ATTEMPTS_REACHED");
+  }
+}
+
+export class AttemptNotActiveError extends AppError {
+  constructor() {
+    super("Attempt is not in progress", 409, "ATTEMPT_NOT_ACTIVE");
+  }
+}
+
+export class AttemptExpiredError extends AppError {
+  constructor() {
+    super("Attempt has expired and was auto-submitted", 409, "ATTEMPT_EXPIRED");
+  }
+}
+
+export class AttemptNotSubmittedError extends AppError {
+  constructor() {
+    super("Attempt has not been submitted yet", 409, "ATTEMPT_NOT_SUBMITTED");
+  }
+}
+
+export class InvalidStatusTransitionError extends AppError {
+  constructor(from: string, to: string) {
+    super(`Cannot transition quiz from '${from}' to '${to}'`, 409, "INVALID_STATUS_TRANSITION");
+  }
+}
+
+export class RateLimitedError extends AppError {
+  public readonly retryAfter: number;
+  constructor(retryAfterSeconds: number) {
+    super("Too many requests", 429, "RATE_LIMITED", { retryAfter: retryAfterSeconds });
+    this.retryAfter = retryAfterSeconds;
+  }
+}
