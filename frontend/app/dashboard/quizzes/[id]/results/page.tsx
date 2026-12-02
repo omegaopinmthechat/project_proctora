@@ -1,0 +1,453 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import RequireAuth from "../../../../../components/ui/RequireAuth";
+import DoodleBackground from "../../../../../components/ui/DoodleBackground";
+import { EmptyState, ErrorState, LoadingState } from "../../../../../components/ui/StateViews";
+import { ApiError } from "../../../../../lib/api";
+import { quizCreatorApi } from "../../../../../lib/quizApi";
+import type {
+  CreatorAttemptDetail,
+  CreatorAttemptSummary,
+  PageMeta,
+  QuizDetail,
+  QuizStats,
+} from "../../../../../lib/types";
+
+export default function CreatorQuizResultsPage() {
+  const params = useParams<{ id: string }>();
+  const quizId = params.id;
+
+  const [quiz, setQuiz] = useState<QuizDetail | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<number | undefined>(undefined);
+  const [stats, setStats] = useState<QuizStats | null>(null);
+  const [attempts, setAttempts] = useState<CreatorAttemptSummary[]>([]);
+  const [meta, setMeta] = useState<PageMeta>({ page: 1, pageSize: 20, total: 0 });
+  const [page, setPage] = useState(1);
+
+  const [state, setState] = useState<"loading" | "not_found" | "error" | "success">("loading");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [attemptDetail, setAttemptDetail] = useState<CreatorAttemptDetail | null>(null);
+
+  const loadData = useCallback(async () => {
+    setState("loading");
+    setErrorMsg("");
+    try {
+      const [quizData, statsData, attemptsRes] = await Promise.all([
+        quizCreatorApi.get(quizId),
+        quizCreatorApi.getStats(quizId, selectedVersion),
+        quizCreatorApi.listAttempts(quizId, page, 20),
+      ]);
+      setQuiz(quizData);
+      setStats(statsData);
+      setAttempts(attemptsRes.data);
+      setMeta(attemptsRes.meta);
+      setState("success");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setState("not_found");
+      } else {
+        setErrorMsg(
+          err instanceof ApiError ? err.message : "Failed to load quiz results.",
+        );
+        setState("error");
+      }
+    }
+  }, [page, quizId, selectedVersion]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const openAttemptDetail = async (attemptId: string) => {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailError("");
+    setAttemptDetail(null);
+    try {
+      const detail = await quizCreatorApi.getAttemptDetail(quizId, attemptId);
+      setAttemptDetail(detail);
+    } catch (err) {
+      setDetailError(
+        err instanceof ApiError ? err.message : "Failed to load attempt detail.",
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const versionOptions =
+    quiz && quiz.currentVersionNumber
+      ? Array.from({ length: quiz.currentVersionNumber }, (_, i) => i + 1)
+      : [];
+
+  const totalPages = Math.max(1, Math.ceil(meta.total / meta.pageSize));
+
+  return (
+    <RequireAuth>
+      <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
+        <div className="max-w-6xl mx-auto flex flex-col gap-6">
+          {state === "loading" && <LoadingState label="Loading quiz analytics..." />}
+
+          {state === "not_found" && (
+            <EmptyState
+              icon="visibility_off"
+              title="Quiz Not Found"
+              description="This quiz does not exist or you do not have permission to view its analytics."
+              action={
+                <Link
+                  href="/dashboard/quizzes"
+                  className="inline-block px-5 py-2.5 rounded-full bg-primary-container border-2 border-on-surface font-label-md font-bold"
+                >
+                  Back to My Quizzes
+                </Link>
+              }
+            />
+          )}
+
+          {state === "error" && (
+            <ErrorState message={errorMsg} onRetry={() => void loadData()} />
+          )}
+
+          {state === "success" && quiz && stats && (
+            <>
+              {/* Header */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <Link
+                    href="/dashboard/quizzes"
+                    className="inline-flex items-center gap-1 font-label-sm text-secondary hover:underline mb-1"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+                    Back to My Quizzes
+                  </Link>
+                  <h1 className="font-headline-xl text-headline-xl text-on-surface">
+                    Results &amp; Analytics: {quiz.title}
+                  </h1>
+                </div>
+
+                {versionOptions.length > 0 && (
+                  <div className="flex items-center gap-2 bg-surface-container-lowest border-2 border-on-surface rounded-full px-4 py-2 shadow-[2px_2px_0px_#1c1a24]">
+                    <label
+                      htmlFor="version-select"
+                      className="font-label-sm text-on-surface-variant"
+                    >
+                      Version:
+                    </label>
+                    <select
+                      id="version-select"
+                      value={selectedVersion ?? stats.versionNumber ?? quiz.currentVersionNumber ?? ""}
+                      onChange={(e) => setSelectedVersion(Number(e.target.value))}
+                      className="bg-transparent font-label-md font-bold focus:outline-none cursor-pointer"
+                    >
+                      {versionOptions.map((v) => (
+                        <option key={v} value={v}>
+                          v{v}
+                          {v === quiz.currentVersionNumber ? " (current)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Summary Metrics */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5">
+                  <p className="font-label-sm uppercase text-on-surface-variant">
+                    Total Attempts (v{stats.versionNumber ?? "—"})
+                  </p>
+                  <p className="font-headline-lg text-headline-lg font-bold mt-1">
+                    {stats.attemptCount}
+                  </p>
+                </div>
+                <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5">
+                  <p className="font-label-sm uppercase text-on-surface-variant">
+                    Finalized Attempts
+                  </p>
+                  <p className="font-headline-lg text-headline-lg font-bold mt-1">
+                    {stats.submittedCount}
+                  </p>
+                </div>
+                <div className="bg-primary-container border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5">
+                  <p className="font-label-sm uppercase text-on-surface-variant">
+                    Average Score
+                  </p>
+                  <p className="font-headline-lg text-headline-lg font-bold mt-1">
+                    {stats.averageScore !== null ? stats.averageScore : "—"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Per-Question Stats Table */}
+              <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-6 space-y-4">
+                <h2 className="font-headline-md text-headline-md">Per-Question Performance</h2>
+
+                {stats.perQuestion.length === 0 ? (
+                  <p className="font-body-md text-on-surface-variant">
+                    No published version statistics available yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b-2 border-on-surface font-label-sm uppercase text-on-surface-variant">
+                          <th className="py-2 pr-4">#</th>
+                          <th className="py-2 pr-4">Prompt</th>
+                          <th className="py-2 pr-4">Answered</th>
+                          <th className="py-2 pr-4">Correct</th>
+                          <th className="py-2 pr-4">Correct Rate</th>
+                          <th className="py-2">Option Distribution</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-surface-container-highest font-body-sm">
+                        {stats.perQuestion.map((q) => (
+                          <tr key={q.questionId}>
+                            <td className="py-3 pr-4 font-bold">{q.position + 1}</td>
+                            <td className="py-3 pr-4 max-w-md">{q.prompt}</td>
+                            <td className="py-3 pr-4">{q.answeredCount}</td>
+                            <td className="py-3 pr-4">{q.correctCount}</td>
+                            <td className="py-3 pr-4 font-bold">
+                              {Math.round(q.correctRate * 100)}%
+                            </td>
+                            <td className="py-3">
+                              <div className="flex flex-wrap gap-1.5">
+                                {Object.entries(q.optionCounts).map(([optId, count], idx) => (
+                                  <span
+                                    key={optId}
+                                    className="px-2 py-0.5 rounded bg-surface-container font-label-sm"
+                                  >
+                                    Opt {idx + 1}: {count}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Attempts List */}
+              <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-6 space-y-4">
+                <h2 className="font-headline-md text-headline-md">Taker Attempts</h2>
+
+                {attempts.length === 0 ? (
+                  <p className="font-body-md text-on-surface-variant">
+                    No takers have attempted this quiz yet.
+                  </p>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b-2 border-on-surface font-label-sm uppercase text-on-surface-variant">
+                            <th className="py-2 pr-4">Taker</th>
+                            <th className="py-2 pr-4">Attempt</th>
+                            <th className="py-2 pr-4">Status</th>
+                            <th className="py-2 pr-4">Score</th>
+                            <th className="py-2 pr-4">Submitted</th>
+                            <th className="py-2">Detail</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-container-highest font-body-sm">
+                          {attempts.map((a) => (
+                            <tr key={a.attemptId}>
+                              <td className="py-3 pr-4">
+                                <div className="font-semibold">{a.user.username}</div>
+                                <div className="text-on-surface-variant text-xs">
+                                  {a.user.email}
+                                </div>
+                              </td>
+                              <td className="py-3 pr-4">#{a.attemptNumber}</td>
+                              <td className="py-3 pr-4 capitalize">
+                                {a.status.replace("_", " ")}
+                              </td>
+                              <td className="py-3 pr-4 font-bold">
+                                {a.score !== null && a.maxScore !== null
+                                  ? `${a.score} / ${a.maxScore}`
+                                  : "—"}
+                              </td>
+                              <td className="py-3 pr-4">
+                                {a.submittedAt
+                                  ? new Date(a.submittedAt).toLocaleString()
+                                  : "In progress"}
+                              </td>
+                              <td className="py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => void openAttemptDetail(a.attemptId)}
+                                  className="px-3.5 py-1.5 rounded-full bg-primary-container border border-on-surface font-label-sm font-bold cursor-pointer"
+                                >
+                                  Inspect
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-surface-container-highest">
+                      <span className="font-body-sm text-on-surface-variant">
+                        Page {meta.page} of {totalPages} ({meta.total} total)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={page <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          className="px-4 py-1.5 rounded-full bg-surface-container border border-on-surface font-label-sm disabled:opacity-50 cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={page >= totalPages}
+                          onClick={() => setPage((p) => p + 1)}
+                          className="px-4 py-1.5 rounded-full bg-surface-container border border-on-surface font-label-sm disabled:opacity-50 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+
+        {/* Attempt Detail Modal (Answers + Proctor Events) */}
+        {detailOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/50 backdrop-blur-sm"
+          >
+            <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[6px_6px_0px_#1c1a24] max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
+              <div className="flex items-center justify-between border-b border-surface-container-highest pb-3">
+                <h3 className="font-headline-md text-headline-md">Attempt Detail</h3>
+                <button
+                  type="button"
+                  onClick={() => setDetailOpen(false)}
+                  className="p-1 rounded-full hover:bg-surface-container cursor-pointer"
+                >
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+
+              {detailLoading && <LoadingState label="Loading attempt detail..." />}
+              {detailError && <ErrorState message={detailError} />}
+
+              {attemptDetail && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface-container p-4 rounded-xl font-body-sm">
+                    <div>
+                      <strong>Taker:</strong> {attemptDetail.user.username}
+                    </div>
+                    <div>
+                      <strong>Version:</strong> v{attemptDetail.versionNumber}
+                    </div>
+                    <div>
+                      <strong>Status:</strong> {attemptDetail.status.replace("_", " ")}
+                    </div>
+                    <div>
+                      <strong>Score:</strong>{" "}
+                      {attemptDetail.score !== null && attemptDetail.maxScore !== null
+                        ? `${attemptDetail.score} / ${attemptDetail.maxScore}`
+                        : "—"}
+                    </div>
+                  </div>
+
+                  {/* Proctor Events Timeline */}
+                  <div className="space-y-2">
+                    <h4 className="font-headline-sm text-headline-sm">
+                      Proctor Events ({attemptDetail.proctorEvents.length})
+                    </h4>
+                    {attemptDetail.proctorEvents.length === 0 ? (
+                      <p className="font-body-sm text-on-surface-variant">
+                        No proctor events logged for this attempt.
+                      </p>
+                    ) : (
+                      <div className="max-h-44 overflow-y-auto border border-on-surface/30 rounded-xl p-3 space-y-1.5 bg-surface-container">
+                        {attemptDetail.proctorEvents.map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="flex items-center justify-between text-xs font-body-sm"
+                          >
+                            <span className="font-label-sm font-bold uppercase text-secondary">
+                              {ev.type.replace("_", " ")}
+                            </span>
+                            <span className="text-on-surface-variant">
+                              {new Date(ev.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Per-Question Answers */}
+                  <div className="space-y-3">
+                    <h4 className="font-headline-sm text-headline-sm">Responses</h4>
+                    {attemptDetail.questions.map((q, idx) => (
+                      <div
+                        key={q.id}
+                        className="border border-on-surface/30 rounded-xl p-4 space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="font-bold">Q{idx + 1}: {q.prompt}</span>
+                          {q.isCorrect !== null && (
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-label-sm ${
+                                q.isCorrect ? "bg-green-200" : "bg-red-200"
+                              }`}
+                            >
+                              {q.pointsAwarded ?? 0} / {q.points} pts
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1 text-sm">
+                          {q.options.map((opt) => {
+                            const selected = q.selectedOptionIds.includes(opt.id);
+                            return (
+                              <div
+                                key={opt.id}
+                                className={`px-3 py-1.5 rounded-lg flex items-center justify-between ${
+                                  opt.isCorrect
+                                    ? "bg-green-100"
+                                    : selected
+                                    ? "bg-red-100"
+                                    : "bg-surface-container"
+                                }`}
+                              >
+                                <span>{opt.text}</span>
+                                <span className="font-label-sm">
+                                  {selected ? "Selected" : ""}{" "}
+                                  {opt.isCorrect ? "(Correct)" : ""}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </DoodleBackground>
+    </RequireAuth>
+  );
+}

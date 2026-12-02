@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getValidToken } from "../lib/auth";
+import { getValidToken } from "../lib/api";
 
 export default function Home() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);

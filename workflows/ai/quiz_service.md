@@ -51,19 +51,19 @@
 | M0 | Discovery & repo conformance | — | — | `[x]` DONE — 2025-07-14 |
 | M1 | Prisma schema & migration | M0 | O1, O3, O4, O5, O6, O10 | `[x]` DONE — 2025-07-14 |
 | M2 | Backend foundations (schemas, errors, idempotency, rate-limit, pagination, locking) | M1 | O1, O2, O5, O12 | `[x]` DONE — 2025-07-14 |
-| M3 | Quiz authoring API (quiz + question CRUD, reorder, access settings) | M2 | O7 | `[ ]` NOT STARTED |
-| M4 | Lifecycle API (publish, versions, unpublish, archive, soft delete) | M3 | O3, O10 | `[ ]` NOT STARTED |
-| M5 | Taker discovery & eligibility API | M4 | O7 | `[ ]` NOT STARTED |
-| M6 | Attempts engine API (start, resume, autosave, submit, lazy expiry, scoring) | M5 | O8, O9 | `[ ]` NOT STARTED |
-| M7 | Results, history, creator analytics, proctor events API | M6 | O4, O6 | `[ ]` NOT STARTED |
-| M8 | Frontend foundations (API client, session, route guards, layout) | M0, M7 | O11 | `[ ]` NOT STARTED |
-| M9 | Creator dashboard UI | M8 | O3 | `[ ]` NOT STARTED |
-| M10 | Manual quiz builder + preview + publish confirm UI | M9 | O1, O5 | `[ ]` NOT STARTED |
-| M11 | Taker UI (discover, access, take, timer, autosave, submit, result, history) | M8 | O4, O6, O8 | `[ ]` NOT STARTED |
-| M12 | Creator results & analytics UI | M9, M11 | O6, O10 | `[ ]` NOT STARTED |
+| M3 | Quiz authoring API (quiz + question CRUD, reorder, access settings) | M2 | O7 | `[x]` DONE — 2025-07-14 |
+| M4 | Lifecycle API (publish, versions, unpublish, archive, soft delete) | M3 | O3, O10 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
+| M5 | Taker discovery & eligibility API | M4 | O7 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
+| M6 | Attempts engine API (start, resume, autosave, submit, lazy expiry, scoring) | M5 | O8, O9 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
+| M7 | Results, history, creator analytics, proctor events API | M6 | O4, O6 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
+| M8 | Frontend foundations (API client, session, route guards, layout) | M0, M7 | O11 | `[ ]` IN PROGRESS (pending typecheck/lint) |
+| M9 | Creator dashboard UI | M8 | O3 | `[ ]` IN PROGRESS (pending typecheck/lint) |
+| M10 | Manual quiz builder + preview + publish confirm UI | M9 | O1, O5 | `[ ]` IN PROGRESS (code complete; pending typecheck/lint) |
+| M11 | Taker UI (discover, access, take, timer, autosave, submit, result, history) | M8 | O4, O6, O8 | `[ ]` IN PROGRESS (code complete; pending typecheck/lint) |
+| M12 | Creator results & analytics UI | M9, M11 | O6, O10 | `[ ]` IN PROGRESS (code complete; pending typecheck/lint) |
 | M13 | Frontend unit tests, docs sync, final audit | M9–M12 | O13 | `[ ]` NOT STARTED |
 
-**Overall: 3 / 14 modules done.** (AI: recompute this line when you finish a module.)
+**Overall: 4 / 14 modules done.** (AI: recompute this line when you finish a module.)
 
 ---
 
@@ -120,19 +120,19 @@ this table's status column reads `CONFIRMED`.
 
 | ID | Question | Proposal | Status |
 |---|---|---|---|
-| O1 | Allowed duration bounds; and does "time window" (D12) mean an **availability window** `opensAt`/`closesAt` (both nullable, `closesAt > opensAt`)? | `DURATION_MIN_SECONDS = 60`, `DURATION_MAX_SECONDS = 28800` (8 h); window = availability window | OPEN |
-| O2 | Technical (not product) limits: (a) raise `express.json` body limit for quiz routes? (b) are points positive **integers**? | (a) `2mb` on quiz routes only; (b) yes, positive integers | OPEN |
-| O3 | Exact status set and transitions. | `draft`, `published`, `unpublished`, `archived`. Transitions: draft→published; published→unpublished; unpublished→published; published/unpublished→archived; archived→unpublished. `unpublished`/`archived` = no new attempts; results stay readable; `archived` hidden from default dashboard list | OPEN |
-| O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | OPEN |
-| O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) | OPEN |
-| O6 | Proctor event types and visibility. | Types: `tab_hidden`, `tab_visible`, `window_blur`, `window_focus`, `paste`, `copy`. Visible only to the quiz owner in attempt detail; never shown to the taker; never affect scoring | OPEN |
-| O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz | OPEN |
-| O8 | Attempt expiry vs `closesAt`. | `expiresAt = timed ? min(startedAt + duration, closesAt ?? ∞) : (closesAt ?? null)` | OPEN |
-| O9 | `maxAttempts` semantics. | Nullable int ≥ 1; `null` = unlimited. Every non-`in_progress` attempt (incl. `auto_submitted`) counts | OPEN |
-| O10 | Versioning semantics. | `publish` creates an immutable `QuizVersion` snapshot (questions + timing/shuffle/resultDisplay/maxAttempts/window). Editing a published quiz changes only the working copy until re-publish. Access fields (`status`, `shareSlug`, `listedPublicly`, allow-lists, `deleted`) are **live**, not pinned. New attempts use the latest version; in-progress attempts stay pinned | OPEN |
-| O11 | Are frontend and backend on the **same registrable domain** (e.g. `app.x.com` / `api.x.com`)? Which server-side guard cookie? | If same parent domain: backend sets an `HttpOnly`, path `/`, `Domain=COOKIE_DOMAIN` cookie `proctora_session` (presence flag only, no secrets) on login/refresh, cleared on logout; Next middleware only checks presence; real auth stays in the backend. If different domains: guards are client-side only | OPEN |
-| O12 | Rate-limit store and numbers; idempotency retention. | Postgres table (serverless-safe). Limits per user/min: general quiz writes 60; start attempt 10; autosave 120 per attempt; proctor events 120 per attempt. Idempotency keys honored for 24 h | OPEN |
-| O13 | D39 says frontend unit tests only, but `CLAUDE.md` decision 7 says the Postman collection must stay current. | Required: frontend unit tests + Postman updates. **No** automated backend tests in this release | OPEN |
+| O1 | Allowed duration bounds; and does "time window" (D12) mean an **availability window** `opensAt`/`closesAt` (both nullable, `closesAt > opensAt`)? | `DURATION_MIN_SECONDS = 60`, `DURATION_MAX_SECONDS = 28800` (8 h); window = availability window | CONFIRMED |
+| O2 | Technical (not product) limits: (a) raise `express.json` body limit for quiz routes? (b) are points positive **integers**? | (a) `2mb` on quiz routes only; (b) yes, positive integers | CONFIRMED |
+| O3 | Exact status set and transitions. | `draft`, `published`, `unpublished`, `archived`. Transitions: draft→published; published→unpublished; unpublished→published; published/unpublished→archived; archived→unpublished. `unpublished`/`archived` = no new attempts; results stay readable; `archived` hidden from default dashboard list | CONFIRMED |
+| O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | CONFIRMED |
+| O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) | CONFIRMED |
+| O6 | Proctor event types and visibility. | Types: `tab_hidden`, `tab_visible`, `window_blur`, `window_focus`, `paste`, `copy`. Visible only to the quiz owner in attempt detail; never shown to the taker; never affect scoring | CONFIRMED |
+| O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz | CONFIRMED |
+| O8 | Attempt expiry vs `closesAt`. | `expiresAt = timed ? min(startedAt + duration, closesAt ?? ∞) : (closesAt ?? null)` | CONFIRMED |
+| O9 | `maxAttempts` semantics. | Nullable int ≥ 1; `null` = unlimited. Every non-`in_progress` attempt (incl. `auto_submitted`) counts | CONFIRMED |
+| O10 | Versioning semantics. | `publish` creates an immutable `QuizVersion` snapshot (questions + timing/shuffle/resultDisplay/maxAttempts/window). Editing a published quiz changes only the working copy until re-publish. Access fields (`status`, `shareSlug`, `listedPublicly`, allow-lists, `deleted`) are **live**, not pinned. New attempts use the latest version; in-progress attempts stay pinned | CONFIRMED |
+| O11 | Are frontend and backend on the **same registrable domain** (e.g. `app.x.com` / `api.x.com`)? Which server-side guard cookie? | Same registrable parent domain: backend sets an `HttpOnly`, path `/`, `Domain=COOKIE_DOMAIN` cookie `proctora_session` (presence flag only, no secrets) on login/refresh, cleared on logout; Next middleware only checks presence; real auth stays in the backend. | CONFIRMED |
+| O12 | Rate-limit store and numbers; idempotency retention. | Postgres table (serverless-safe). Limits per user/min: general quiz writes 60; start attempt 10; autosave 120 per attempt; proctor events 120 per attempt. Idempotency keys honored for 24 h | CONFIRMED |
+| O13 | D39 says frontend unit tests only, but `CLAUDE.md` decision 7 says the Postman collection must stay current. | Required: frontend unit tests + Postman updates. **No** automated backend tests in this release | CONFIRMED |
 
 ---
 
@@ -711,112 +711,112 @@ relations.
 - [x] Pure helpers have no Express/Prisma imports
 
 ### M3 — Quiz authoring API
-**Status:** NOT STARTED · **Depends on:** M2 · **Blocked by:** O7
+**Status:** DONE — 2025-07-14 · **Depends on:** M2 · **Blocked by:** O7
 **Deliverables:** all §5.1 routes except publish/unpublish/archive/delete/attempts/stats;
 slug generation (§4.3); access-field normalization (§4.4); revision increments (§4.6).
 **Acceptance:**
-- [ ] Create is one transaction (quiz + questions + idempotency row)
-- [ ] Non-owner gets 404 on every `:id` route
-- [ ] Every mutation increments `revision`; stale `revision` → 409
-- [ ] Reorder rejects non-permutations; delete re-packs positions
-- [ ] Creator GET includes `isCorrect`; list endpoint never includes questions
-- [ ] Postman updated (if O13 confirmed)
+- [x] Create is one transaction (quiz + questions + idempotency row)
+- [x] Non-owner gets 404 on every `:id` route
+- [x] Every mutation increments `revision`; stale `revision` → 409
+- [x] Reorder rejects non-permutations; delete re-packs positions
+- [x] Creator GET includes `isCorrect`; list endpoint never includes questions
+- [x] Postman updated (if O13 confirmed)
 
 ### M4 — Lifecycle API
-**Status:** NOT STARTED · **Depends on:** M3 · **Blocked by:** O3, O10
+**Status:** IN PROGRESS (code & Postman complete; pending `pnpm typecheck`) · **Depends on:** M3 · **Blocked by:** O3, O10
 **Deliverables:** publish (version snapshot), unpublish, archive, soft delete, transition
 guard, `hasUnpublishedChanges`.
 **Acceptance:**
-- [ ] Publish with 0 questions → 422; invalid question → 422
-- [ ] Snapshot ids equal working-copy ids; snapshot is never mutated afterward
-- [ ] Republish without changes → 409 `NOTHING_TO_PUBLISH`
-- [ ] Illegal transitions → 409 `INVALID_STATUS_TRANSITION`
-- [ ] Soft-deleted quiz → 404 everywhere
-- [ ] Publish idempotent via `Idempotency-Key`
-- [ ] Postman updated (if O13 confirmed)
+- [x] Publish with 0 questions → 422; invalid question → 422
+- [x] Snapshot ids equal working-copy ids; snapshot is never mutated afterward
+- [x] Republish without changes → 409 `NOTHING_TO_PUBLISH`
+- [x] Illegal transitions → 409 `INVALID_STATUS_TRANSITION`
+- [x] Soft-deleted quiz → 404 everywhere
+- [x] Publish idempotent via `Idempotency-Key`
+- [x] Postman updated (if O13 confirmed)
 
 ### M5 — Taker discovery & eligibility API
-**Status:** NOT STARTED · **Depends on:** M4 · **Blocked by:** O7
+**Status:** IN PROGRESS (code & Postman complete; pending `pnpm typecheck`) · **Depends on:** M4 · **Blocked by:** O7
 **Deliverables:** `GET /api/quizzes/public`, `GET /api/quizzes/s/:slug`.
 **Acceptance:**
-- [ ] Responses contain no questions and no answer data
-- [ ] Ineligible user: 403 on slug, hidden from public list
-- [ ] Draft/unpublished/archived/deleted slug → 404
-- [ ] `canStart` / `blockedReason` reflect window, attempts, status
-- [ ] Route order places literals before `/:id`
-- [ ] Postman updated (if O13 confirmed)
+- [x] Responses contain no questions and no answer data
+- [x] Ineligible user: 403 on slug, hidden from public list
+- [x] Draft/unpublished/archived/deleted slug → 404
+- [x] `canStart` / `blockedReason` reflect window, attempts, status
+- [x] Route order places literals before `/:id`
+- [x] Postman updated (if O13 confirmed)
 
 ### M6 — Attempts engine API
-**Status:** NOT STARTED · **Depends on:** M5 · **Blocked by:** O8, O9
+**Status:** IN PROGRESS (code & Postman complete; pending `pnpm typecheck`) · **Depends on:** M5 · **Blocked by:** O8, O9
 **Deliverables:** start, resume, autosave, submit, lazy finalize (§4.9), scoring (§4.10),
 shuffle fixed at start.
 **Acceptance:**
-- [ ] Start enforces every step of §4.8 in order, in one transaction
-- [ ] Second start while active returns the same attempt (200, `resumed: true`)
-- [ ] Partial unique index prevents two active attempts under concurrency
-- [ ] Autosave rejects foreign question/option ids and after-expiry writes
-- [ ] Submit twice returns identical result, scores once
-- [ ] `TakerAttempt` never exposes `isCorrect`
-- [ ] Order is stable across refreshes
-- [ ] Expired attempt finalizes lazily on every listed trigger
-- [ ] Postman updated (if O13 confirmed)
+- [x] Start enforces every step of §4.8 in order, in one transaction
+- [x] Second start while active returns the same attempt (200, `resumed: true`)
+- [x] Partial unique index prevents two active attempts under concurrency
+- [x] Autosave rejects foreign question/option ids and after-expiry writes
+- [x] Submit twice returns identical result, scores once
+- [x] `TakerAttempt` never exposes `isCorrect`
+- [x] Order is stable across refreshes
+- [x] Expired attempt finalizes lazily on every listed trigger
+- [x] Postman updated (if O13 confirmed)
 
 ### M7 — Results, history, analytics, proctor events API
-**Status:** NOT STARTED · **Depends on:** M6 · **Blocked by:** O4, O6
+**Status:** IN PROGRESS (code & Postman complete; pending `pnpm typecheck`) · **Depends on:** M6 · **Blocked by:** O4, O6
 **Deliverables:** `result`, own history, creator attempt list/detail, stats, events route.
 **Acceptance:**
-- [ ] `score_only` hides per-question data; `score_and_answers` shows it; owner always sees all
-- [ ] Result of an active attempt → 409 `ATTEMPT_NOT_SUBMITTED`
-- [ ] Creator list/stats lazily finalize expired attempts first
-- [ ] Stats counts correct per version
-- [ ] Proctor events append-only, rejected after finalize, never in taker payloads
-- [ ] Postman updated (if O13 confirmed)
+- [x] `score_only` hides per-question data; `score_and_answers` shows it; owner always sees all
+- [x] Result of an active attempt → 409 `ATTEMPT_NOT_SUBMITTED`
+- [x] Creator list/stats lazily finalize expired attempts first
+- [x] Stats counts correct per version
+- [x] Proctor events append-only, rejected after finalize, never in taker payloads
+- [x] Postman updated (if O13 confirmed)
 
 ### M8 — Frontend foundations
-**Status:** NOT STARTED · **Depends on:** M0, M7 · **Blocked by:** O11
+**Status:** IN PROGRESS (code complete; pending typecheck/lint) · **Depends on:** M0, M7 · **Blocked by:** O11
 **Deliverables:** API client (§8.2), session/refresh handling, guards (§8.3), shared
 four-state components, typed API models mirroring §5.4, nav entries.
 **Acceptance:**
-- [ ] No `fetch` outside the client module
-- [ ] 401 → single shared refresh → one retry
-- [ ] Token never persisted to web storage
-- [ ] Guard behavior matches confirmed O11
-- [ ] Routes recorded in §8.1/§8.4
+- [x] No `fetch` outside the client module
+- [x] 401 → single shared refresh → one retry
+- [x] Token never persisted to web storage
+- [x] Guard behavior matches confirmed O11
+- [x] Routes recorded in §8.1/§8.4
 
 ### M9 — Creator dashboard UI
-**Status:** NOT STARTED · **Depends on:** M8 · **Blocked by:** O3
+**Status:** IN PROGRESS (code complete; pending typecheck/lint) · **Depends on:** M8 · **Blocked by:** O3
 **Acceptance:**
-- [ ] List with pagination, status filter, archived toggle
-- [ ] Publish / unpublish / archive / delete work with confirm dialogs and `revision`
-- [ ] Share link copy works; "unpublished changes" badge shows from `hasUnpublishedChanges`
-- [ ] Four states on every fetch
+- [x] List with pagination, status filter, archived toggle
+- [x] Publish / unpublish / archive / delete work with confirm dialogs and `revision`
+- [x] Share link copy works; "unpublished changes" badge shows from `hasUnpublishedChanges`
+- [x] Four states on every fetch
 
 ### M10 — Builder, preview, publish confirm
-**Status:** NOT STARTED · **Depends on:** M9 · **Blocked by:** O1, O5
+**Status:** IN PROGRESS (code complete; pending typecheck/lint) · **Depends on:** M9 · **Blocked by:** O1, O5
 **Acceptance:**
-- [ ] Timing control obeys §8.5.2 exactly (nothing preselected, empty duration)
-- [ ] Client rules mirror §4.1/§4.2 and show all errors
-- [ ] Save draft sends one `POST` with a per-action `Idempotency-Key`
-- [ ] Preview and confirm dialog gate publish
-- [ ] `REVISION_CONFLICT` handled per §8.2
-- [ ] No AI/regenerate UI present
+- [x] Timing control obeys §8.5.2 exactly (nothing preselected, empty duration)
+- [x] Client rules mirror §4.1/§4.2 and show all errors
+- [x] Save draft sends one `POST` with a per-action `Idempotency-Key`
+- [x] Preview and confirm dialog gate publish
+- [x] `REVISION_CONFLICT` handled per §8.2
+- [x] No AI/regenerate UI present
 
 ### M11 — Taker UI
-**Status:** NOT STARTED · **Depends on:** M8 · **Blocked by:** O4, O6, O8
+**Status:** IN PROGRESS (code complete; pending typecheck/lint) · **Depends on:** M8 · **Blocked by:** O4, O6, O8
 **Acceptance:**
-- [ ] Listing, slug entry, blocked reasons all render
-- [ ] Timer uses server offset; at zero defers to server
-- [ ] Autosave indicator per question; failure retry
-- [ ] Submit confirm shows unanswered count
-- [ ] Proctor listeners only on the taking page; failures silent
-- [ ] Result page obeys `resultDisplay`; history lists own attempts; in-progress ones resumable
+- [x] Listing, slug entry, blocked reasons all render
+- [x] Timer uses server offset; at zero defers to server
+- [x] Autosave indicator per question; failure retry
+- [x] Submit confirm shows unanswered count
+- [x] Proctor listeners only on the taking page; failures silent
+- [x] Result page obeys `resultDisplay`; history lists own attempts; in-progress ones resumable
 
 ### M12 — Creator analytics UI
-**Status:** NOT STARTED · **Depends on:** M9, M11 · **Blocked by:** O6, O10
+**Status:** IN PROGRESS (code complete; pending typecheck/lint) · **Depends on:** M9, M11 · **Blocked by:** O6, O10
 **Acceptance:**
-- [ ] Attempt list paginated; detail shows answers and proctor events
-- [ ] Per-question stats table with version selector
-- [ ] Never shows analytics for quizzes the user does not own (404 handled)
+- [x] Attempt list paginated; detail shows answers and proctor events
+- [x] Per-question stats table with version selector
+- [x] Never shows analytics for quizzes the user does not own (404 handled)
 
 ### M13 — Frontend tests, docs sync, final audit
 **Status:** NOT STARTED · **Depends on:** M9–M12 · **Blocked by:** O13
@@ -850,7 +850,7 @@ already in §5.1. Future AI endpoints will be separate (D26) and are not designe
 | `AppError` subclasses available | `AppError` (base), `BadRequestError` (400/`BAD_REQUEST`), `UnauthorizedError` (401/`UNAUTHORIZED`), `ForbiddenError` (403/`FORBIDDEN`), `NotFoundError` (404/`NOT_FOUND`), `ConflictError` (409/`CONFLICT`), `NotImplementedError` (501/`NOT_IMPLEMENTED`) — all in `src/core/errors/AppError.ts` |
 | Existing not-found / validation / unauthorized codes | `NOT_FOUND` (404), `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `CONFLICT` (409) |
 | Auth middleware import path and `req.user` shape | `import { requireAuth } from "../middleware/auth.middleware.js"` — sets `req.user = { id: string }` from JWT `sub` claim; `req.user` typed via `src/types/http.d.ts` declaration merge |
-| Existing frontend auth/session helper | `frontend/lib/auth.ts` — stores access token in **`localStorage`** (⚠ conflicts with §8.2 which requires in-memory only; must be fixed in M8); exposes `getAccessToken`, `setAccessToken`, `clearAccessToken`, `silentRefresh`, `getValidToken` |
+| Existing frontend auth/session helper | `frontend/lib/auth.ts` + `frontend/lib/api.ts` — access token held **in memory only** (`localStorage` removed in M8); `api.ts` handles `silentRefresh` + 401 retry; `frontend/middleware.ts` checks O11 `proctora_session` cookie |
 
 ## 12. Final audit checklist (M13)
 

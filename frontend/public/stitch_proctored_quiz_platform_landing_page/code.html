@@ -1,455 +1,484 @@
-<!DOCTYPE html>
+<!DOCTYPE html><html lang="en" style=""><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&amp;family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#7f7760","secondary-fixed":"#e9ddff","on-primary-fixed":"#231b00","on-surface-variant":"#4d4632","primary":"#715d00","surface-container-highest":"#e5e0ee","on-secondary-container":"#fffbff","tertiary-fixed-dim":"#ffb2be","outline-variant":"#d0c6ab","surface-dim":"#dcd8e5","on-error":"#ffffff","surface":"#fcf8ff","on-primary":"#ffffff","error":"#ba1a1a","on-surface":"#1c1a24","inverse-surface":"#312f39","secondary-container":"#8353f4","on-error-container":"#93000a","secondary":"#6a35d9","primary-fixed":"#ffe177","tertiary-fixed":"#ffd9de","on-primary-container":"#715c00","tertiary":"#bc024c","primary-fixed-dim":"#ebc300","on-tertiary":"#ffffff","on-background":"#1c1a24","on-tertiary-container":"#bc024c","on-tertiary-fixed-variant":"#900039","background":"#fcf8ff","surface-bright":"#fcf8ff","surface-container-lowest":"#ffffff","primary-container":"#ffd51e","on-secondary-fixed":"#22005c","tertiary-container":"#ffccd3","surface-container-low":"#f6f1ff","inverse-on-surface":"#f3effc","secondary-fixed-dim":"#cfbcff","on-primary-fixed-variant":"#554500","surface-container-high":"#ebe6f4","inverse-primary":"#ebc300","on-secondary":"#ffffff","surface-variant":"#e5e0ee","surface-tint":"#715d00","on-secondary-fixed-variant":"#5410c4","surface-container":"#f0ecf9","on-tertiary-fixed":"#400015","error-container":"#ffdad6"},borderRadius:{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},spacing:{"gutter":"1.5rem","gutter-sm":"1rem","space-lg":"1.5rem","margin":"3rem","space-xs":"0.25rem","space-md":"1rem","margin-mobile":"1.25rem","space-xl":"2.5rem","space-sm":"0.5rem"},fontFamily:{"label-sm":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"label-lg":["Plus Jakarta Sans"],"headline-2xl":["Newsreader"],"headline-xl":["Newsreader"],"headline-md":["Newsreader"],"body-md":["Plus Jakarta Sans"],"headline-2xl-mobile":["Newsreader"],"headline-sm":["Newsreader"],"body-lg":["Plus Jakarta Sans"],"headline-lg":["Newsreader"],"label-md":["Plus Jakarta Sans"],"body-xl":["Plus Jakarta Sans"],"headline-xl-mobile":["Newsreader"]},fontSize:{"label-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"700"}],"body-sm":["14px",{"lineHeight":"20px","fontWeight":"400"}],"label-lg":["16px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"700"}],"headline-2xl":["64px",{"lineHeight":"72px","letterSpacing":"-0.02em","fontWeight":"500"}],"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.015em","fontWeight":"500"}],"headline-md":["28px",{"lineHeight":"36px","fontWeight":"600"}],"body-md":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-2xl-mobile":["40px",{"lineHeight":"48px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-sm":["22px",{"lineHeight":"30px","fontWeight":"600"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"400"}],"headline-lg":["36px",{"lineHeight":"44px","letterSpacing":"-0.01em","fontWeight":"600"}],"label-md":["14px",{"lineHeight":"18px","fontWeight":"600"}],"body-xl":["20px",{"lineHeight":"32px","fontWeight":"400"}],"headline-xl-mobile":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"500"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface"><div class=""><main class="relative bg-surface min-h-screen"><div class="flex flex-col w-full">
+<div class="flex flex-col w-full bg-surface-container-low min-h-screen text-on-surface select-none pb-12" id="exam-app" style="background-color: rgb(246, 242, 251); background-image: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360' fill='none' stroke='%236a35d9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='0.08'%3E%3C!-- Chat Bubble --%3E%3Cpath d='M30 40c0-6.6 6.4-12 14.4-12h21.2C73.6 28 80 33.4 80 40v14c0 6.6-6.4 12-14.4 12H44l-10 8v-8c-2.4 0-4-2.4-4-5V40z'/%3E%3C!-- Coffee Cup --%3E%3Cpath d='M130 48h24v16c0 6-4.5 11-10 11h-4c-5.5 0-10-5-10-11V48z'/%3E%3Cpath d='M154 53h4a4 4 0 0 1 0 8h-4'/%3E%3Cpath d='M126 77h32'/%3E%3C!-- Sparkles / Stars --%3E%3Cpath d='M235 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3z'/%3E%3Cpath d='M95 140l2 4 4 2-4 2-2 4-2-4-4-2 4-2z'/%3E%3Cpath d='M315 160l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'/%3E%3C!-- Graduation Cap --%3E%3Cpath d='M290 55l28-12 28 12-28 12z'/%3E%3Cpath d='M298 64v12c0 5 9 9 20 9s20-4 20-9V64'/%3E%3Cpath d='M346 58v18'/%3E%3C!-- Lightbulb --%3E%3Cpath d='M42 125a12 12 0 0 1 18-10 12 12 0 0 1 3 14c-2 3-3 5-3 8h-12c0-3-1-5-3-8a12 12 0 0 1-3-4z'/%3E%3Cpath d='M48 141h6'/%3E%3Cpath d='M49 144h4'/%3E%3C!-- Heart --%3E%3Cpath d='M175 125c-5-6-13-4-15 3-3 10 15 19 15 19s18-9 15-19c-2-7-10-9-15-3z'/%3E%3C!-- Paper Airplane --%3E%3Cpath d='M240 120l32 10-14 16-4-6-14-20z'/%3E%3Cpath d='M258 146l-4 8 1-6'/%3E%3C!-- Clock --%3E%3Ccircle cx='50' cy='230' r='14'/%3E%3Cpath d='M50 222v8l6 3'/%3E%3C!-- Glasses --%3E%3Ccircle cx='140' cy='225' r='8'/%3E%3Ccircle cx='165' cy='225' r='8'/%3E%3Cpath d='M148 225h9'/%3E%3Cpath d='M132 225l-8-4'/%3E%3Cpath d='M173 225l8-4'/%3E%3C!-- Pencil --%3E%3Cpath d='M235 240l20-20 7 7-20 20-9 2z'/%3E%3Cpath d='M249 226l7 7'/%3E%3C!-- Open Book --%3E%3Cpath d='M315 230c-5-2-12-2-17 1v18c5-3 12-3 17-1'/%3E%3Cpath d='M315 230c5-2 12-2 17 1v18c-5-3-12-3-17-1'/%3E%3Cpath d='M315 230v18'/%3E%3C!-- Musical Note --%3E%3Cpath d='M65 315v-18l15-4v18'/%3E%3Ccircle cx='59' cy='317' r='6'/%3E%3Ccircle cx='74' cy='313' r='6'/%3E%3C!-- Puzzle Piece --%3E%3Cpath d='M150 305h10a4 4 0 0 1 8 0h10v10a4 4 0 0 1 0 8v10h-10a4 4 0 0 0-8 0h-10v-10a4 4 0 0 0 0-8v-10z'/%3E%3C!-- Cloud / Message --%3E%3Cpath d='M245 320a8 8 0 0 1 14-4 10 10 0 0 1 18 3 7 7 0 0 1-1 14h-28a6 6 0 0 1-3-13z'/%3E%3C/svg%3E&quot;); background-repeat: repeat; background-size: 340px 340px;">
+<!-- Top Control HUD: Timer, Proctor Status, Quick Points & Finish Test -->
+<header class="sticky top-0 z-30 flex items-center justify-between px-space-lg py-space-sm bg-surface shadow-md">
+<div class="flex items-center gap-space-md">
+<!-- Question Meta Badge -->
+<div class="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-on-surface uppercase tracking-wider" id="question-type-badge">Single Choice Question</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">·</span>
+<span class="font-label-sm text-label-sm text-primary font-bold" id="question-marks-badge">+4.0 / -1.0 Marks</span>
+</div>
+<!-- Silent AI Proctor Integrity Telemetry -->
 
-<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&amp;family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"surface-tint":"#715d00","on-secondary-container":"#fffbff","on-secondary-fixed-variant":"#5410c4","on-error-container":"#93000a","secondary-container":"#8353f4","surface-dim":"#dcd8e5","on-surface-variant":"#4d4632","outline-variant":"#d0c6ab","error-container":"#ffdad6","tertiary-fixed":"#ffd9de","inverse-on-surface":"#f3effc","background":"#fcf8ff","on-primary-fixed-variant":"#554500","primary-fixed-dim":"#ebc300","secondary-fixed":"#e9ddff","on-primary-container":"#715c00","tertiary-fixed-dim":"#ffb2be","surface-container-low":"#f6f1ff","on-secondary":"#ffffff","tertiary-container":"#ffccd3","on-tertiary-fixed-variant":"#900039","secondary":"#6a35d9","surface-container":"#f0ecf9","tertiary":"#bc024c","surface-bright":"#fcf8ff","surface-variant":"#e5e0ee","on-error":"#ffffff","on-tertiary-fixed":"#400015","on-primary":"#ffffff","on-background":"#1c1a24","on-primary-fixed":"#231b00","surface-container-highest":"#e5e0ee","inverse-primary":"#ebc300","on-secondary-fixed":"#22005c","on-surface":"#1c1a24","primary":"#715d00","surface-container-lowest":"#ffffff","on-tertiary-container":"#bc024c","inverse-surface":"#312f39","primary-fixed":"#ffe177","surface":"#fcf8ff","secondary-fixed-dim":"#cfbcff","outline":"#7f7760","error":"#ba1a1a","on-tertiary":"#ffffff","primary-container":"#ffd51e","surface-container-high":"#ebe6f4"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"gutter":"1.5rem","space-lg":"1.5rem","space-xs":"0.25rem","space-xl":"2.5rem","space-sm":"0.5rem","margin":"3rem","space-md":"1rem","margin-mobile":"1.25rem","gutter-sm":"1rem"},"fontFamily":{"headline-2xl":["Newsreader"],"headline-md":["Newsreader"],"label-md":["Plus Jakarta Sans"],"headline-lg":["Newsreader"],"body-md":["Plus Jakarta Sans"],"label-lg":["Plus Jakarta Sans"],"headline-sm":["Newsreader"],"body-lg":["Plus Jakarta Sans"],"label-sm":["Plus Jakarta Sans"],"body-xl":["Plus Jakarta Sans"],"headline-xl-mobile":["Newsreader"],"body-sm":["Plus Jakarta Sans"],"headline-2xl-mobile":["Newsreader"],"headline-xl":["Newsreader"]},"fontSize":{"headline-2xl":["64px",{"lineHeight":"72px","letterSpacing":"-0.02em","fontWeight":"500"}],"headline-md":["28px",{"lineHeight":"36px","fontWeight":"600"}],"label-md":["14px",{"lineHeight":"18px","fontWeight":"600"}],"headline-lg":["36px",{"lineHeight":"44px","letterSpacing":"-0.01em","fontWeight":"600"}],"body-md":["16px",{"lineHeight":"24px","fontWeight":"400"}],"label-lg":["16px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"700"}],"headline-sm":["22px",{"lineHeight":"30px","fontWeight":"600"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"400"}],"label-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"700"}],"body-xl":["20px",{"lineHeight":"32px","fontWeight":"400"}],"headline-xl-mobile":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"500"}],"body-sm":["14px",{"lineHeight":"20px","fontWeight":"400"}],"headline-2xl-mobile":["40px",{"lineHeight":"48px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.015em","fontWeight":"500"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><header class="fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24]"><div class="h-20 max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between"><div class="flex items-center gap-4"><div class="flex items-center gap-3 bg-surface-container-lowest/10 px-3 py-1.5 rounded-full border-2 border-surface-container-lowest/20"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-2 ring-primary-container" src="https://lh3.googleusercontent.com/aida/AEtjO1UtnEkSnJ3t3Mnw4aUE-P6vQBVCiNttcXNVzLLojV9-x1MtOjUA6XLF4njeHt5GDTyMZmTlULz1Tgd_334cv840SC0yjAcicB4mMlUPfwBQsBwySQrVLabGcv-fVkgyWwirhyDGlriuI-0_TMaFffOsf4-6zOxtywSoLp-GiZkb1UkEaeyuc07fj_8dsFAX_jc85xLs3RqcklyR_wndKHZA9pWcmK1BuB6UcIpmT_zYldV-PZkKsvyJWpuI5rcxMMl6sSeyprKKYZ4"/><span class="font-headline-sm text-headline-sm text-on-secondary font-semibold tracking-tight">Proctora</span></div></div><div class="flex items-center gap-4"><a class="font-label-lg text-label-lg text-on-secondary hover:text-primary-container px-4 py-2 transition-colors" data-path="login" href="#">Log In</a><a class="font-label-lg text-label-lg bg-primary-container text-on-background px-6 py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all" data-path="signup" href="#">Sign Up Free</a></div></div></header><main class="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]"><div class="flex flex-col w-full font-body-md text-on-surface">
-<!-- ============================================================ -->
-<!-- HERO SECTION: Vibrant Mailchimp Yellow with Overlapping Doodle -->
-<!-- ============================================================ -->
-<section class="relative w-full bg-primary-container text-on-surface overflow-hidden pt-12 pb-24 md:pt-16 md:pb-32">
-<!-- Ambient subtle editorial texture / geometric ink accents -->
-<div class="absolute inset-0 pointer-events-none opacity-20">
-<div class="absolute top-12 left-8 w-24 h-24 rounded-full border-4 border-on-surface"></div>
-<div class="absolute top-1/3 right-12 w-16 h-16 rotate-12 border-4 border-on-surface"></div>
-<div class="absolute bottom-6 left-1/4 w-32 h-6 bg-on-surface -rotate-3"></div>
+</div><div class="hidden sm:flex items-center gap-2 bg-surface-container px-3.5 py-1.5 rounded-full shadow-sm text-on-surface"><span class="material-symbols-outlined text-[18px] text-secondary">account_circle</span><span class="font-label-md text-label-md font-bold">@alexvance</span><span class="w-1.5 h-1.5 rounded-full bg-primary"></span><span class="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-wider">Candidate</span></div>
+<!-- Timers & Global Finish -->
+<div class="flex items-center gap-space-md">
+<!-- Per-Question Pace Timer -->
+<div class="hidden md:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">timelapse</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Time on this question:</span>
+<span class="font-label-md text-label-md text-on-surface tabular-nums" id="q-timer">09:21</span>
 </div>
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12 relative z-10 flex flex-col items-center text-center">
-<!-- Eyebrow Pill -->
-<div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface text-secondary font-label-md text-label-md mb-8 shadow-md">
-<span class="inline-block w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse"></span>
-<span>The New Standard in Academic AI &amp; Proctoring</span>
+<!-- Master Exam Timer with Visual Circular Pulse -->
+<div class="flex items-center gap-2.5 bg-primary-container px-4 py-2 rounded-full shadow-md">
+<div class="relative flex items-center justify-center w-5 h-5">
+<span class="absolute inline-flex h-full w-full rounded-full bg-primary-fixed-dim opacity-75 animate-ping"></span>
+<span class="material-symbols-outlined text-[20px] text-on-primary-container">timer</span>
 </div>
-<!-- High-impact Serif Headline (Editorial broadside scale) -->
-<h1 class="font-headline-2xl text-headline-2xl max-w-4xl tracking-tight text-on-surface mb-6">
-        Crafting fair exams with <span class="underline decoration-secondary decoration-4 underline-offset-4">AI superpower.</span>
-</h1>
-<!-- Subhead -->
-<p class="font-body-xl text-body-xl text-on-surface-variant max-w-2xl mb-10">
-        Empower teachers to generate rich, curriculum-aligned quizzes in 10 seconds flat, while giving students a tamper-proof, dignified testing ground.
-      </p>
-<!-- Action Cluster -->
-<div class="flex flex-col sm:flex-row items-center gap-4 mb-16">
-<a class="px-8 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all flex items-center gap-2 group" href="#generate-quiz">
-<span>Create a Quiz with AI</span>
-<span class="material-symbols-outlined transition-transform group-hover:translate-x-1">bolt</span>
-</a>
-<a class="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all flex items-center gap-2" href="#proctoring-shield">
-<span>See How Proctoring Works</span>
-<span class="material-symbols-outlined">format_image_left</span>
-</a>
-</div>
-<!-- Trust Bar -->
-<div class="inline-flex items-center gap-3 px-5 py-2.5 rounded-full bg-surface/80 backdrop-blur-sm text-on-surface-variant font-label-sm text-label-sm shadow-sm">
-<span class="material-symbols-outlined text-secondary" style="font-variation-settings: 'FILL' 1;">verified</span>
-<span>Over 500,000+ honest quizzes conducted across leading schools and universities</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-[10px] uppercase tracking-wider text-on-primary-container leading-none font-bold">Time Remaining</span>
+<span class="font-label-lg text-label-lg font-bold text-on-primary-container tabular-nums leading-tight" id="global-timer">35:11</span>
 </div>
 </div>
-<!-- Mailchimp-style Doodle Overlap anchoring into next section -->
-<div class="relative max-w-4xl mx-auto mt-10 -mb-28 px-4 z-20 flex justify-center">
-<div class="relative bg-surface rounded-2xl p-4 shadow-xl max-w-2xl w-full">
-<img alt="Whimsical ink illustration of an exam scholar doodle" class="w-full h-auto object-contain rounded-xl" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOWxvkBHetNbT5Snm3CtbcUtYspipzIPnDOQHeb8ginALJ2vN9dlxhG1XnLhAAQhBJw6eZbQryjE_ygew_GcBQy2yiVQlGu5u-EugxMTZDfDATsbWhoEUlglaiFCMpjNjIPQXwNblEV06CDI50WKLxbUGusGbHX0sYVprohrqX1KaeVmmh91H67x3ngSmGic3qx9vFUlJBzIDslYF82c_BTxFLkId-uwsz37JGOM3Awg2zas_F8UF4bw"/>
-<div class="absolute -bottom-4 right-8 bg-tertiary text-on-tertiary px-4 py-1.5 rounded-full font-label-sm text-label-sm shadow-md rotate-2">
-          AI Proctor Active • Friendly • Vigilant
-        </div>
+<!-- Finish Test CTA -->
+<button class="flex items-center gap-1.5 bg-secondary-container text-on-secondary-container px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:opacity-90 active:scale-95 transition-all" onclick="toggleSubmitModal(true)">
+<span class="">End Exam</span>
+<span class="material-symbols-outlined text-[18px]">flag</span>
+</button>
 </div>
-</div>
-</section>
-<!-- ============================================================ -->
-<!-- FEATURE 1: AI Quiz Creator - "From Prompt to Quiz in 10s"   -->
-<!-- ============================================================ -->
-<section class="w-full bg-surface pt-36 pb-24 border-b border-surface-container-high" id="generate-quiz">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12">
-<div class="flex flex-col lg:flex-row items-center justify-between gap-16">
-<!-- Left: Editorial Storytelling -->
-<div class="lg:w-1/2 space-y-6">
-<div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm">
-<span class="material-symbols-outlined text-sm">auto_awesome</span>
-<span>Feature 01 • Instant Quiz Generation</span>
-</div>
-<h2 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-            From raw prompt to multi-format quiz in 10 seconds flat.
-          </h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant">
-            Say goodbye to late-night question writing. Simply state your subject, grade level, and learning goals. Proctora's pedagogical AI crafts balanced, bias-tested questions with automated rubric criteria, distractors, and answer keys.
-          </p>
-<div class="grid grid-cols-2 gap-4 pt-2">
-<div class="p-4 rounded-xl bg-surface-container-low shadow-sm">
-<span class="material-symbols-outlined text-secondary mb-2">instant_mix</span>
-<h4 class="font-headline-sm text-headline-sm text-on-surface text-lg mb-1">Blooms Taxonomy</h4>
-<p class="font-body-sm text-body-sm text-on-surface-variant">Target recall, analytical thinking, or applied case studies.</p>
-</div>
-<div class="p-4 rounded-xl bg-surface-container-low shadow-sm">
-<span class="material-symbols-outlined text-secondary mb-2">upload_file</span>
-<h4 class="font-headline-sm text-headline-sm text-on-surface text-lg mb-1">Syllabus Ingest</h4>
-<p class="font-body-sm text-body-sm text-on-surface-variant">Drop lecture slides, PDFs, or textbook notes to anchor questions.</p>
-</div>
-</div>
-</div>
-<!-- Right: Interactive-feel Mock Prompt Engine -->
-<div class="lg:w-1/2 w-full">
-<div class="bg-surface-container rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-<!-- Terminal Header -->
-<div class="flex items-center justify-between pb-4 mb-4 border-b border-surface-container-highest">
+</header>
+<!-- Main Exam Workspace Layout: Palette Sidebar + Question Surface -->
+<div class="flex flex-col lg:flex-row flex-1 w-full max-w-7xl mx-auto px-space-md lg:px-space-lg gap-space-lg mt-space-md">
+<!-- LEFT SIDEBAR: Question Navigation Matrix / Palette -->
+<aside class="w-full lg:w-80 flex flex-col bg-surface rounded-xl shadow-md p-space-md flex-shrink-0 self-start">
+<div class="flex items-center justify-between pb-space-sm mb-space-sm border-b border-surface-container-highest">
 <div class="flex items-center gap-2">
-<span class="w-3.5 h-3.5 rounded-full bg-error inline-block"></span>
-<span class="w-3.5 h-3.5 rounded-full bg-primary-container inline-block"></span>
-<span class="w-3.5 h-3.5 rounded-full bg-secondary inline-block"></span>
-<span class="ml-2 font-label-sm text-label-sm text-on-surface-variant font-mono">proctora-ai // quiz-forge-v3</span>
+<span class="material-symbols-outlined text-[20px] text-secondary">apps</span>
+<span class="font-label-lg text-label-lg text-on-surface font-bold">Question Palette</span>
 </div>
-<span class="px-2.5 py-0.5 rounded bg-primary-container text-on-background font-label-sm text-label-sm font-bold">1-Click Magic</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">25 Questions</span>
 </div>
-<!-- Prompt Box Input Mock -->
-<div class="bg-surface p-4 rounded-xl shadow-inner mb-6 space-y-3">
-<div class="text-xs font-label-sm uppercase tracking-wider text-on-surface-variant font-bold">Educator Prompt Input</div>
-<div class="font-body-md text-body-md text-on-surface font-mono bg-surface-container-lowest p-3 rounded-lg">
-                “Create 10 rigorous high-school Biology questions on Photosynthesis &amp; Cellular Respiration. Include diagram prompts and critical-thinking distractors.”
-              </div>
-<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-<div class="flex gap-2">
-<span class="px-2.5 py-1 rounded-full bg-surface-container text-xs font-label-sm">High School (Grade 11)</span>
-<span class="px-2.5 py-1 rounded-full bg-surface-container text-xs font-label-sm">10 Questions</span>
+<!-- Quick Summary Mini-Stats -->
+<div class="grid grid-cols-4 gap-1.5 py-2 mb-space-sm bg-surface-container rounded-lg px-2"><div class="flex flex-col items-center"><span class="font-label-lg text-label-lg font-bold text-on-surface" id="stat-answered">5</span><span class="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">Answered</span></div><div class="flex flex-col items-center"><span class="font-label-lg text-label-lg font-bold tabular-nums" id="stat-review" style="color: rgb(80, 3, 192);">2</span><span class="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">Review</span></div><div class="flex flex-col items-center"><span class="font-label-lg text-label-lg font-bold tabular-nums" id="stat-visited-unattempted" style="color: #BE185D;">2</span><span class="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">Visited</span></div><div class="flex flex-col items-center"><span class="font-label-lg text-label-lg font-bold text-on-surface-variant" id="stat-unvisited">16</span><span class="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">Remaining</span></div></div>
+<!-- Number Matrix: 25 Tiles -->
+<div class="grid grid-cols-5 gap-2.5 my-2" id="palette-grid"><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-primary-container text-on-primary-container shadow-sm">1</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-primary-container text-on-primary-container shadow-sm">2</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-primary-container text-on-primary-container shadow-sm">3</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-primary-container text-on-primary-container shadow-sm">4</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-primary-container text-on-primary-container shadow-sm">5</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-secondary-container text-on-secondary-container shadow-sm" style="background-color: rgb(80, 3, 192); color: rgb(255, 255, 255);">6</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-secondary-container text-on-secondary-container shadow-sm scale-105 font-black ring-2 ring-on-surface" style="background-color: rgb(80, 3, 192); color: rgb(255, 255, 255);">7</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all text-white shadow-sm" style="background-color: rgb(190, 24, 93);">8</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all text-white shadow-sm" style="background-color: rgb(190, 24, 93);">9</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">10</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">11</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">12</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">13</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">14</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">15</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">16</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">17</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">18</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">19</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">20</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">21</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">22</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">23</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">24</button><button type="button" class="w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high">25</button></div>
+<!-- Strict Palette Status Legend -->
+<div class="mt-space-md pt-space-md border-t border-surface-container-highest flex flex-col gap-2"><span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">Legend Matrix</span><div class="flex items-center gap-2.5"><div class="w-6 h-6 rounded-md bg-primary-container flex items-center justify-center font-label-sm text-on-primary-container font-bold shadow-sm">✓</div><span class="font-body-sm text-body-sm text-on-surface">Attempted / Answered</span></div><div class="flex items-center gap-2.5"><div class="w-6 h-6 rounded-md flex items-center justify-center font-label-sm text-white font-bold shadow-sm" style="background-color: rgb(80, 3, 192);">·</div><span class="font-body-sm text-body-sm text-on-surface">Marked for Review</span></div><div class="flex items-center gap-2.5"><div class="w-6 h-6 rounded-md flex items-center justify-center font-label-sm text-white font-bold shadow-sm" style="background-color: #BE185D;">👁</div><span class="font-body-sm text-body-sm text-on-surface">Visited (Unattempted)</span></div><div class="flex items-center gap-2.5"><div class="w-6 h-6 rounded-md bg-surface-container-highest flex items-center justify-center font-label-sm text-on-surface-variant font-bold">0</div><span class="font-body-sm text-body-sm text-on-surface-variant">Not Visited</span></div></div>
+<!-- Floating Proctor Camera Mini Feed Tile -->
+
+</aside>
+<!-- MAIN EXAM QUESTION INTERFACE -->
+<main class="flex-1 flex flex-col gap-space-md">
+<!-- Question Card -->
+<section class="bg-surface rounded-xl shadow-md p-space-lg flex flex-col relative">
+<!-- Question Header Row -->
+<div class="flex flex-wrap items-center justify-between gap-2 pb-space-sm mb-space-md border-b border-surface-container-highest">
+<div class="flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md text-secondary font-bold" id="question-index-display">Question 07</span>
+<span class="font-body-md text-body-md text-on-surface-variant">of 25</span>
 </div>
-<button class="px-4 py-1.5 bg-secondary text-on-secondary rounded-full font-label-sm text-label-sm flex items-center gap-1 shadow-sm" type="button">
-<span class="material-symbols-outlined text-sm">spark</span>
-<span>Regenerate</span>
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-2.5 py-1 rounded-md">ID: PRX-9281-DS</span>
+<button class="flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant hover:text-secondary px-2 py-1 rounded transition-colors" id="bookmark-btn" onclick="toggleBookmark()">
+<span class="material-symbols-outlined text-[18px]" id="bookmark-icon">bookmark_border</span>
+<span class="">Flag</span>
 </button>
 </div>
 </div>
-<!-- Live Generated Question Cards Stack -->
-<div class="space-y-3">
-<div class="p-4 rounded-xl bg-surface shadow-md">
-<div class="flex items-center justify-between mb-2">
-<span class="font-label-sm text-label-sm bg-primary-container text-on-background px-2 py-0.5 rounded font-bold">Question 01 • Multiple Choice</span>
-<span class="text-xs text-on-surface-variant font-mono">Points: 2.0</span>
+<!-- Conceptual Text & Problem Statement -->
+<div class="flex flex-col gap-space-md">
+<h2 class="font-headline-sm text-headline-sm text-on-surface leading-snug" id="question-text">In distributed Raft consensus protocol, what condition guarantees that a leader's log entries are committed and can be safely applied to the state machine?</h2>
+<!-- Context Code / Diagram Canvas -->
+<div class="bg-surface-container-highest p-space-md rounded-lg flex flex-col gap-2 font-mono text-sm overflow-x-auto" id="code-snippet-box">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-[11px] pb-1 border-b border-outline-variant">
+<span class="">raft_election_state.rs</span>
+<span class="">Rust 1.76</span>
 </div>
-<p class="font-body-md text-body-md font-semibold text-on-surface mb-3">
-                  During the light-dependent reactions, what is the immediate electron donor that replenishes chlorophyll a in Photosystem II?
-                </p>
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-label-sm">
-<div class="p-2.5 rounded-lg bg-surface-container text-on-surface">A) Carbon Dioxide (CO₂)</div>
-<div class="p-2.5 rounded-lg bg-secondary text-on-secondary font-bold flex items-center justify-between">
-<span>B) Water (H₂O) Photolysis</span>
-<span class="material-symbols-outlined text-sm">check_circle</span>
+<pre class="text-on-surface leading-relaxed text-xs sm:text-sm"><code>pub fn is_committed(&amp;self, index: LogIndex, current_term: Term) -&gt; bool {<br>    let match_count = self.match_index.iter().filter(|&amp;&amp;idx| idx &gt;= index).count();<br>    match_count &gt; (self.peers.len() / 2) &amp;&amp; self.log[index].term == current_term<br>}</code></pre>
 </div>
-<div class="p-2.5 rounded-lg bg-surface-container text-on-surface">C) NADPH reductase</div>
-<div class="p-2.5 rounded-lg bg-surface-container text-on-surface">D) ATP synthase rotor</div>
+<!-- Options Interactive Container -->
+<div class="flex flex-col gap-3 mt-space-sm" id="options-container">
+<!-- Option A -->
+<label class="group flex items-start gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer transition-all shadow-sm" id="option-card-A" onclick="selectOption('A')">
+<div class="w-8 h-8 rounded-lg flex items-center justify-center bg-surface-container-highest text-on-surface font-label-md text-label-md font-bold flex-shrink-0 group-hover:bg-surface-container-high transition-colors" id="option-marker-A">
+                  A
+                </div>
+<div class="flex flex-col flex-1 pt-0.5">
+<span class="font-body-md text-body-md text-on-surface font-medium leading-normal">When the entry has been replicated on at least one follower node, regardless of term match.</span>
+</div>
+</label>
+<!-- Option B -->
+<label class="group flex items-start gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer transition-all shadow-sm" id="option-card-B" onclick="selectOption('B')">
+<div class="w-8 h-8 rounded-lg flex items-center justify-center bg-surface-container-highest text-on-surface font-label-md text-label-md font-bold flex-shrink-0 group-hover:bg-surface-container-high transition-colors" id="option-marker-B">
+                  B
+                </div>
+<div class="flex flex-col flex-1 pt-0.5">
+<span class="font-body-md text-body-md text-on-surface font-medium leading-normal">When the entry is acknowledged by a strict majority of nodes and the entry was authored in the leader's current term.</span>
+</div>
+</label>
+<!-- Option C -->
+<label class="group flex items-start gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer transition-all shadow-sm" id="option-card-C" onclick="selectOption('C')">
+<div class="w-8 h-8 rounded-lg flex items-center justify-center bg-surface-container-highest text-on-surface font-label-md text-label-md font-bold flex-shrink-0 group-hover:bg-surface-container-high transition-colors" id="option-marker-C">
+                  C
+                </div>
+<div class="flex flex-col flex-1 pt-0.5">
+<span class="font-body-md text-body-md text-on-surface font-medium leading-normal">Only after the uncommitted heartbeat index triggers an explicit distributed rollback sequence on followers.</span>
+</div>
+</label>
+<!-- Option D -->
+<label class="group flex items-start gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container cursor-pointer transition-all shadow-sm" id="option-card-D" onclick="selectOption('D')">
+<div class="w-8 h-8 rounded-lg flex items-center justify-center bg-surface-container-highest text-on-surface font-label-md text-label-md font-bold flex-shrink-0 group-hover:bg-surface-container-high transition-colors" id="option-marker-D">
+                  D
+                </div>
+<div class="flex flex-col flex-1 pt-0.5">
+<span class="font-body-md text-body-md text-on-surface font-medium leading-normal">When every configured node in the static cluster sends an asynchronous append acknowledgement back to the state coordinator.</span>
+</div>
+</label>
 </div>
 </div>
-<!-- Question 02 Collapsed preview -->
-<div class="p-3 rounded-xl bg-surface-container-high/60 flex items-center justify-between opacity-80 text-sm">
+<!-- Bottom Action Buttons: Navigation + Response Cleansing -->
+<div class="flex flex-wrap items-center justify-between gap-space-sm mt-space-xl pt-space-md border-t border-surface-container-highest">
 <div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-secondary text-base">quiz</span>
-<span class="font-medium text-on-surface">Question 02: Calvin Cycle Energy Consumption</span>
+<button class="px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm" onclick="clearResponse()">
+                Clear Selection
+              </button>
+<button class="px-4 py-2 rounded-full bg-surface-container text-secondary font-label-md text-label-md hover:bg-secondary-fixed transition-colors shadow-sm" onclick="markForReviewAndNext()" style="color: rgb(80, 3, 192); border: 1.5px solid rgb(80, 3, 192);">
+                Mark for Review &amp; Next
+              </button>
 </div>
-<span class="font-label-sm text-xs bg-surface px-2 py-1 rounded">Draft Ready</span>
-</div>
-</div>
-</div>
-</div>
+<div class="flex items-center gap-space-sm ml-auto">
+<button class="flex items-center gap-1 px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm" id="prev-btn" onclick="prevQuestion()">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+<span class="">Previous</span>
+</button>
+<button class="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container hover:opacity-95 active:scale-95 font-label-md text-label-md font-bold shadow-md transition-all" id="next-btn" onclick="saveAndNext()">
+<span class="">Save &amp; Next</span>
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
 </div>
 </div>
 </section>
-<!-- ============================================================ -->
-<!-- FEATURE 2: AI Cheating-Proof* Quizzes (With bold Asterisk)   -->
-<!-- ============================================================ -->
-<section class="w-full bg-surface-container-low py-24" id="proctoring-shield">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12">
-<!-- Headline Group with playful highlight badge -->
-<div class="text-center max-w-3xl mx-auto mb-16">
-<div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm mb-4">
-<span class="material-symbols-outlined text-sm">lock_person</span>
-<span>Proctora Integrity Architecture</span>
+<!-- Integrity Telemetry Stream Footer Card -->
+
+</main>
 </div>
-<h2 class="font-headline-xl text-headline-xl text-on-surface tracking-tight mb-4">
-          Cheating-Proof<span class="text-tertiary text-4xl">*</span> Exams That Respect Student Dignity
-        </h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant">
-          Ditch creepy surveillance. Our gentle AI monitors genuine focus, detects secondary screens, and ensures equity without invasive keystroke spyware.
+<!-- Final Submission Confirmation Modal (Hidden by default) -->
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/40 backdrop-blur-sm hidden" id="submit-modal">
+<div class="bg-surface rounded-2xl shadow-xl max-w-lg w-full p-space-lg flex flex-col gap-space-md animate-in fade-in zoom-in duration-150">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-10 h-10 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined">quiz</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">Ready to submit?</h3>
+</div>
+<button class="text-on-surface-variant hover:text-on-surface p-1 rounded-full" onclick="toggleSubmitModal(false)">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Please review your exam completion statistics before confirming final lock-in. You cannot modify answers after submission.
         </p>
-</div>
-<!-- Feature Grid: Detection Suite -->
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-<!-- Tile 1: Multi-Face Detection -->
-<div class="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
-<div>
-<div class="w-12 h-12 rounded-xl bg-secondary text-on-secondary flex items-center justify-center mb-4">
-<span class="material-symbols-outlined text-2xl">group</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface mb-2">Second Party Alert</h3>
-<p class="font-body-sm text-body-sm text-on-surface-variant">
-              Identifies additional persons leaning into the camera frame or whispering hints in real-time.
-            </p>
-</div>
-<div class="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-secondary font-semibold">
-            Status: Dual-lens calibrated
-          </div>
-</div>
-<!-- Tile 2: Tab & Window Monitor -->
-<div class="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
-<div>
-<div class="w-12 h-12 rounded-xl bg-tertiary text-on-tertiary flex items-center justify-center mb-4">
-<span class="material-symbols-outlined text-2xl">tab_unselected</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface mb-2">Tab-Focus Tracker</h3>
-<p class="font-body-sm text-body-sm text-on-surface-variant">
-              Logs any window-blur, background browser instances, external monitors, or unauthorized search queries.
-            </p>
-</div>
-<div class="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-tertiary font-semibold">
-            Instant freeze upon deflection
-          </div>
-</div>
-<!-- Tile 3: Acoustic Sensing -->
-<div class="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
-<div>
-<div class="w-12 h-12 rounded-xl bg-primary-container text-on-background flex items-center justify-center mb-4">
-<span class="material-symbols-outlined text-2xl">hearing</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface mb-2">Smart Audio Isolation</h3>
-<p class="font-body-sm text-body-sm text-on-surface-variant">
-              Isolates human speech patterns and earpiece transmission while filtering normal room ambiance like fans.
-            </p>
-</div>
-<div class="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-on-surface-variant font-semibold">
-            Waveform analysis: Active
-          </div>
-</div>
-<!-- Tile 4: Ambient 360 Verification -->
-<div class="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
-<div>
-<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-on-surface flex items-center justify-center mb-4">
-<span class="material-symbols-outlined text-2xl">shelves</span>
-</div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface mb-2">Workspace Scan</h3>
-<p class="font-body-sm text-body-sm text-on-surface-variant">
-              Quick 5-second desk sweep confirms zero hidden smartphones, textbooks, or secondary keyboards.
-            </p>
-</div>
-<div class="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-on-surface font-semibold">
-            Zero app installation required
-          </div>
-</div>
-</div>
-<!-- The Famous Asterisk Callout Banner -->
-<div class="bg-surface-container-highest/60 rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center gap-6">
-<div class="w-14 h-14 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center shrink-0">
-<span class="font-headline-lg text-headline-lg font-bold">*</span>
-</div>
-<div class="space-y-1">
-<h4 class="font-label-lg text-label-lg text-on-surface">The Honest Asterisk Pledge</h4>
-<p class="font-body-md text-body-md text-on-surface-variant">
-            *Because while human ingenuity and student creativity are boundless, our multi-layered telemetry makes unauthorized assistance practically impossible. We design for equity, transparency, and trust—not traps.
-          </p>
-</div>
-</div>
-</div>
-</section>
-<!-- ============================================================ -->
-<!-- FEATURE 3: NO COPY-PASTE LOCKDOWN + DYNAMIC PACING (Split)   -->
-<!-- ============================================================ -->
-<section class="w-full bg-surface py-24">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12 space-y-24">
-<!-- Sub-block A: Copy-Paste Lockdown -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-<!-- Visual Lock Display -->
-<div class="lg:col-span-6 order-2 lg:order-1">
-<div class="bg-surface-container-highest rounded-2xl p-6 sm:p-8 shadow-xl relative">
-<div class="bg-surface rounded-xl p-6 shadow-md relative overflow-hidden">
-<div class="flex items-center justify-between pb-3 mb-4 border-b border-surface-container">
-<span class="font-label-sm text-label-sm font-semibold text-on-surface">Live Exam Terminal #8841</span>
-<span class="px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary font-label-sm text-xs">Security Protocol 4.2</span>
-</div>
-<!-- Question Text with attempted selection blur -->
-<p class="font-body-md text-body-md text-on-surface select-none mb-6">
-                Calculate the net molar enthalpy change of combustion when 4.5g of standard sucrose undergoes complete decomposition in oxygen.
-              </p>
-<!-- Attempted Action Notification Callout -->
-<div class="bg-error-container text-on-error-container p-4 rounded-xl shadow-md space-y-2">
-<div class="flex items-center gap-2 font-label-md text-label-md text-error">
-<span class="material-symbols-outlined">content_paste_off</span>
-<span>Clipboard Action Intercepted</span>
-</div>
-<p class="font-body-sm text-body-sm text-on-surface-variant">
-                  Key chord <code class="bg-surface px-1.5 py-0.5 rounded font-mono text-xs">Cmd + C / Ctrl + V</code> is locked by Proctora Shield. Text selection and right-click inspectors are disabled for this session.
-                </p>
-</div>
-<!-- Extra badges -->
-<div class="flex flex-wrap gap-2 mt-4 pt-3 border-t border-surface-container-low text-xs">
-<span class="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">Right-Click Disabled</span>
-<span class="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">Split Screen Restricted</span>
-<span class="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">Print-Screen Blocked</span>
-</div>
-</div>
-</div>
-</div>
-<!-- Copy Explanation -->
-<div class="lg:col-span-6 order-1 lg:order-2 space-y-6">
-<div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary-container text-on-background font-label-sm text-label-sm font-bold">
-<span class="material-symbols-outlined text-sm">shield</span>
-<span>Feature 02 • Total Lockdown</span>
-</div>
-<h2 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-            Ironclad Zero-Copy, Zero-Leak Protection.
-          </h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant">
-            Prevent exam questions from leaking to forum sites or discord bots. Students cannot highlight text, execute shortcut copies, trigger screenshot hotkeys, or drag snippets into external LLM prompts.
-          </p>
-<ul class="space-y-3 pt-2">
-<li class="flex items-center gap-3 font-body-md text-body-md text-on-surface">
-<span class="material-symbols-outlined text-secondary">check_circle</span>
-<span>Watermarked hidden rendering blocks OCR screen grabbers.</span>
-</li>
-<li class="flex items-center gap-3 font-body-md text-body-md text-on-surface">
-<span class="material-symbols-outlined text-secondary">check_circle</span>
-<span>Browser devtools and extensions are locked at runtime.</span>
-</li>
-<li class="flex items-center gap-3 font-body-md text-body-md text-on-surface">
-<span class="material-symbols-outlined text-secondary">check_circle</span>
-<span>No custom operating system or invasive kernel drivers needed.</span>
-</li>
-</ul>
-</div>
-</div>
-<!-- Sub-block B: Timed Questions & Dynamic Pacing -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-<!-- Text details -->
-<div class="lg:col-span-6 space-y-6">
-<div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm">
-<span class="material-symbols-outlined text-sm">timer</span>
-<span>Feature 03 • Dynamic Time Controls</span>
-</div>
-<h2 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-            Per-question countdowns beat search-engine latency.
-          </h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant">
-            Even with another phone in hand, students cannot quickly google answers when questions are strictly paced with bespoke micro-timers. Randomized question orders ensure no two adjacent desks share identical rhythms.
-          </p>
-<div class="space-y-2">
-<div class="flex items-center justify-between text-sm font-label-md">
-<span class="text-on-surface">Section Pace Budget</span>
-<span class="text-secondary font-mono">18 / 20 Completed</span>
-</div>
-<div class="w-full h-3 bg-surface-container rounded-full overflow-hidden">
-<div class="h-full bg-secondary rounded-full" style="width: 82%;"></div>
-</div>
-</div>
-</div>
-<!-- Visual Timer Card -->
-<div class="lg:col-span-6">
-<div class="bg-surface-container rounded-2xl p-8 shadow-xl flex flex-col items-center text-center">
-<!-- Circular Countdown SVG -->
-<div class="relative w-48 h-48 mb-6 flex items-center justify-center">
-<svg class="w-full h-full transform -rotate-90" viewbox="0 0 100 100">
-<circle class="text-surface-container-high" cx="50" cy="50" fill="none" r="42" stroke="currentColor" stroke-width="8"></circle>
-<circle class="text-tertiary" cx="50" cy="50" fill="none" r="42" stroke="currentColor" stroke-dasharray="264" stroke-dashoffset="65" stroke-linecap="round" stroke-width="8"></circle>
-</svg>
-<div class="absolute flex flex-col items-center">
-<span class="font-headline-lg text-headline-lg font-bold text-on-surface tracking-tighter">00:42</span>
-<span class="font-label-sm text-label-sm uppercase text-tertiary font-bold">Remaining</span>
-</div>
-</div>
-<h4 class="font-headline-sm text-headline-sm text-on-surface mb-2">Question 04 of 15</h4>
-<p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm mb-6">
-              When the clock strikes zero, answers are automatically locked and recorded to prevent retro-editing.
-            </p>
-<div class="flex items-center gap-3">
-<span class="px-3 py-1 bg-surface rounded-full text-xs font-label-sm text-on-surface shadow-sm">Randomized Order: Enabled</span>
-<span class="px-3 py-1 bg-surface rounded-full text-xs font-label-sm text-on-surface shadow-sm">Auto-Submit: Strict</span>
+<!-- Breakdown Grid -->
+<div class="grid grid-cols-4 gap-2 bg-surface-container p-4 rounded-xl"><div class="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm"><span class="font-headline-md text-headline-md font-bold text-primary" id="modal-stat-answered">5</span><span class="font-label-sm text-[10px] text-on-surface-variant uppercase">Answered</span></div><div class="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm"><span class="font-headline-md text-headline-md font-bold tabular-nums" id="modal-stat-review" style="color: rgb(80, 3, 192);">2</span><span class="font-label-sm text-[10px] text-on-surface-variant uppercase">Review</span></div><div class="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm"><span class="font-headline-md text-headline-md font-bold tabular-nums" id="modal-stat-visited-unattempted" style="color: #BE185D;">2</span><span class="font-label-sm text-[10px] text-on-surface-variant uppercase">Visited</span></div><div class="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm"><span class="font-headline-md text-headline-md font-bold text-on-surface-variant" id="modal-stat-unvisited">16</span><span class="font-label-sm text-[10px] text-on-surface-variant uppercase">Unvisited</span></div></div>
+<div class="flex items-center justify-end gap-space-sm pt-space-sm">
+<button class="px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors" onclick="toggleSubmitModal(false)">
+            Resume Exam
+          </button>
+<button class="px-6 py-2.5 rounded-full bg-secondary-container text-on-secondary-container hover:opacity-90 font-label-md text-label-md font-bold shadow-md transition-all" onclick="finalizeExam()">
+            Confirm &amp; End Exam
+          </button>
 </div>
 </div>
 </div>
 </div>
 </div>
-</section>
-<!-- ============================================================ -->
-<!-- 3-STEP FLOW: "How Simple It Is"                              -->
-<!-- ============================================================ -->
-<section class="w-full bg-surface-container-high py-24">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12">
-<div class="text-center max-w-2xl mx-auto mb-16">
-<h2 class="font-headline-xl text-headline-xl text-on-surface tracking-tight mb-4">
-          How simple it is to get started.
-        </h2>
-<p class="font-body-lg text-body-lg text-on-surface-variant">
-          Designed for busy educators. Build, protect, and publish high-stakes or daily knowledge checks in three straightforward steps.
-        </p>
-</div>
-<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-<!-- Step 1 -->
-<div class="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
-<div class="space-y-4">
-<div class="w-12 h-12 rounded-full bg-primary-container text-on-background font-headline-md text-headline-md flex items-center justify-center font-bold">
-              1
-            </div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface">Type Topic or Upload Syllabus</h3>
-<p class="font-body-md text-body-md text-on-surface-variant">
-              Let the AI read your lecture notes or paste a simple 1-sentence prompt. In seconds, a verified assessment with grading rubrics appears.
-            </p>
-</div>
-<div class="mt-8 pt-4 border-t border-surface-container-low flex items-center gap-2 text-xs font-label-sm text-secondary">
-<span class="material-symbols-outlined text-sm">edit_note</span>
-<span>Full human editing &amp; customization</span>
-</div>
-</div>
-<!-- Step 2 -->
-<div class="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
-<div class="space-y-4">
-<div class="w-12 h-12 rounded-full bg-secondary text-on-secondary font-headline-md text-headline-md flex items-center justify-center font-bold">
-              2
-            </div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface">Toggle Shields &amp; Timers</h3>
-<p class="font-body-md text-body-md text-on-surface-variant">
-              Turn on copy-paste lockdown, choose strict per-question countdowns, and set webcam proctoring intensity with simple switches.
-            </p>
-</div>
-<div class="mt-8 pt-4 border-t border-surface-container-low flex items-center gap-2 text-xs font-label-sm text-secondary">
-<span class="material-symbols-outlined text-sm">toggle_on</span>
-<span>Zero software install for students</span>
-</div>
-</div>
-<!-- Step 3 -->
-<div class="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
-<div class="space-y-4">
-<div class="w-12 h-12 rounded-full bg-tertiary text-on-tertiary font-headline-md text-headline-md flex items-center justify-center font-bold">
-              3
-            </div>
-<h3 class="font-headline-sm text-headline-sm text-on-surface">Share Link &amp; Watch Live</h3>
-<p class="font-body-md text-body-md text-on-surface-variant">
-              Distribute one classroom link. Observe student progress in real-time, view verified integrity metrics, and auto-export grades instantly.
-            </p>
-</div>
-<div class="mt-8 pt-4 border-t border-surface-container-low flex items-center gap-2 text-xs font-label-sm text-tertiary">
-<span class="material-symbols-outlined text-sm">analytics</span>
-<span>Comprehensive integrity report card</span>
-</div>
-</div>
-</div>
-</div>
-</section>
-<!-- ============================================================ -->
-<!-- FINAL CTA: Big, Warm, Mailchimp-Spirited Yellow Callout      -->
-<!-- ============================================================ -->
-<section class="w-full bg-primary-container text-on-surface py-20 lg:py-28 relative overflow-hidden">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-12 text-center relative z-10 flex flex-col items-center">
-<div class="inline-block px-4 py-1 rounded-full bg-surface text-secondary font-label-sm text-label-sm mb-6 shadow-sm">
-        Free For Up To 100 Student Submissions Monthly
-      </div>
-<h2 class="font-headline-2xl text-headline-2xl tracking-tight max-w-3xl mb-6">
-        Ready to make exams smart, fair, and fun again?
-      </h2>
-<p class="font-body-xl text-body-xl text-on-surface-variant max-w-xl mb-10">
-        Join over 12,000 educators building cheat-proof* quizzes with Proctora today.
-      </p>
-<div class="flex flex-col sm:flex-row items-center gap-4 mb-8">
-<a class="px-10 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all" href="#">
-          Launch Your First Quiz Now — Free
-        </a>
-<a class="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all" href="#">
-          Book an Institutional Demo
-        </a>
-</div>
-<p class="font-body-sm text-body-sm text-on-surface-variant italic">
-        *No credit card required. Works directly in Chrome, Safari, and Edge.
-      </p>
-</div>
-</section>
-</div></main><footer class="w-full bg-surface-container-low border-t-2 border-on-background/10 py-16"><div class="max-w-[1280px] mx-auto px-6 lg:px-12"><div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 pb-12 border-b border-outline-variant/40"><div class="space-y-2"><div class="flex items-center gap-2"><span class="font-headline-md text-headline-md text-secondary font-bold tracking-tight">Proctora</span><span class="font-label-sm text-label-sm uppercase px-2.5 py-0.5 rounded-full bg-primary-container text-on-background border border-on-background font-bold">AI Integrity Engine</span></div><p class="font-body-sm text-body-sm text-on-surface-variant max-w-md">Empowering, transparent, and empathetic academic evaluations designed to uphold scholarly dignity without dystopian friction.</p></div><div class="flex flex-wrap items-center gap-8"><a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors" data-path="privacy-policy" href="#">Integrity Charter</a><a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors" data-path="terms" href="#">Student Rights</a><a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors" data-path="system-status" href="#">System Radar</a><a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors" data-path="contact" href="#">Institutional Support</a></div></div><div class="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-on-surface-variant"><div class="font-body-sm text-body-sm">© 2025 Proctora Systems Inc. Broadside edition for enlightened proctoring.</div><div class="font-body-sm text-body-sm italic bg-surface-container-high px-4 py-2 rounded-lg border border-outline-variant/50 text-on-surface"><span class="font-label-sm text-label-sm font-bold not-italic text-tertiary mr-1.5">*NOTE:</span>Guaranteed 99.98% AI cheating proof—the other 0.02% is just genuine human genius.</div></div></div></footer></body></html>
+<script>
+  // Exam Data State
+  const TOTAL_QUESTIONS = 25;
+  let currentQIndex = 6; // 0-based, representing Question 7 initially
+  let responses = {}; // { qIndex: 'A' | 'B' | 'C' | 'D' }
+  let visited = new Set([0, 1, 2, 3, 4, 5, 6]); // Questions seen
+  responses[0] = 'B';
+  responses[1] = 'A';
+  responses[2] = 'C';
+  responses[3] = 'D';
+  responses[4] = 'B';
+
+  const mockQuestions = [
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "What property ensures that ACID transactions maintain an isolated state during concurrent executions in PostgreSQL?",
+      code: "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nSELECT balance FROM user_accounts WHERE id = 1042;",
+      options: {
+        A: "Snapshot Isolation using Multiversion Concurrency Control (MVCC)",
+        B: "Table-level exclusive read/write hardware locks",
+        C: "Two-phase commits across worker shard threads",
+        D: "Synchronous WAL journal streaming to read replicas"
+      }
+    },
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "In modern TLS 1.3 handshakes, which key exchange mechanism deprecates static RSA to provide Perfect Forward Secrecy (PFS)?",
+      code: "ClientHello -> Supported Groups: [X25519, secp256r1]\nKeyShare: [X25519 public component]",
+      options: {
+        A: "Ephemeral Elliptic-Curve Diffie-Hellman (ECDHE)",
+        B: "Static RSA Secret Padding with PKCS#1 v1.5",
+        C: "DES asymmetric public digest signatures",
+        D: "Triple-DES CBC stream negotiation"
+      }
+    },
+    {
+      type: "Multiple Choice Question",
+      marks: "+3.0 / -0.5 Marks",
+      title: "Which of the following computational complexities represent polynomial time algorithms in classical deterministic Turing machines?",
+      code: "O(n log n), O(n^3), O(2^n), O(n!)",
+      options: {
+        A: "O(n log n) and O(n^3)",
+        B: "O(2^n) exclusively",
+        C: "O(n!) factorial permutations",
+        D: "Non-deterministic exponential branching"
+      }
+    },
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "What is the primary architectural purpose of a Bloom Filter in distributed key-value storage engines such as Apache Cassandra?",
+      code: "// Sifting SSTables to minimize expensive random disk seeks:\nbloom_filter.might_contain(partition_key)",
+      options: {
+        A: "To deterministically guarantee that a key exists in memory",
+        B: "To quickly eliminate SSTables that definitely do not contain the target partition key",
+        C: "To compress primary index partition B-Trees",
+        D: "To synchronize commit logs with remote cluster gossip seeds"
+      }
+    },
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "In CSS box model specifications, which layout algorithm enforces natural flow context when calculating inline formatting boxes?",
+      code: ".container { display: flow-root; }",
+      options: {
+        A: "Block Formatting Context (BFC) containment",
+        B: "Explicit WebGL raster rendering passes",
+        C: "Flexbox reverse cross-axis alignment",
+        D: "Absolute position viewport coordinate snapping"
+      }
+    },
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "What memory model invariant does the 'happens-before' relation establish in high-performance concurrent Java execution?",
+      code: "volatile boolean isReady = true;\n// Access in separate worker thread",
+      options: {
+        A: "Strict memory write visibility guarantee without compiler reordering anomalies",
+        B: "Direct CPU cache purge on every thread tick",
+        C: "Exclusive single-core affinity allocation",
+        D: "Garbage collection suspension during critical loops"
+      }
+    },
+    {
+      type: "Single Choice Question",
+      marks: "+4.0 / -1.0 Marks",
+      title: "In distributed Raft consensus protocol, what condition guarantees that a leader's log entries are committed and can be safely applied to the state machine?",
+      code: "pub fn is_committed(&self, index: LogIndex, current_term: Term) -> bool {\n    let match_count = self.match_index.iter().filter(|&&idx| idx >= index).count();\n    match_count > (self.peers.len() / 2) && self.log[index].term == current_term\n}",
+      options: {
+        A: "When the entry has been replicated on at least one follower node, regardless of term match.",
+        B: "When the entry is acknowledged by a strict majority of nodes and the entry was authored in the leader's current term.",
+        C: "Only after the uncommitted heartbeat index triggers an explicit distributed rollback sequence on followers.",
+        D: "When every configured node in the static cluster sends an asynchronous append acknowledgement back to the state coordinator."
+      }
+    }
+  ];
+
+  // Render Palette Tiles
+  function renderPalette() {
+    const grid = document.getElementById('palette-grid');
+    grid.innerHTML = '';
+
+    let answeredCount = 0;
+    let visitedCount = 0;
+    let unvisitedCount = 0;
+
+    for (let i = 0; i < TOTAL_QUESTIONS; i++) {
+      const qNum = i + 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.onclick = () => jumpToQuestion(i);
+      btn.className = 'w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all';
+
+      const isCurrent = i === currentQIndex;
+      const isAnswered = responses[i] !== undefined;
+      const isVisited = visited.has(i);
+
+      if (isAnswered) {
+        answeredCount++;
+        // Yellow attempted badge (#FFD51E)
+        btn.classList.add('bg-primary-container', 'text-on-primary-container', 'shadow-sm');
+        btn.innerText = qNum;
+      } else if (isVisited) {
+        visitedCount++;
+        // Purple visited badge (#5003C0 / secondary-container)
+        btn.classList.add('bg-secondary-container', 'text-on-secondary-container', 'shadow-sm');
+        btn.innerText = qNum;
+      } else {
+        unvisitedCount++;
+        // Neutral clean grey tile
+        btn.classList.add('bg-surface-container-highest', 'text-on-surface-variant', 'hover:bg-surface-container-high');
+        btn.innerText = qNum;
+      }
+
+      if (isCurrent) {
+        btn.classList.add('scale-105', 'font-black', 'ring-2', 'ring-on-surface');
+      }
+
+      grid.appendChild(btn);
+    }
+
+    document.getElementById('stat-answered').innerText = answeredCount;
+    document.getElementById('stat-visited').innerText = visitedCount;
+    document.getElementById('stat-unvisited').innerText = unvisitedCount;
+
+    document.getElementById('modal-stat-answered').innerText = answeredCount;
+    document.getElementById('modal-stat-visited').innerText = visitedCount;
+    document.getElementById('modal-stat-unvisited').innerText = unvisitedCount;
+  }
+
+  // Display Active Question Data
+  function loadQuestion(index) {
+    currentQIndex = index;
+    visited.add(index);
+
+    const qData = mockQuestions[index % mockQuestions.length];
+
+    document.getElementById('question-index-display').innerText = `Question ${String(index + 1).padStart(2, '0')}`;
+    document.getElementById('question-type-badge').innerText = qData.type;
+    document.getElementById('question-marks-badge').innerText = qData.marks;
+    document.getElementById('question-text').innerText = qData.title;
+
+    // Code snippet
+    const codeBox = document.getElementById('code-snippet-box');
+    if (qData.code) {
+      codeBox.classList.remove('hidden');
+      codeBox.querySelector('code').innerText = qData.code;
+    } else {
+      codeBox.classList.add('hidden');
+    }
+
+    // Set Option texts
+    ['A', 'B', 'C', 'D'].forEach(letter => {
+      const card = document.getElementById(`option-card-${letter}`);
+      const textSpan = card.querySelector('span');
+      textSpan.innerText = qData.options[letter] || `Option ${letter} specification placeholder`;
+    });
+
+    // Reset Option UI states
+    updateOptionUI();
+    renderPalette();
+
+    // Reset question timer
+    qSeconds = 0;
+  }
+
+  function selectOption(letter) {
+    responses[currentQIndex] = letter;
+    updateOptionUI();
+    renderPalette();
+  }
+
+  function updateOptionUI() {
+    const selected = responses[currentQIndex];
+    ['A', 'B', 'C', 'D'].forEach(letter => {
+      const card = document.getElementById(`option-card-${letter}`);
+      const marker = document.getElementById(`option-marker-${letter}`);
+
+      if (selected === letter) {
+        // Active option aesthetic
+        card.classList.remove('bg-surface-container-low');
+        card.classList.add('bg-primary-container', 'shadow-md');
+        marker.classList.remove('bg-surface-container-highest', 'text-on-surface');
+        marker.classList.add('bg-primary', 'text-on-primary');
+      } else {
+        card.classList.add('bg-surface-container-low');
+        card.classList.remove('bg-primary-container', 'shadow-md');
+        marker.classList.add('bg-surface-container-highest', 'text-on-surface');
+        marker.classList.remove('bg-primary', 'text-on-primary');
+      }
+    });
+  }
+
+  function clearResponse() {
+    delete responses[currentQIndex];
+    updateOptionUI();
+    renderPalette();
+  }
+
+  function saveAndNext() {
+    if (currentQIndex < TOTAL_QUESTIONS - 1) {
+      loadQuestion(currentQIndex + 1);
+    } else {
+      toggleSubmitModal(true);
+    }
+  }
+
+  function prevQuestion() {
+    if (currentQIndex > 0) {
+      loadQuestion(currentQIndex - 1);
+    }
+  }
+
+  function markForReviewAndNext() {
+    // Just move to next while keeping status
+    saveAndNext();
+  }
+
+  function jumpToQuestion(idx) {
+    loadQuestion(idx);
+  }
+
+  function toggleBookmark() {
+    const icon = document.getElementById('bookmark-icon');
+    if (icon.innerText === 'bookmark_border') {
+      icon.innerText = 'bookmark';
+      icon.classList.add('text-secondary');
+    } else {
+      icon.innerText = 'bookmark_border';
+      icon.classList.remove('text-secondary');
+    }
+  }
+
+  function toggleSubmitModal(show) {
+    const modal = document.getElementById('submit-modal');
+    if (show) {
+      modal.classList.remove('hidden');
+    } else {
+      modal.classList.add('hidden');
+    }
+  }
+
+  function finalizeExam() {
+    alert('Exam successfully submitted! Proctoring session telemetry saved to security ledger.');
+    toggleSubmitModal(false);
+  }
+
+  // Ticking Timers
+  let totalRemainingSeconds = 44 * 60 + 32;
+  let qSeconds = 74;
+
+  setInterval(() => {
+    if (totalRemainingSeconds > 0) {
+      totalRemainingSeconds--;
+      const mins = Math.floor(totalRemainingSeconds / 60);
+      const secs = totalRemainingSeconds % 60;
+      document.getElementById('global-timer').innerText = 
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    qSeconds++;
+    const qMins = Math.floor(qSeconds / 60);
+    const qSecs = qSeconds % 60;
+    document.getElementById('q-timer').innerText = 
+      `${String(qMins).padStart(2, '0')}:${String(qSecs).padStart(2, '0')}`;
+  }, 1000);
+
+  // Initialize
+  window.addEventListener('DOMContentLoaded', () => {
+    loadQuestion(6);
+  });
+</script></main></div>
+
+</body></html>

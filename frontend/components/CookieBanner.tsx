@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+import { consentApi } from "../lib/quizApi";
 
 type ConsentStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "PARTIAL";
 
@@ -16,14 +15,13 @@ export default function CookieBanner() {
   });
 
   useEffect(() => {
-    // Fetch current consent state
-    fetch(`${API}/api/consent`, { credentials: "include" })
-      .then((res) => res.json())
-      .then((json) => {
-        if (json?.data) {
-          setStatus(json.data.status);
-          if (json.data.preferences) {
-            setPreferences((prev) => ({ ...prev, ...json.data.preferences }));
+    consentApi
+      .get()
+      .then((data) => {
+        if (data) {
+          setStatus(data.status);
+          if (data.preferences) {
+            setPreferences((prev) => ({ ...prev, ...data.preferences }));
           }
         }
       })
@@ -32,17 +30,15 @@ export default function CookieBanner() {
       });
   }, []);
 
-  const saveConsent = async (prefs: { necessary: boolean; analytics: boolean; marketing: boolean }) => {
+  const saveConsent = async (prefs: {
+    necessary: boolean;
+    analytics: boolean;
+    marketing: boolean;
+  }) => {
     try {
-      const res = await fetch(`${API}/api/consent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(prefs),
-      });
-      const json = await res.json();
-      if (json?.data) {
-        setStatus(json.data.status);
+      const data = await consentApi.save(prefs);
+      if (data) {
+        setStatus(data.status);
         setShowCustomize(false);
       }
     } catch (err) {

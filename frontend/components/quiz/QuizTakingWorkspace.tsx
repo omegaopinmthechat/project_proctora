@@ -1,0 +1,626 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { TakerAttempt } from "../../lib/types";
+import DoodleBackground from "../ui/DoodleBackground";
+
+export type SaveStatus = "idle" | "saving" | "saved" | "failed";
+
+interface QuizTakingWorkspaceProps {
+  attempt: TakerAttempt;
+  candidateHandle?: string;
+  saveStatusByQuestion: Record<string, SaveStatus>;
+  remainingSeconds: number | null;
+  submitting?: boolean;
+  onSelectOptions: (questionId: string, selectedOptionIds: string[]) => void;
+  onRetrySave: (questionId: string) => void;
+  onSubmitExam: () => void;
+}
+
+const OPTION_LETTERS = ["A", "B", "C", "D"];
+
+function formatMmSs(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+/**
+ * React implementation of the Stitch quiz-taking workspace (`stitch_proctored_quiz_platform_landing_page/code.html`),
+ * wired to typed `TakerAttempt` props for M11 integration.
+ */
+export default function QuizTakingWorkspace({
+  attempt,
+  candidateHandle = "Candidate",
+  saveStatusByQuestion,
+  remainingSeconds,
+  submitting = false,
+  onSelectOptions,
+  onRetrySave,
+  onSubmitExam,
+}: QuizTakingWorkspaceProps) {
+  const questions = attempt.questions;
+  const totalQuestions = questions.length;
+
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [visited, setVisited] = useState<Set<number>>(() => new Set([0]));
+  const [markedForReview, setMarkedForReview] = useState<Set<string>>(() => new Set());
+  const [flagged, setFlagged] = useState<Set<string>>(() => new Set());
+  const [questionSeconds, setQuestionSeconds] = useState(0);
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
+
+  // Per-question pace timer (local display only; master timer uses server offset via props)
+  useEffect(() => {
+    setQuestionSeconds(0);
+    const id = setInterval(() => {
+      setQuestionSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [currentIdx]);
+
+  // Aria-live announcement at 5 min / 1 min / 10 s milestones (§8.6)
+  const timerAnnouncement = useMemo(() => {
+    if (remainingSeconds === null) return "";
+    if (remainingSeconds === 300) return "5 minutes remaining";
+    if (remainingSeconds === 60) return "1 minute remaining";
+    if (remainingSeconds === 10) return "10 seconds remaining";
+    return "";
+  }, [remainingSeconds]);
+
+  const currentQuestion = questions[currentIdx];
+  const currentSelected = currentQuestion ? (attempt.answers[currentQuestion.id] ?? []) : [];
+  const currentSaveStatus = currentQuestion
+    ? (saveStatusByQuestion[currentQuestion.id] ?? "idle")
+    : "idle";
+
+  const stats = useMemo(() => {
+    let answered = 0;
+    let review = 0;
+    let visitedUnattempted = 0;
+    let unvisited = 0;
+
+    questions.forEach((q, idx) => {
+      const isAns = (attempt.answers[q.id]?.length ?? 0) > 0;
+      const isRev = markedForReview.has(q.id);
+      const isVis = visited.has(idx);
+
+      if (isRev) review++;
+      if (isAns) answered++;
+      else if (isVis) visitedUnattempted++;
+      else unvisited++;
+    });
+
+    const unansweredCount = questions.filter(
+      (q) => (attempt.answers[q.id]?.length ?? 0) === 0,
+    ).length;
+
+    return { answered, review, visitedUnattempted, unvisited, unansweredCount };
+  }, [attempt.answers, markedForReview, questions, visited]);
+
+  const jumpToQuestion = (idx: number) => {
+    if (idx < 0 || idx >= totalQuestions) return;
+    setCurrentIdx(idx);
+    setVisited((prev) => {
+      const next = new Set(prev);
+      next.add(idx);
+      return next;
+    });
+  };
+
+  const handleToggleOption = (optionId: string) => {
+    if (!currentQuestion) return;
+    if (currentQuestion.type === "single_choice") {
+      onSelectOptions(currentQuestion.id, [optionId]);
+    } else {
+      const exists = currentSelected.includes(optionId);
+      const next = exists
+        ? currentSelected.filter((id) => id !== optionId)
+        : [...currentSelected, optionId];
+      onSelectOptions(currentQuestion.id, next);
+    }
+  };
+
+  const handleClear = () => {
+    if (!currentQuestion) return;
+    onSelectOptions(currentQuestion.id, []);
+  };
+
+  const handleMarkForReviewAndNext = () => {
+    if (!currentQuestion) return;
+    setMarkedForReview((prev) => {
+      const next = new Set(prev);
+      next.add(currentQuestion.id);
+      return next;
+    });
+    if (currentIdx < totalQuestions - 1) {
+      jumpToQuestion(currentIdx + 1);
+    } else {
+      setShowSubmitModal(true);
+    }
+  };
+
+  const handleSaveAndNext = () => {
+    if (currentIdx < totalQuestions - 1) {
+      jumpToQuestion(currentIdx + 1);
+    } else {
+      setShowSubmitModal(true);
+    }
+  };
+
+  const toggleFlag = () => {
+    if (!currentQuestion) return;
+    setFlagged((prev) => {
+      const next = new Set(prev);
+      if (next.has(currentQuestion.id)) next.delete(currentQuestion.id);
+      else next.add(currentQuestion.id);
+      return next;
+    });
+  };
+
+  if (!currentQuestion) {
+    return null;
+  }
+
+  return (
+    <DoodleBackground className="select-none pb-12 pt-20">
+      {/* Screen-reader milestone announcements (§8.6) */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {timerAnnouncement}
+      </div>
+
+      {/* Top Control HUD */}
+      <header className="sticky top-20 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider">
+              {currentQuestion.type === "single_choice"
+                ? "Single Choice Question"
+                : "Multiple Choice Question"}
+            </span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant font-bold">·</span>
+            <span className="font-label-sm text-label-sm text-primary font-bold">
+              +{currentQuestion.points} {currentQuestion.points === 1 ? "Point" : "Points"}
+            </span>
+          </div>
+        </div>
+
+        <div className="hidden sm:flex items-center gap-2 bg-surface-container px-3.5 py-1.5 rounded-full shadow-sm text-on-surface">
+          <span className="material-symbols-outlined text-[18px] text-secondary">
+            account_circle
+          </span>
+          <span className="font-label-md text-label-md font-bold">{candidateHandle}</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+          <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-wider">
+            Candidate
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full">
+            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+              timelapse
+            </span>
+            <span className="font-label-sm text-label-sm text-on-surface-variant">
+              Time on this question:
+            </span>
+            <span className="font-label-md text-label-md text-on-surface tabular-nums">
+              {formatMmSs(questionSeconds)}
+            </span>
+          </div>
+
+          {remainingSeconds !== null ? (
+            <div className="flex items-center gap-2.5 bg-primary-container px-4 py-2 rounded-full shadow-md">
+              <div className="relative flex items-center justify-center w-5 h-5">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-primary-fixed-dim opacity-75 animate-ping" />
+                <span className="material-symbols-outlined text-[20px] text-on-primary-container">
+                  timer
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="font-label-sm text-[10px] uppercase tracking-wider text-on-primary-container leading-none font-bold">
+                  Time Remaining
+                </span>
+                <span className="font-label-lg text-label-lg font-bold text-on-primary-container tabular-nums leading-tight">
+                  {formatMmSs(remainingSeconds)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 bg-surface-container px-4 py-2 rounded-full">
+              <span className="material-symbols-outlined text-[18px] text-secondary">
+                all_inclusive
+              </span>
+              <span className="font-label-md text-label-md text-on-surface">Untimed</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowSubmitModal(true)}
+            className="flex items-center gap-1.5 bg-secondary-container text-on-secondary-container px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+          >
+            <span>End Exam</span>
+            <span className="material-symbols-outlined text-[18px]">flag</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Exam Workspace Layout */}
+      <div className="flex flex-col lg:flex-row flex-1 w-full max-w-7xl mx-auto px-4 lg:px-6 gap-6 mt-4">
+        {/* Left Sidebar: Question Palette */}
+        <aside className="w-full lg:w-80 flex flex-col bg-surface rounded-xl shadow-md p-4 flex-shrink-0 self-start">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-surface-container-highest">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[20px] text-secondary">apps</span>
+              <span className="font-label-lg text-label-lg text-on-surface font-bold">
+                Question Palette
+              </span>
+            </div>
+            <span className="font-label-sm text-label-sm text-on-surface-variant">
+              {totalQuestions} {totalQuestions === 1 ? "Question" : "Questions"}
+            </span>
+          </div>
+
+          {/* 4-Stat Summary */}
+          <div className="grid grid-cols-4 gap-1.5 py-2 mb-2 bg-surface-container rounded-lg px-2">
+            <div className="flex flex-col items-center">
+              <span className="font-label-lg text-label-lg font-bold text-on-surface">
+                {stats.answered}
+              </span>
+              <span className="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">
+                Answered
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span
+                className="font-label-lg text-label-lg font-bold tabular-nums"
+                style={{ color: "rgb(80, 3, 192)" }}
+              >
+                {stats.review}
+              </span>
+              <span className="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">
+                Review
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span
+                className="font-label-lg text-label-lg font-bold tabular-nums"
+                style={{ color: "#BE185D" }}
+              >
+                {stats.visitedUnattempted}
+              </span>
+              <span className="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">
+                Visited
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="font-label-lg text-label-lg font-bold text-on-surface-variant">
+                {stats.unvisited}
+              </span>
+              <span className="font-label-sm text-[9px] text-on-surface-variant uppercase tracking-wider text-center">
+                Remaining
+              </span>
+            </div>
+          </div>
+
+          {/* Number Matrix */}
+          <div className="grid grid-cols-5 gap-2.5 my-2">
+            {questions.map((q, idx) => {
+              const isCurrent = idx === currentIdx;
+              const isAnswered = (attempt.answers[q.id]?.length ?? 0) > 0;
+              const isRev = markedForReview.has(q.id);
+              const isVis = visited.has(idx);
+
+              let colorClass =
+                "bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high";
+              let style: React.CSSProperties | undefined;
+
+              if (isRev) {
+                colorClass = "text-white shadow-sm";
+                style = { backgroundColor: "rgb(80, 3, 192)", color: "#ffffff" };
+              } else if (isAnswered) {
+                colorClass = "bg-primary-container text-on-primary-container shadow-sm";
+              } else if (isVis) {
+                colorClass = "text-white shadow-sm";
+                style = { backgroundColor: "#BE185D", color: "#ffffff" };
+              }
+
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => jumpToQuestion(idx)}
+                  style={style}
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold transition-all cursor-pointer ${colorClass} ${
+                    isCurrent ? "scale-105 font-black ring-2 ring-on-surface" : ""
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Legend */}
+          <div className="mt-4 pt-4 border-t border-surface-container-highest flex flex-col gap-2">
+            <span className="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">
+              Legend Matrix
+            </span>
+            <div className="flex items-center gap-2.5">
+              <div className="w-6 h-6 rounded-md bg-primary-container flex items-center justify-center font-label-sm text-on-primary-container font-bold shadow-sm">
+                ✓
+              </div>
+              <span className="font-body-sm text-body-sm text-on-surface">
+                Attempted / Answered
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-6 h-6 rounded-md flex items-center justify-center font-label-sm text-white font-bold shadow-sm"
+                style={{ backgroundColor: "rgb(80, 3, 192)" }}
+              >
+                ·
+              </div>
+              <span className="font-body-sm text-body-sm text-on-surface">Marked for Review</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-6 h-6 rounded-md flex items-center justify-center font-label-sm text-white font-bold shadow-sm"
+                style={{ backgroundColor: "#BE185D" }}
+              >
+                •
+              </div>
+              <span className="font-body-sm text-body-sm text-on-surface">
+                Visited (Unattempted)
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <div className="w-6 h-6 rounded-md bg-surface-container-highest flex items-center justify-center font-label-sm text-on-surface-variant font-bold">
+                0
+              </div>
+              <span className="font-body-sm text-body-sm text-on-surface-variant">Not Visited</span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Exam Question Card */}
+        <main className="flex-1 flex flex-col gap-4">
+          <section className="bg-surface rounded-xl shadow-md p-6 flex flex-col relative">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-4 border-b border-surface-container-highest">
+              <div className="flex items-baseline gap-2">
+                <span className="font-headline-md text-headline-md text-secondary font-bold">
+                  Question {String(currentIdx + 1).padStart(2, "0")}
+                </span>
+                <span className="font-body-md text-body-md text-on-surface-variant">
+                  of {totalQuestions}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {/* Per-question autosave indicator (§8.6) */}
+                {currentSaveStatus === "saving" && (
+                  <span className="font-label-sm text-label-sm text-on-surface-variant">
+                    Saving...
+                  </span>
+                )}
+                {currentSaveStatus === "saved" && (
+                  <span className="font-label-sm text-label-sm text-green-700">Saved</span>
+                )}
+                {currentSaveStatus === "failed" && (
+                  <button
+                    type="button"
+                    onClick={() => onRetrySave(currentQuestion.id)}
+                    className="font-label-sm text-label-sm text-error underline cursor-pointer"
+                  >
+                    Save failed — retry
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggleFlag}
+                  className="flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant hover:text-secondary px-2 py-1 rounded transition-colors cursor-pointer"
+                >
+                  <span
+                    className={`material-symbols-outlined text-[18px] ${
+                      flagged.has(currentQuestion.id) ? "text-secondary" : ""
+                    }`}
+                  >
+                    {flagged.has(currentQuestion.id) ? "bookmark" : "bookmark_border"}
+                  </span>
+                  <span>{flagged.has(currentQuestion.id) ? "Flagged" : "Flag"}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <h2 className="font-headline-sm text-headline-sm text-on-surface leading-snug">
+                {currentQuestion.prompt}
+              </h2>
+
+              <div
+                role={currentQuestion.type === "single_choice" ? "radiogroup" : "group"}
+                aria-label={currentQuestion.prompt}
+                className="flex flex-col gap-3 mt-2"
+              >
+                {currentQuestion.options.map((opt, optIdx) => {
+                  const isSelected = currentSelected.includes(opt.id);
+                  const letter = OPTION_LETTERS[optIdx] ?? String(optIdx + 1);
+
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role={currentQuestion.type === "single_choice" ? "radio" : "checkbox"}
+                      aria-checked={isSelected}
+                      onClick={() => handleToggleOption(opt.id)}
+                      className={`group flex items-start gap-4 p-4 rounded-xl text-left cursor-pointer transition-all ${
+                        isSelected
+                          ? "bg-primary-container shadow-md"
+                          : "bg-surface-container-low hover:bg-surface-container shadow-sm"
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center font-label-md text-label-md font-bold flex-shrink-0 transition-colors ${
+                          isSelected
+                            ? "bg-primary text-on-primary"
+                            : "bg-surface-container-highest text-on-surface group-hover:bg-surface-container-high"
+                        }`}
+                      >
+                        {letter}
+                      </div>
+                      <div className="flex flex-col flex-1 pt-0.5">
+                        <span className="font-body-md text-body-md text-on-surface font-medium leading-normal">
+                          {opt.text}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom Action Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-10 pt-4 border-t border-surface-container-highest">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm cursor-pointer"
+                >
+                  Clear Selection
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMarkForReviewAndNext}
+                  style={{ color: "rgb(80, 3, 192)", border: "1.5px solid rgb(80, 3, 192)" }}
+                  className="px-4 py-2 rounded-full bg-surface-container font-label-md text-label-md hover:bg-secondary-fixed transition-colors shadow-sm cursor-pointer"
+                >
+                  Mark for Review &amp; Next
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => jumpToQuestion(currentIdx - 1)}
+                  disabled={currentIdx === 0}
+                  className="flex items-center gap-1 px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-[18px]">chevron_left</span>
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveAndNext}
+                  className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container hover:opacity-95 active:scale-95 font-label-md text-label-md font-bold shadow-md transition-all cursor-pointer"
+                >
+                  <span>{currentIdx < totalQuestions - 1 ? "Save & Next" : "Review & Submit"}</span>
+                  <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      {/* Submission Confirmation Modal */}
+      {showSubmitModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/40 backdrop-blur-sm"
+        >
+          <div className="bg-surface rounded-2xl shadow-xl max-w-lg w-full p-6 flex flex-col gap-4 border-2 border-on-surface">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+                  <span className="material-symbols-outlined">quiz</span>
+                </div>
+                <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+                  Ready to submit?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className="text-on-surface-variant hover:text-on-surface p-1 rounded-full cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <p className="font-body-md text-body-md text-on-surface-variant">
+              You have{" "}
+              <strong className="text-on-surface">{stats.unansweredCount}</strong> unanswered{" "}
+              {stats.unansweredCount === 1 ? "question" : "questions"}. You cannot modify answers
+              after submission.
+            </p>
+
+            <div className="grid grid-cols-4 gap-2 bg-surface-container p-4 rounded-xl">
+              <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">
+                <span className="font-headline-md text-headline-md font-bold text-primary">
+                  {stats.answered}
+                </span>
+                <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">
+                  Answered
+                </span>
+              </div>
+              <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">
+                <span
+                  className="font-headline-md text-headline-md font-bold tabular-nums"
+                  style={{ color: "rgb(80, 3, 192)" }}
+                >
+                  {stats.review}
+                </span>
+                <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">
+                  Review
+                </span>
+              </div>
+              <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">
+                <span
+                  className="font-headline-md text-headline-md font-bold tabular-nums"
+                  style={{ color: "#BE185D" }}
+                >
+                  {stats.visitedUnattempted}
+                </span>
+                <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">
+                  Visited
+                </span>
+              </div>
+              <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">
+                <span className="font-headline-md text-headline-md font-bold text-on-surface-variant">
+                  {stats.unvisited}
+                </span>
+                <span className="font-label-sm text-[10px] text-on-surface-variant uppercase">
+                  Unvisited
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors cursor-pointer"
+              >
+                Resume Exam
+              </button>
+              <button
+                type="button"
+                onClick={onSubmitExam}
+                disabled={submitting}
+                className="px-6 py-2.5 rounded-full bg-secondary-container text-on-secondary-container hover:opacity-90 font-label-md text-label-md font-bold shadow-md transition-all cursor-pointer disabled:opacity-60"
+              >
+                {submitting ? "Submitting..." : "Confirm & End Exam"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </DoodleBackground>
+  );
+}

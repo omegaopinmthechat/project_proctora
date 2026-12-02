@@ -1,31 +1,29 @@
 "use client";
 import { useState, useEffect, useRef, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import { getValidToken, setAccessToken } from "../../lib/auth";
+import { useRouter, useSearchParams } from "next/navigation";
+import { setAccessToken } from "../../lib/auth";
+import { API_BASE, ApiError, apiRequest, getValidToken } from "../../lib/api";
 import Link from "next/link";
 
 // ─── API helper ──────────────────────────────────────────────────────────────
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
 
 async function apiFetch(
   path: string,
   body: Record<string, string>,
 ): Promise<{ ok: boolean; data?: Record<string, unknown>; message?: string }> {
-  const res = await fetch(`${API}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(body),
-  });
-  const json = await res.json();
-  if (!res.ok) {
-    return {
-      ok: false,
-      message: json?.error?.message ?? json?.message ?? "Something went wrong",
-    };
+  try {
+    const data = await apiRequest<Record<string, unknown>>(path, {
+      method: "POST",
+      body,
+      auth: false,
+    });
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { ok: false, message: err.message };
+    }
+    return { ok: false, message: "Something went wrong" };
   }
-  return { ok: true, data: json.data };
 }
 
 // ─── Password helpers ─────────────────────────────────────────────────────────
@@ -129,8 +127,8 @@ function VerifyCodeScreen({
     }
     setSuccess("Email verified! Redirecting…");
     setTimeout(() => {
-      window.location.href = "/dashboard";
-    }, 1000);
+      onSuccess();
+    }, 800);
   };
 
   const handleResend = async () => {
@@ -243,8 +241,14 @@ function VerifyCodeScreen({
 // ─── Main Auth Page ───────────────────────────────────────────────────────────
 
 function AuthContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
+  const rawNext = searchParams.get("next");
+  const safeNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : "/dashboard";
   const [selectedTab, setSelectedTab] = useState<"login" | "signup" | null>(
     null,
   );
@@ -252,13 +256,12 @@ function AuthContent() {
   const tab = selectedTab ?? (tabParam === "login" ? "login" : "signup");
 
   useEffect(() => {
-    // If the user already has a valid session (access token in localStorage
-    // OR a valid refresh cookie), skip the login form and go straight to the
-    // dashboard. getValidToken() handles the silent refresh transparently.
+    // If the user already has a valid session (in-memory token or valid refresh
+    // cookie), skip the login form and go straight to the target route.
     getValidToken().then((token) => {
-      if (token) window.location.href = "/dashboard";
+      if (token) router.replace(safeNext);
     });
-  }, []);
+  }, [router, safeNext]);
 
   // Shared UI state
   const [showPassword, setShowPassword] = useState(false);
@@ -317,8 +320,8 @@ function AuthContent() {
     }
     setFormSuccess(`Welcome back! Redirecting…`);
     setTimeout(() => {
-      window.location.href = "/dashboard";
-    }, 900);
+      router.replace(safeNext);
+    }, 600);
   };
 
   // ── Signup handler ───────────────────────────────────────────────────────────
@@ -359,7 +362,7 @@ function AuthContent() {
       <VerifyCodeScreen
         email={verifyEmail}
         onSuccess={() => {
-          window.location.href = "/dashboard";
+          router.replace(safeNext);
         }}
       />
     );
@@ -524,7 +527,7 @@ function AuthContent() {
                     {/*  Google OAuth Button  */}
                     <a
                       className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
-                      href={`${API}/api/auth/google`}
+                      href={`${API_BASE}/api/auth/google`}
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"
@@ -665,7 +668,7 @@ function AuthContent() {
                     {/*  Google OAuth Button  */}
                     <a
                       className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
-                      href={`${API}/api/auth/google`}
+                      href={`${API_BASE}/api/auth/google`}
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"

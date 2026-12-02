@@ -1,20 +1,11 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getValidToken, clearAccessToken, setAccessToken } from "../../lib/auth";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
-
-interface AuthUser {
-  id: string;
-  username: string;
-  email: string;
-  pictureUrl: string | null;
-  occupation: string | null;
-  oauthProvider: string;
-  createdAt: string;
-  lastLoggedInAt: string | null;
-}
+import { clearAccessToken, consumeTokenFromHash } from "../../lib/auth";
+import { getValidToken } from "../../lib/api";
+import { authApi, notificationApi } from "../../lib/quizApi";
+import type { AuthUser } from "../../lib/types";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -23,49 +14,22 @@ export default function DashboardPage() {
   const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "success" | "already" | "error">("idle");
 
   const handleNotifyMe = async () => {
-    const accessToken = await getValidToken();
-    if (!accessToken) {
-      router.replace("/auth?tab=login");
-      return;
-    }
-    
     setNotifyStatus("loading");
     try {
-      const res = await fetch(`${API}/api/notifications/subscribe`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        credentials: "include",
-      });
-      const data = await res.json();
-      
-      if (!res.ok) {
-        setNotifyStatus("error");
-        return;
-      }
-
-      if (data.data?.status === "already_subscribed") {
+      const data = await notificationApi.subscribe();
+      if (data.status === "already_subscribed") {
         setNotifyStatus("already");
       } else {
         setNotifyStatus("success");
       }
-    } catch (err) {
+    } catch {
       setNotifyStatus("error");
     }
   };
 
   useEffect(() => {
-    // Handle token from Google OAuth redirect (in URL fragment #token=...)
-    if (typeof window !== "undefined") {
-      const hash = window.location.hash;
-      if (hash.startsWith("#token=")) {
-        const token = hash.slice("#token=".length);
-        setAccessToken(token);
-        // Clean URL
-        window.history.replaceState(null, "", window.location.pathname);
-      }
-    }
+    consumeTokenFromHash();
 
-    // Fetch user profile — silently refresh the access token if needed
     (async () => {
       const accessToken = await getValidToken();
       if (!accessToken) {
@@ -74,15 +38,10 @@ export default function DashboardPage() {
       }
 
       try {
-        const r = await fetch(`${API}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          credentials: "include",
-        });
-        const json = await r.json();
-        if (json?.data?.user) {
-          setUser(json.data.user);
+        const res = await authApi.me();
+        if (res?.user) {
+          setUser(res.user);
         } else {
-          // Token invalid even after refresh – clear and redirect
           clearAccessToken();
           router.replace("/auth?tab=login");
         }
@@ -96,12 +55,11 @@ export default function DashboardPage() {
   }, [router]);
 
   const handleLogout = async () => {
-    const accessToken = await getValidToken();
-    await fetch(`${API}/api/auth/logout`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${accessToken ?? ""}` },
-      credentials: "include",
-    });
+    try {
+      await authApi.logout();
+    } catch {
+      // ignore
+    }
     clearAccessToken();
     router.replace("/auth?tab=login");
   };
@@ -151,6 +109,27 @@ export default function DashboardPage() {
 
           {/* CTA row */}
           <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/dashboard/quizzes"
+              className="bg-secondary-container text-on-secondary-container font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2 font-bold"
+            >
+              <span className="material-symbols-outlined text-[18px]">edit_document</span>
+              My Quizzes
+            </Link>
+            <Link
+              href="/quizzes"
+              className="bg-surface-container-lowest text-on-surface font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2 font-bold"
+            >
+              <span className="material-symbols-outlined text-[18px]">explore</span>
+              Browse Quizzes
+            </Link>
+            <Link
+              href="/dashboard/attempts"
+              className="bg-surface-container-lowest text-on-surface font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2 font-bold"
+            >
+              <span className="material-symbols-outlined text-[18px]">history</span>
+              My Attempts
+            </Link>
             <button 
               onClick={handleNotifyMe}
               disabled={notifyStatus !== "idle" && notifyStatus !== "error"}
