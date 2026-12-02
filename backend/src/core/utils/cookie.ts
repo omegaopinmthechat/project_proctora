@@ -12,7 +12,8 @@ import { env, isProduction } from "../../config/env.js";
  * - sameSite: env-driven. Use "none" (with secure) for a cross-site frontend.
  * - path "/": the cookie applies to the whole API surface.
  * - maxAge: env-driven lifetime; Express expects milliseconds.
- * - domain: optional; unset means a host-only cookie.
+ * - domain: omitted so the browser stores it on the frontend host receiving the
+ *   response from the same-origin /api rewrite.
  */
 export function buildVisitorCookieOptions(): CookieOptions {
     const sameSite = env.COOKIE_SAME_SITE;
@@ -24,7 +25,8 @@ export function buildVisitorCookieOptions(): CookieOptions {
         sameSite,
         path: "/",
         maxAge: env.VISITOR_COOKIE_MAX_AGE * 1000,
-        ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+        // Host-only cookies are required for the frontend's same-origin /api
+        // rewrite. Vercel's frontend and backend hosts cannot share a Domain.
     };
 }
 

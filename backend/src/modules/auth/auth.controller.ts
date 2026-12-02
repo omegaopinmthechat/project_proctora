@@ -10,21 +10,15 @@ import type { GoogleProfile } from "./auth.types.js";
 const REFRESH_COOKIE = "refresh_token";
 const SESSION_COOKIE = "proctora_session";
 
-function buildAuthCookieOptions(path: string, includeDomain = false): CookieOptions {
-  // For production on Vercel, always use sameSite=none and secure=true for cross-subdomain
-  const sameSite = isProduction ? "none" : env.COOKIE_SAME_SITE;
-  const secure = isProduction ? true : (env.COOKIE_SECURE || sameSite === "none");
-  
-  // For Vercel subdomains, use .vercel.app domain
-  const domain = isProduction ? ".vercel.app" : (env.COOKIE_DOMAIN || undefined);
-  
+function buildAuthCookieOptions(path: string): CookieOptions {
+  const sameSite = env.COOKIE_SAME_SITE;
+  const secure = env.COOKIE_SECURE || sameSite === "none" || isProduction;
   return {
     httpOnly: true,
     secure,
     sameSite,
     maxAge: env.REFRESH_COOKIE_MAX_AGE * 1000, // ms
     path,
-    ...(includeDomain && domain ? { domain } : {}),
   };
 }
 
@@ -38,7 +32,9 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
  * so same-site Next.js middleware can gate protected routes server-side.
  */
 function setSessionCookie(res: import("express").Response): void {
-  res.cookie(SESSION_COOKIE, "1", buildAuthCookieOptions("/", true));
+  // Keep it host-only: the browser reaches the backend through the frontend's
+  // /api rewrite, and the two *.vercel.app hosts cannot share a cookie domain.
+  res.cookie(SESSION_COOKIE, "1", buildAuthCookieOptions("/"));
 }
 
 /** Clear the refresh token cookie on logout. */
@@ -49,7 +45,7 @@ function clearRefreshCookie(res: import("express").Response): void {
 
 /** Clear the O11 presence cookie on logout. */
 function clearSessionCookie(res: import("express").Response): void {
-  const { maxAge: _maxAge, ...rest } = buildAuthCookieOptions("/", true);
+  const { maxAge: _maxAge, ...rest } = buildAuthCookieOptions("/");
   res.clearCookie(SESSION_COOKIE, rest);
 }
 
@@ -170,7 +166,7 @@ export const googleCallback: RequestHandler = async (req, res) => {
 
   // Redirect to the frontend dashboard. Pass the access token in the URL
   // fragment (#) — never sent to the server but readable by JS.
-  const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
   res.redirect(`${frontendUrl}/dashboard#token=${tokens.accessToken}`);
 };
 

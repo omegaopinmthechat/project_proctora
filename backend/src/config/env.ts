@@ -38,6 +38,9 @@ const envSchema = z.object({
   // Exact frontend origin for CORS. Use a concrete origin (not "*") in any
   // environment where the browser must send the credentialed visitor cookie.
   CORS_ORIGIN: z.string().default("*"),
+  // Public frontend origin. Auth cookies must be returned through the frontend
+  // API rewrite so browsers store them on that origin.
+  FRONTEND_URL: z.string().url().optional(),
 
   // --- JWT Authentication ---
   // Secrets for signing access and refresh tokens. Both are required — the server
@@ -59,10 +62,7 @@ const envSchema = z.object({
   // The callback URL must match exactly what is registered there.
   GOOGLE_CLIENT_ID: z.string().min(1, "GOOGLE_CLIENT_ID is required"),
   GOOGLE_CLIENT_SECRET: z.string().min(1, "GOOGLE_CLIENT_SECRET is required"),
-  GOOGLE_CALLBACK_URL: z
-    .string()
-    .url()
-    .default("http://localhost:5000/api/auth/google/callback"),
+  GOOGLE_CALLBACK_URL: z.string().url().optional(),
 
   // --- Mailer (SMTP) ---
   SMTP_HOST: z.string().optional(),
@@ -84,7 +84,20 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration:\n${details}`);
 }
 
-export const env = parsed.data;
+const frontendOrigin = parsed.data.CORS_ORIGIN
+  .split(",")
+  .map((origin) => origin.trim())
+  .find((origin) => origin && origin !== "*");
+const frontendUrl = (parsed.data.FRONTEND_URL ?? frontendOrigin ?? "http://localhost:3000")
+  .replace(/\/+$/, "");
+export const env = {
+  ...parsed.data,
+  FRONTEND_URL: frontendUrl,
+  // The callback must use the frontend host (which rewrites /api/* to this
+  // backend) or OAuth cookies will be scoped to the backend Vercel host.
+  GOOGLE_CALLBACK_URL:
+    parsed.data.GOOGLE_CALLBACK_URL ?? `${frontendUrl}/api/auth/google/callback`,
+};
 
 export const isProduction = env.NODE_ENV === "production";
 export const isTest = env.NODE_ENV === "test";

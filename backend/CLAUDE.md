@@ -168,11 +168,12 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `LOG_LEVEL` | no | `info` | pino level (`silent` in tests) |
 | `DATABASE_URL` | **yes** | — | Postgres connection string |
 | `COOKIE_NAME` | no | `visitor_id` | visitor cookie name |
-| `COOKIE_DOMAIN` | no | — | only for cross-subdomain cookies |
+| `COOKIE_DOMAIN` | no | — | leave unset behind the frontend `/api` rewrite; cookies are host-only |
 | `COOKIE_SECURE` | no | `false` | forced true in prod / `SameSite=None` |
 | `COOKIE_SAME_SITE` | no | `lax` | `lax`\|`strict`\|`none` |
 | `VISITOR_COOKIE_MAX_AGE` | no | `15552000` | seconds (180 days) |
 | `CORS_ORIGIN` | no | `*` | exact origin in prod |
+| `FRONTEND_URL` | no | first non-wildcard `CORS_ORIGIN` | public frontend origin; used for OAuth redirect |
 | `JWT_ACCESS_SECRET` | **yes** | — | signs short-lived access tokens |
 | `JWT_REFRESH_SECRET` | **yes** | — | signs long-lived refresh tokens |
 | `JWT_ACCESS_EXPIRES_IN` | no | `15m` | access token lifetime |
@@ -180,7 +181,7 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `REFRESH_COOKIE_MAX_AGE` | no | `604800` | refresh cookie lifetime in seconds (7 days) |
 | `GOOGLE_CLIENT_ID` | **yes** | — | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | **yes** | — | Google OAuth client secret |
-| `GOOGLE_CALLBACK_URL` | no | `http://localhost:5000/api/auth/google/callback` | OAuth redirect URI |
+| `GOOGLE_CALLBACK_URL` | no | `${FRONTEND_URL}/api/auth/google/callback` | OAuth redirect URI; register this frontend-host URL with Google |
 
 ## 8. Commands
 
