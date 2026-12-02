@@ -8,6 +8,21 @@ const SESSION_COOKIE = "proctora_session";
  * Real authentication & authorization always happen in the backend API.
  */
 export function middleware(req: NextRequest) {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+  let isSameHost = false;
+  try {
+    isSameHost = new URL(apiUrl).hostname === req.nextUrl.hostname;
+  } catch {
+    isSameHost = false;
+  }
+
+  // Cross-origin API (e.g. proctorain.vercel.app -> project-proctora.vercel.app):
+  // `proctora_session` is stored on the API origin, so Next.js middleware on the
+  // frontend cannot read it. Client-side `RequireAuth` / `DashboardPage` handle auth.
+  if (!isSameHost) {
+    return NextResponse.next();
+  }
+
   const hasSession = req.cookies.has(SESSION_COOKIE);
   if (!hasSession) {
     const loginUrl = new URL("/auth", req.url);
