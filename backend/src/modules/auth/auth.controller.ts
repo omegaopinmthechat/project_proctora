@@ -11,15 +11,20 @@ const REFRESH_COOKIE = "refresh_token";
 const SESSION_COOKIE = "proctora_session";
 
 function buildAuthCookieOptions(path: string, includeDomain = false): CookieOptions {
-  const sameSite = env.COOKIE_SAME_SITE;
-  const secure = env.COOKIE_SECURE || sameSite === "none" || isProduction;
+  // For production on Vercel, always use sameSite=none and secure=true for cross-subdomain
+  const sameSite = isProduction ? "none" : env.COOKIE_SAME_SITE;
+  const secure = isProduction ? true : (env.COOKIE_SECURE || sameSite === "none");
+  
+  // For Vercel subdomains, use .vercel.app domain
+  const domain = isProduction ? ".vercel.app" : (env.COOKIE_DOMAIN || undefined);
+  
   return {
     httpOnly: true,
     secure,
     sameSite,
     maxAge: env.REFRESH_COOKIE_MAX_AGE * 1000, // ms
     path,
-    ...(includeDomain && env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+    ...(includeDomain && domain ? { domain } : {}),
   };
 }
 
