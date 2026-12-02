@@ -17,7 +17,13 @@ import {
 } from "./auth";
 import type { PageMeta } from "./types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+// In production, route API requests through the same-origin `/api/*` Next.js
+// rewrite (`next.config.ts`) so HttpOnly auth cookies stay first-party on the
+// frontend domain and are never blocked as third-party cookies by browsers.
+export const API_BASE =
+  process.env.NODE_ENV === "production"
+    ? ""
+    : (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   public readonly status: number;

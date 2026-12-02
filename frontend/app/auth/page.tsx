@@ -270,6 +270,13 @@ function AuthContent() {
   const [formSuccess, setFormSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const handleGoogleAuth = () => {
+    const target = API_BASE
+      ? `${API_BASE}/api/auth/google`
+      : `${window.location.origin}/api/auth/google`;
+    window.location.assign(target);
+  };
+
   // Clear banners when switching tabs
   const switchTab = (t: "login" | "signup") => {
     setFormError("");
@@ -528,10 +535,10 @@ function AuthContent() {
                       </p>
                     </div>
                     {/*  Google OAuth Button  */}
-                    <Link
-                      className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
-                      href={`${API_BASE}/api/auth/google`}
-                      prefetch={false}
+                    <button
+                      className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all cursor-pointer"
+                      onClick={handleGoogleAuth}
+                      type="button"
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"
@@ -555,7 +562,7 @@ function AuthContent() {
                         ></path>
                       </svg>
                       <span>Continue with Google</span>
-                    </Link>
+                    </button>
                     {/*  Divider  */}
                     <div className="relative flex items-center justify-center my-4">
                       <div className="w-full border-t-2 border-dashed border-outline-variant/60"></div>
@@ -670,10 +677,10 @@ function AuthContent() {
                       </p>
                     </div>
                     {/*  Google OAuth Button  */}
-                    <Link
-                      className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
-                      href={`${API_BASE}/api/auth/google`}
-                      prefetch={false}
+                    <button
+                      className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all cursor-pointer"
+                      onClick={handleGoogleAuth}
+                      type="button"
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"
@@ -697,7 +704,7 @@ function AuthContent() {
                         ></path>
                       </svg>
                       <span>Quick Sign Up with Google</span>
-                    </Link>
+                    </button>
                     {/*  Divider  */}
                     <div className="relative flex items-center justify-center my-3">
                       <div className="w-full border-t-2 border-dashed border-outline-variant/60"></div>
