@@ -225,6 +225,102 @@ pnpm db:studio           # prisma studio
 > **Follow-ups:** …
 > ```
 
+### 2026-12-02 — M10, M11 & M12: Quiz builder, preview, taker flow & creator analytics UI (quiz feature)
+
+**Type:** feature
+**What & why:** Implemented M10 (manual quiz builder, editor, preview + publish confirm), M11 (public listing, slug entry, Stitch-styled exam taking with server-offset timer, debounced autosave, silent proctor events, result view, attempt history), and M12 (creator results & per-version analytics).
+**AI decisions / fixes:**
+- **M10:** Created `frontend/lib/quizValidation.ts` mirroring `§4.1` and `§4.2` rules; built `frontend/components/quiz/QuizBuilder.tsx` with D35 explicit unpreselected Timed/Untimed radio + empty minutes input, 3-step stepper with jump-to-error links, per-action `Idempotency-Key` on draft save, `REVISION_CONFLICT` reload banner, and zero AI/regenerate UI. Wired `/dashboard/quizzes/new`, `/dashboard/quizzes/[id]/edit`, and `/dashboard/quizzes/[id]/preview` (`Create Quiz` gated by `ConfirmDialog`).
+- **M11:** Created `frontend/lib/useServerTimer.ts` (`offset = serverNow - Date.now()`, server check at 0) and `frontend/lib/useAutosave.ts` (250ms debounced per-question autosave with retry). Built `/quizzes`, `/q/[slug]`, `/attempts/[attemptId]` (using `QuizTakingWorkspace` + silent proctor listeners on taking page only), `/attempts/[attemptId]/result` (respecting `score_only` vs `score_and_answers`), and `/dashboard/attempts`.
+- **M12:** Built `/dashboard/quizzes/[id]/results` with 404 non-owner guard, version selector, summary cards, per-question stats table, paginated attempt list, and attempt detail modal showing answers + proctor event timeline.
+**Files:** `frontend/lib/{quizApi,quizValidation}.ts`, `frontend/lib/{useServerTimer,useAutosave}.ts`, `frontend/components/quiz/QuizBuilder.tsx`, `frontend/app/dashboard/quizzes/{new,[id]/edit,[id]/preview,[id]/results}/page.tsx`, `frontend/app/{quizzes,q/[slug],attempts/[attemptId],attempts/[attemptId]/result,dashboard/attempts}/page.tsx`, `workflows/ai/quiz_service.md`.
+**Follow-ups:** Confirm frontend unit-test runner (§8.1 — Jest + Testing Library vs Vitest) and run `npx tsc --noEmit`, `npm run lint`, and `pnpm typecheck` from `c:\project_proctora` before M13.
+
+### 2026-12-02 — M8 & M9: Frontend foundations, O11 guard, Creator dashboard & Stitch React quiz workspace (quiz feature)
+
+**Type:** feature
+**What & why:** Implemented M8 (in-memory auth, centralized `lib/api.ts`, O11 `proctora_session` cookie + Next.js middleware guard, shared four-state UI & confirm dialog, nav links) and M9 (Creator dashboard `/dashboard/quizzes`), plus converted the Stitch quiz-taking HTML (`stitch_proctored_quiz_platform_landing_page/code.html`) into the typed React `QuizTakingWorkspace` component.
+**AI decisions / fixes:**
+- **Backend O11 (`src/modules/auth/auth.controller.ts`):** Added `HttpOnly` presence-only `proctora_session` cookie (`path: "/"`, `Domain=COOKIE_DOMAIN` when configured) on `login`, `verifyCode`, `googleCallback`, and `refresh`, cleared on `logout`.
+- **M8 (`frontend/lib/*`, `frontend/middleware.ts`, `frontend/components/*`, `app/auth/page.tsx`, `app/dashboard/page.tsx`):**
+  - Removed all `localStorage` access-token persistence from `lib/auth.ts` and `Navbar.tsx` (in-memory only).
+  - Centralized **all** `fetch` calls inside `lib/api.ts` (including `silentRefresh` deduplication, 401 single retry, `{ data, meta }` unwrapping, and typed `ApiError`).
+  - Added typed models in `lib/types.ts` and resource wrappers in `lib/quizApi.ts`.
+  - Added Next.js `middleware.ts` guarding `/dashboard/:path*`, `/quizzes/:path*`, `/q/:path*`, `/attempts/:path*` via `proctora_session`, paired with client-side `RequireAuth`.
+  - Added `StateViews.tsx` (`LoadingState`, `EmptyState`, `ErrorState`, `RevisionConflictBanner`), `ConfirmDialog.tsx`, `DoodleBackground.tsx`, and `components/quiz/QuizTakingWorkspace.tsx` (Stitch React conversion ready for M11).
+- **M9 (`frontend/app/dashboard/quizzes/page.tsx`):** Implemented paginated creator quiz list with status filter, `includeArchived` toggle, `hasUnpublishedChanges` badge, share-link copy, confirm dialogs with `revision`, per-action `Idempotency-Key` on publish, `REVISION_CONFLICT` reload banner, and four-state UI.
+**Files:** `backend/src/modules/auth/auth.controller.ts`, `frontend/middleware.ts`, `frontend/lib/{types,auth,api,quizApi}.ts`, `frontend/components/{Navbar,CookieBanner}.tsx`, `frontend/components/ui/{RequireAuth,StateViews,ConfirmDialog,DoodleBackground}.tsx`, `frontend/components/quiz/QuizTakingWorkspace.tsx`, `frontend/app/{auth,dashboard}/page.tsx`, `frontend/app/dashboard/quizzes/page.tsx`, `workflows/ai/quiz_service.md`.
+**Follow-ups:** Run frontend `npx tsc --noEmit` & `npm run lint` (and backend `pnpm typecheck`) from `c:\project_proctora` before flipping M4–M9 to `DONE`, then continue with M10 (manual quiz builder + preview).
+
+### 2026-12-02 — M7: Results, history, creator analytics & proctor events API (quiz feature)
+
+**Type:** feature
+**What & why:** Completed M7 creator analytics endpoints (`GET /api/quizzes/:id/attempts`, `GET /api/quizzes/:id/attempts/:attemptId`, `GET /api/quizzes/:id/stats`), verified taker result/history/proctor event rules, and updated Postman.
+**AI decisions / fixes:**
+- Created `src/modules/quiz/quiz.analytics.repository.ts`, `quiz.analytics.service.ts`, and `quiz.analytics.controller.ts` for owner-only (`404` for non-owners/deleted) attempt listing, attempt detail, and per-version statistics.
+- Creator attempt list, attempt detail, and quiz stats lazily finalize any expired `in_progress` attempts of the quiz before reading/aggregating (`AttemptService.finalizeIfExpired`).
+- Creator attempt detail always returns full per-question answers (`isCorrect`, `pointsAwarded`, `selectedOptionIds`, `correctOptionIds`, `options`) regardless of `resultDisplay`, plus ordered `proctorEvents`.
+- Quiz stats (`GET /api/quizzes/:id/stats?versionNumber=`) scope `attemptCount`, `submittedCount`, `averageScore`, and per-question `answeredCount`, `correctCount`, `correctRate`, and `optionCounts` strictly to the requested (or current) `QuizVersion`.
+- Added `:attemptId` UUID param validation (`422`) and wired all 3 creator analytics routes in `src/modules/quiz/quiz.routes.ts`.
+- Added M7 taker & creator endpoints to `tests/postman/postman_collection.json`.
+**Files:** `src/modules/quiz/quiz.analytics.{repository,service,controller}.ts`, `src/modules/quiz/quiz.routes.ts`, `tests/postman/postman_collection.json`, `workflows/ai/quiz_service.md`.
+**Follow-ups:** Run `pnpm typecheck` in `c:\project_proctora\backend` to verify M4–M7 before marking them `DONE`, then proceed to M8 (Frontend foundations).
+
+### 2026-12-02 — M5 & M6: Taker discovery, eligibility & attempts engine API (quiz feature)
+
+**Type:** feature
+**What & why:** Completed M5 (taker discovery & eligibility) and M6 (attempts engine: start/resume, autosave, submit, lazy expiry, all-or-nothing scoring, shuffled order preservation) and updated Postman.
+**AI decisions / fixes:**
+- **M5 (`quiz.discovery.*`):** Replaced placeholder `req.user!.id` email arguments with `QuizDiscoveryRepository.getUserEmail(userId)` DB lookups; pushed eligibility filtering (`ownerId`, empty allow-lists, domain match, exact email match) into the Prisma `where` clause in `listPublicQuizzes` so pagination and `total` are accurate; lazy-finalized expired active attempts in `getQuizBySlug` before computing `attemptsUsed` / `canStart`; stripped allow-lists and `_count` from taker DTOs; mapped out-of-range pagination query params to `422 VALIDATION_ERROR`.
+- **M6 (`src/modules/attempts/*`, `quiz.routes.ts`, `routes/index.ts`):**
+  - Mounted `attemptRouter` at `/api/attempts` in `src/routes/index.ts` and `POST /api/quizzes/:id/attempts` on `quizRouter` with `RATE_LIMIT_START_ATTEMPT` (`10/min`).
+  - Extended `rateLimit` in `src/middleware/rateLimit.ts` to accept a dynamic bucket-suffix resolver so `autosave` and `proctor_events` enforce `120/min` **per attempt** instead of applying `10/min` globally across all attempt routes.
+  - Moved all Prisma access out of `attempt.service.ts` into `attempt.repository.ts`, fixed broken imports (`../quiz/order.js`, `../quiz/scoring.js`), and made `buildTakerAttempt` / `buildResult` public on `AttemptService`.
+  - Wrapped `startOrResumeAttempt` in a single `prisma.$transaction` enforcing all 7 steps from `§4.8` in order, with `P2002` fallback on `attempt_one_active` for concurrent starts.
+  - Applied `attempt.questionOrder` and `attempt.optionOrders` when building `TakerAttempt` (never exposing `isCorrect` or `pointsAwarded`) and `AttemptResult`.
+  - Used conditional `updateMany({ where: { id, status: "in_progress" } })` in `finalizeAttemptIfInProgress` so concurrent finalizers cannot double-score.
+  - Fixed `autosaveAnswer` (`422` for foreign question/option ids, duplicates, or `single_choice > 1`; `409 ATTEMPT_EXPIRED` when just auto-finalized) and `getResult` (`409 AttemptNotSubmittedError`), plus lazy expiry and `in_progress` score hiding in `listUserAttempts`.
+- Updated `tests/postman/postman_collection.json` with `5. Taker Discovery & Attempts`.
+**Files:** `src/modules/quiz/quiz.discovery.{repository,service,controller}.ts`, `src/modules/quiz/quiz.routes.ts`, `src/modules/attempts/attempt.{repository,service,controller,routes}.ts`, `src/middleware/rateLimit.ts`, `src/routes/index.ts`, `tests/postman/postman_collection.json`, `workflows/ai/quiz_service.md`.
+**Follow-ups:** Run `pnpm typecheck` from `c:\project_proctora\backend` to verify M4–M6 before flipping them to `DONE`, then proceed to M7 (creator attempt list/detail/stats).
+
+### 2026-12-02 — M4: Lifecycle API fixes & Postman sync (quiz feature)
+
+**Type:** feature
+**What & why:** Completed the M4 Lifecycle API requirements (publish with immutable `QuizVersion` snapshot, idempotency persistence, validation 422 responses, transition guards, `hasUnpublishedChanges`, and Postman updates) after O1–O13 were confirmed.
+**AI decisions / fixes:**
+- Added `QuizValidationError` (422 `VALIDATION_ERROR`) in `src/modules/quiz/quiz.errors.ts` and replaced generic `Error` throws in `quiz.lifecycle.service.ts` so publishing with 0 questions, invalid options/points, or invalid timing/window returns 422.
+- Fixed `quiz.lifecycle.controller.ts` TDZ bug where `responseBody: { data: quiz }` referenced `quiz` before initialization, and added `QuizRepository.publishQuiz` in `quiz.repository.ts` to atomically update status, create `QuizVersion`, increment `revision`, set `publishedRevision` to the post-increment `revision` (`revision + 1`), and persist `IdempotencyKey` in the same transaction.
+- Allowed republishing an already-`published` quiz when `revision > publishedRevision`, and allowed `unpublish` from `published` or `archived` per O3.
+- Fixed `listForOwner` status filtering in `quiz.repository.ts`, ordered included `questions` by `position` ascending, added `hasUnpublishedChanges` to `GET /api/quizzes/:id` in `quiz.controller.ts`, and added UUID validation for `:id` and `:questionId` params in `quiz.routes.ts`.
+- Updated `tests/postman/postman_collection.json` with a `4. Quiz Authoring & Lifecycle` folder covering M3 + M4 endpoints.
+**Files:** `src/modules/quiz/quiz.errors.ts`, `quiz.repository.ts`, `quiz.lifecycle.service.ts`, `quiz.lifecycle.controller.ts`, `quiz.controller.ts`, `quiz.routes.ts`, `tests/postman/postman_collection.json`, `workflows/ai/quiz_service.md`.
+**Follow-ups:** Run `pnpm typecheck` from `c:\project_proctora\backend` (requires fixing pre-existing `src/modules/attempts/` compile errors when M6 is worked on) before flipping M4 to `DONE`, then proceed one module at a time to M5.
+
+### 2025-07-14 — M3: Quiz authoring API (quiz feature)
+
+**Type:** feature
+**What & why:** Implemented all quiz authoring endpoints from §5.1 except publish/unpublish/archive/delete/attempts/stats. Includes slug generation, access‑field normalization, revision increments, and proper transaction handling.
+**AI decisions / fixes:**
+- Created `quiz.repository.ts` with all CRUD operations, slug generation (`crypto.randomBytes`), and transaction‑safe updates.
+- Created `quiz.service.ts` that normalizes email domains/emails, validates revision conflicts, and handles business‑logic errors.
+- Created `quiz.controller.ts` with route handlers for all authoring endpoints, integrated with validation middleware.
+- Created `quiz.routes.ts` mounting all routes behind `requireAuth` and rate limiting (60/min).
+- **Create quiz** (`POST /api/quizzes`): single transaction creates quiz + questions + idempotency row (if key present).
+- **Get quiz** (`GET /api/quizzes/:id`): returns quiz with questions including `isCorrect`; non‑owner → 404.
+- **List quizzes** (`GET /api/quizzes`): paginated, filtered by status, includes `hasUnpublishedChanges` derived field.
+- **Update quiz** (`PATCH /api/quizzes/:id`): validates timing rules (§4.1), normalizes access fields, increments revision.
+- **Delete quiz** (`DELETE /api/quizzes/:id`): soft delete (sets `deleted: true`).
+- **Add questions** (`POST /api/quizzes/:id/questions`): batch add with generated option ids.
+- **Update question** (`PATCH /api/quizzes/:id/questions/:questionId`): replaces options wholesale with new ids.
+- **Delete question** (`DELETE /api/quizzes/:id/questions/:questionId`): deletes and re‑packs positions.
+- **Reorder questions** (`PUT /api/quizzes/:id/questions/order`): rejects non‑permutations.
+- Every mutation increments `Quiz.revision`; stale `revision` → 409 `REVISION_CONFLICT`.
+- Updated `src/routes/index.ts` to mount `/api/quizzes` router.
+- All files pass `pnpm typecheck`.
+**Files:** `src/modules/quiz/quiz.repository.ts`, `quiz.service.ts`, `quiz.controller.ts`, `quiz.routes.ts`; `src/routes/index.ts`.
+**Follow-ups:** M4 (Lifecycle API) is blocked by O3, O10.
+
 ### 2025-07-14 — M2: Backend foundations (quiz feature)
 
 **Type:** feature

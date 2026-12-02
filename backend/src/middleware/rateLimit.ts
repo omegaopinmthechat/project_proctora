@@ -1,16 +1,20 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { prisma } from "../config/database.js";
 import { RateLimitedError } from "../modules/quiz/quiz.errors.js";
 
 /**
  * Fixed-window, Postgres-backed rate limiter (serverless-safe).
- * @param bucketSuffix  e.g. "quiz_write" — appended to "user:<id>:"
+ * @param bucketSuffix  e.g. "quiz_write" or resolver fn — appended to "user:<id>:"
  * @param limitPerMin   max requests per 1-minute window
  */
-export function rateLimit(bucketSuffix: string, limitPerMin: number): RequestHandler {
+export function rateLimit(
+  bucketSuffix: string | ((req: Request) => string),
+  limitPerMin: number,
+): RequestHandler {
   return async (req, _res, next) => {
     const userId = req.user!.id;
-    const bucketKey = `user:${userId}:${bucketSuffix}`;
+    const suffix = typeof bucketSuffix === "function" ? bucketSuffix(req) : bucketSuffix;
+    const bucketKey = `user:${userId}:${suffix}`;
 
     // Truncate to the current minute
     const now = new Date();

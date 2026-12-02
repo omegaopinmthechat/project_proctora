@@ -69,12 +69,16 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     }
 
     // Log server-side only. Never include cookies, request bodies, secrets, or PII.
-    const logContext = {
+    const logContext: Record<string, unknown> = {
         code,
         statusCode,
         method: req.method,
         path: req.path,
     };
+    if (err instanceof Prisma.PrismaClientKnownRequestError) {
+        logContext.prismaCode = err.code;
+        logContext.prismaMeta = err.meta;
+    }
     if (statusCode >= 500) {
         logger.error({ ...logContext, err }, "Unhandled error");
     } else {

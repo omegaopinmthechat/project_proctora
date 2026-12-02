@@ -1,0 +1,117 @@
+import { QuizDiscoveryRepository } from "./quiz.discovery.repository.js";
+import { isEligible } from "./access.js";
+import { NotEligibleError } from "./quiz.errors.js";
+import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
+import { AttemptService } from "../attempts/attempt.service.js";
+
+export class QuizDiscoveryService {
+  private repository = new QuizDiscoveryRepository();
+  private attemptService = new AttemptService();
+
+  async getQuizBySlug(slug: string, viewerId: string) {
+    const [quiz, viewerEmail] = await Promise.all([
+      this.repository.findPublishedBySlug(slug),
+      this.repository.getUserEmail(viewerId),
+    ]);
+
+    if (!quiz) throw new NotFoundError("Quiz not found");
+    if (!viewerEmail) throw new UnauthorizedError("User not found");
+
+    // Check eligibility (owner may always access/attempt own quiz per O7)
+    if (
+      quiz.ownerId !== viewerId &&
+      !isEligible(viewerEmail, {
+        allowedEmailDomains: quiz.allowedEmailDomains,
+        allowedEmails: quiz.allowedEmails,
+      })
+    ) {
+      throw new NotEligibleError();
+    }
+
+    const now = new Date();
+
+    // Lazy-finalize any expired active attempt before computing attemptsUsed / canStart
+    let activeAttempt = await this.repository.findActiveAttempt(quiz.id, viewerId);
+    if (activeAttempt) {
+      const finalized = await this.attemptService.finalizeIfExpired(activeAttempt, now);
+      if (finalized) {
+        activeAttempt = null;
+      }
+    }
+
+    const attemptsUsed = await this.repository.countUserAttempts(quiz.id, viewerId);
+    const opensAt = quiz.opensAt ? new Date(quiz.opensAt) : null;
+    const closesAt = quiz.closesAt ? new Date(quiz.closesAt) : null;
+
+    let canStart = true;
+    let blockedReason: string | undefined;
+
+    if (opensAt && now < opensAt) {
+      canStart = false;
+      blockedReason = "QUIZ_NOT_OPEN";
+    } else if (closesAt && now > closesAt) {
+      canStart = false;
+      blockedReason = "QUIZ_CLOSED";
+    } else if (activeAttempt) {
+      canStart = true;
+    } else if (quiz.maxAttempts !== null && attemptsUsed >= quiz.maxAttempts) {
+      canStart = false;
+      blockedReason = "MAX_ATTEMPTS_REACHED";
+    }
+
+    return {
+      id: quiz.id,
+      title: quiz.title,
+      description: quiz.description,
+      topic: quiz.topic,
+      subtopics: quiz.subtopics,
+      difficulty: quiz.difficulty,
+      timed: quiz.durationSeconds !== null,
+      durationSeconds: quiz.durationSeconds,
+      opensAt: quiz.opensAt,
+      closesAt: quiz.closesAt,
+      maxAttempts: quiz.maxAttempts,
+      questionCount: quiz._count.questions,
+      attemptsUsed,
+      hasActiveAttempt: Boolean(activeAttempt),
+      canStart,
+      ...(blockedReason ? { blockedReason } : {}),
+    };
+  }
+
+  async listPublicQuizzes(
+    viewerId: string,
+    options: { page: number; pageSize: number },
+  ) {
+    const viewerEmail = await this.repository.getUserEmail(viewerId);
+    if (!viewerEmail) throw new UnauthorizedError("User not found");
+
+    const { quizzes, total } = await this.repository.listPublicQuizzes(
+      viewerId,
+      viewerEmail,
+      options,
+    );
+
+    const enriched = quizzes.map((quiz) => ({
+      id: quiz.id,
+      title: quiz.title,
+      description: quiz.description,
+      topic: quiz.topic,
+      subtopics: quiz.subtopics,
+      difficulty: quiz.difficulty,
+      timed: quiz.durationSeconds !== null,
+      durationSeconds: quiz.durationSeconds,
+      opensAt: quiz.opensAt,
+      closesAt: quiz.closesAt,
+      maxAttempts: quiz.maxAttempts,
+      shuffleQuestions: quiz.shuffleQuestions,
+      shuffleOptions: quiz.shuffleOptions,
+      resultDisplay: quiz.resultDisplay,
+      shareSlug: quiz.shareSlug,
+      questionCount: quiz._count.questions,
+      createdAt: quiz.createdAt,
+    }));
+
+    return { quizzes: enriched, total };
+  }
+}

@@ -8,6 +8,7 @@ import type { GoogleProfile } from "./auth.types.js";
 // ── Cookie helpers ─────────────────────────────────────────────────────────
 
 const REFRESH_COOKIE = "refresh_token";
+const SESSION_COOKIE = "proctora_session";
 
 /**
  * Set the HttpOnly refresh token cookie. The cookie is:
@@ -26,9 +27,32 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
   });
 }
 
+/**
+ * Set the O11 presence-only session flag cookie (no secrets) on path `/`
+ * so Next.js middleware can gate protected routes server-side.
+ */
+function setSessionCookie(res: import("express").Response): void {
+  res.cookie(SESSION_COOKIE, "1", {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: env.COOKIE_SAME_SITE,
+    maxAge: env.REFRESH_COOKIE_MAX_AGE * 1000,
+    path: "/",
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+  });
+}
+
 /** Clear the refresh token cookie on logout. */
 function clearRefreshCookie(res: import("express").Response): void {
   res.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
+}
+
+/** Clear the O11 presence cookie on logout. */
+function clearSessionCookie(res: import("express").Response): void {
+  res.clearCookie(SESSION_COOKIE, {
+    path: "/",
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+  });
 }
 
 // ── Controllers ────────────────────────────────────────────────────────────
@@ -74,6 +98,7 @@ export const login: RequestHandler = async (req, res) => {
   });
 
   setRefreshCookie(res, tokens.refreshToken);
+  setSessionCookie(res);
 
   res.json({ data: { user, accessToken: tokens.accessToken } });
 };
@@ -94,6 +119,7 @@ export const verifyCode: RequestHandler = async (req, res) => {
   });
 
   setRefreshCookie(res, tokens.refreshToken);
+  setSessionCookie(res);
 
   res.json({ data: { user, accessToken: tokens.accessToken } });
 };
@@ -142,6 +168,7 @@ export const googleCallback: RequestHandler = async (req, res) => {
   });
 
   setRefreshCookie(res, tokens.refreshToken);
+  setSessionCookie(res);
 
   // Redirect to the frontend dashboard. Pass the access token in the URL
   // fragment (#) — never sent to the server but readable by JS.
@@ -164,6 +191,7 @@ export const refresh: RequestHandler = async (req, res) => {
   const { user, tokens } = await authService.refreshTokens({ rawRefreshToken });
 
   setRefreshCookie(res, tokens.refreshToken);
+  setSessionCookie(res);
 
   res.json({ data: { user, accessToken: tokens.accessToken } });
 };
@@ -179,6 +207,7 @@ export const logout: RequestHandler = async (req, res) => {
   await authService.logout({ rawRefreshToken });
 
   clearRefreshCookie(res);
+  clearSessionCookie(res);
 
   res.json({ data: { ok: true } });
 };

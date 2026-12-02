@@ -85,3 +85,9 @@ export class RateLimitedError extends AppError {
     this.retryAfter = retryAfterSeconds;
   }
 }
+
+export class QuizValidationError extends AppError {
+  constructor(message: string, details?: unknown) {
+    super(message, 422, "VALIDATION_ERROR", details);
+  }
+}
