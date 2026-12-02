@@ -33,6 +33,7 @@ import {
   listQuizAttemptsHandler,
   getQuizAttemptDetailHandler,
   getQuizStatsHandler,
+  reviewProctorAttemptHandler,
 } from "./quiz.analytics.controller.js";
 import { startAttemptHandler } from "../attempts/attempt.controller.js";
 
@@ -114,6 +115,13 @@ quizRouter.get("/:id/attempts", listQuizAttemptsHandler);
 
 // GET /api/quizzes/:id/attempts/:attemptId — creator attempt detail + proctor events (owner only)
 quizRouter.get("/:id/attempts/:attemptId", getQuizAttemptDetailHandler);
+
+// POST /api/quizzes/:id/attempts/:attemptId/proctor-review — dismiss flag & grant extra attempt (owner only)
+quizRouter.post(
+  "/:id/attempts/:attemptId/proctor-review",
+  quizWriteLimit,
+  reviewProctorAttemptHandler,
+);
 
 // GET /api/quizzes/:id/stats — creator per-version quiz stats (owner only)
 quizRouter.get("/:id/stats", getQuizStatsHandler);

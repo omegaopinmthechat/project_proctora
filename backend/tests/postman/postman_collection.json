@@ -467,6 +467,20 @@
         },
         {
           "name": "Update Quiz",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set(\"quizRevision\", json.data.revision);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
@@ -476,6 +490,39 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"revision\": {{quizRevision}},\n  \"title\": \"Updated Quiz Title\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}"]
+            }
+          }
+        },
+        {
+          "name": "Enable Quiz Proctoring",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set(\"quizRevision\", json.data.revision);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": {{quizRevision}},\n  \"proctoringEnabled\": true,\n  \"maxViolations\": 3\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}",
@@ -709,6 +756,45 @@
           }
         },
         {
+          "name": "Start or Resume Attempt (Proctored)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set(\"attemptId\", json.data.attemptId);",
+                  "    if (json.data.questions && json.data.questions.length > 0) {",
+                  "        pm.environment.set(\"questionId\", json.data.questions[0].id);",
+                  "        if (json.data.questions[0].options && json.data.questions[0].options.length > 0) {",
+                  "            pm.environment.set(\"optionId\", json.data.questions[0].options[0].id);",
+                  "        }",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullscreenSupported\": true,\n  \"proctoringAcknowledged\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "attempts"]
+            }
+          }
+        },
+        {
           "name": "Get / Resume Attempt",
           "request": {
             "method": "GET",
@@ -797,7 +883,26 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"type\": \"tab_hidden\",\n  \"clientOccurredAt\": \"2026-12-02T12:00:00.000Z\"\n}"
+              "raw": "{\n  \"eventId\": \"{{$guid}}\",\n  \"type\": \"tab_hidden\",\n  \"clientOccurredAt\": \"2026-12-02T12:00:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "events"]
+            }
+          }
+        },
+        {
+          "name": "Record Blocked Key Proctor Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{$guid}}\",\n  \"type\": \"key_blocked\",\n  \"detail\": \"function:F12\",\n  \"clientOccurredAt\": \"2026-12-02T12:00:05.000Z\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/events",
@@ -840,6 +945,25 @@
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}"]
+            }
+          }
+        },
+        {
+          "name": "Dismiss Proctor Flag & Grant Attempt (Creator)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"dismiss_and_grant_attempt\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}/proctor-review",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}", "proctor-review"]
             }
           }
         },

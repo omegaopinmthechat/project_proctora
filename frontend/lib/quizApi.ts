@@ -6,6 +6,7 @@ import type {
   CreatorAttemptDetail,
   CreatorAttemptSummary,
   PageMeta,
+  ProctorEventResponse,
   ProctorEventType,
   QuizDetail,
   QuizStats,
@@ -215,6 +216,16 @@ export const quizCreatorApi = {
     return apiRequest<CreatorAttemptDetail>(`/api/quizzes/${quizId}/attempts/${attemptId}`);
   },
 
+  reviewProctorAttempt(quizId: string, attemptId: string) {
+    return apiRequest<CreatorAttemptDetail>(
+      `/api/quizzes/${quizId}/attempts/${attemptId}/proctor-review`,
+      {
+        method: "POST",
+        body: { action: "dismiss_and_grant_attempt" },
+      },
+    );
+  },
+
   getStats(quizId: string, versionNumber?: number) {
     const qs = versionNumber ? `?versionNumber=${versionNumber}` : "";
     return apiRequest<QuizStats>(`/api/quizzes/${quizId}/stats${qs}`);
@@ -232,8 +243,14 @@ export const quizTakerApi = {
   getBySlug(slug: string) {
     return apiRequest<TakerQuizInfo>(`/api/quizzes/s/${encodeURIComponent(slug)}`);
   },
-  startAttempt(quizId: string) {
-    return apiRequest<TakerAttempt>(`/api/quizzes/${quizId}/attempts`, { method: "POST" });
+  startAttempt(
+    quizId: string,
+    body?: { fullscreenSupported: boolean; proctoringAcknowledged: boolean },
+  ) {
+    return apiRequest<TakerAttempt>(`/api/quizzes/${quizId}/attempts`, {
+      method: "POST",
+      ...(body !== undefined ? { body } : {}),
+    });
   },
   getAttempt(attemptId: string) {
     return apiRequest<TakerAttempt | AttemptResult>(`/api/attempts/${attemptId}`);
@@ -255,10 +272,29 @@ export const quizTakerApi = {
       `/api/attempts?page=${page}&pageSize=${pageSize}`,
     );
   },
-  recordEvent(attemptId: string, type: ProctorEventType, clientOccurredAt?: string) {
-    return apiRequest<{ recorded: boolean }>(`/api/attempts/${attemptId}/events`, {
+  recordEvent(
+    attemptId: string,
+    input:
+      | ProctorEventType
+      | {
+          eventId?: string;
+          type: ProctorEventType;
+          detail?: string;
+          clientOccurredAt?: string;
+          keepalive?: boolean;
+        },
+    clientOccurredAt?: string,
+  ) {
+    const opts = typeof input === "string" ? { type: input, clientOccurredAt } : input;
+    return apiRequest<ProctorEventResponse>(`/api/attempts/${attemptId}/events`, {
       method: "POST",
-      body: { type, ...(clientOccurredAt ? { clientOccurredAt } : {}) },
+      keepalive: opts.keepalive,
+      body: {
+        ...(opts.eventId ? { eventId: opts.eventId } : {}),
+        type: opts.type,
+        ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
+        ...(opts.clientOccurredAt ? { clientOccurredAt: opts.clientOccurredAt } : {}),
+      },
     });
   },
 };

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { setAccessToken } from "../../lib/auth";
 import { API_BASE, ApiError, apiRequest, getValidToken } from "../../lib/api";
+import Image from "next/image";
 import Link from "next/link";
 
 // ─── API helper ──────────────────────────────────────────────────────────────
@@ -226,12 +227,12 @@ function VerifyCodeScreen({
         </div>
 
         <div className="text-center">
-          <a
+          <Link
             href="/auth?tab=login"
             className="font-label-sm text-label-sm text-on-surface-variant hover:text-secondary transition-colors"
           >
             ← Back to login
-          </a>
+          </Link>
         </div>
       </div>
     </div>
@@ -410,9 +411,11 @@ function AuthContent() {
                   </div>
                   {/*  Mascot Illustration Card  */}
                   <div className="bg-surface-container-lowest rounded-2xl p-6 border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] text-center transform -rotate-1 hover:rotate-0 transition-transform duration-200">
-                    <img
+                    <Image
                       className="w-52 h-44 mx-auto object-contain drop-shadow-sm mb-3"
                       alt="Proctora mascot"
+                      width={208}
+                      height={176}
                       src="https://lh3.googleusercontent.com/aida-public/AB6AXuAGV8UIBDZEdna_jbeUQVYhmFl2KF0j2ygn-YtXfPwwAV8p4ii2gFRu90V1YHLgLlwtJdYbiGlDgrAJwzFkSQBlLAXXfONMEFJg5fTlAi9T1Kx8wjaGm3dZVgCuJ8-nxHSoV9BOS0Efw2Rsg3tIKpIK7LmO3OLmkR00I5kLV0zDlv6hFEW7jV_5aR_YCOCasMY6aoXK0fu-7w-7qOJLNjm_Yx4ajX9gcXZra9lJJlPI52FaYLklnr_ovw"
                     />
                     <div className="inline-block px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-bold border border-secondary">
@@ -525,9 +528,10 @@ function AuthContent() {
                       </p>
                     </div>
                     {/*  Google OAuth Button  */}
-                    <a
+                    <Link
                       className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
                       href={`${API_BASE}/api/auth/google`}
+                      prefetch={false}
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"
@@ -551,7 +555,7 @@ function AuthContent() {
                         ></path>
                       </svg>
                       <span>Continue with Google</span>
-                    </a>
+                    </Link>
                     {/*  Divider  */}
                     <div className="relative flex items-center justify-center my-4">
                       <div className="w-full border-t-2 border-dashed border-outline-variant/60"></div>
@@ -666,9 +670,10 @@ function AuthContent() {
                       </p>
                     </div>
                     {/*  Google OAuth Button  */}
-                    <a
+                    <Link
                       className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-container-lowest border-2 border-on-surface text-on-surface font-label-md text-label-md shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
                       href={`${API_BASE}/api/auth/google`}
+                      prefetch={false}
                     >
                       <svg
                         className="w-5 h-5 flex-shrink-0"
@@ -692,7 +697,7 @@ function AuthContent() {
                         ></path>
                       </svg>
                       <span>Quick Sign Up with Google</span>
-                    </a>
+                    </Link>
                     {/*  Divider  */}
                     <div className="relative flex items-center justify-center my-3">
                       <div className="w-full border-t-2 border-dashed border-outline-variant/60"></div>

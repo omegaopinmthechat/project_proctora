@@ -91,3 +91,15 @@ export class QuizValidationError extends AppError {
     super(message, 422, "VALIDATION_ERROR", details);
   }
 }
+
+export class ProctorReviewNotApplicableError extends AppError {
+  constructor() {
+    super("Proctor review applies only to flagged attempts", 409, "PROCTOR_REVIEW_NOT_APPLICABLE");
+  }
+}
+
+export class ProctorReviewAlreadyDoneError extends AppError {
+  constructor() {
+    super("Proctor flag has already been dismissed", 409, "PROCTOR_REVIEW_ALREADY_DONE");
+  }
+}

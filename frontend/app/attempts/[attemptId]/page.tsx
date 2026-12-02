@@ -5,9 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
 import QuizTakingWorkspace from "../../../components/quiz/QuizTakingWorkspace";
+import TerminatedScreen from "../../../components/proctor/TerminatedScreen";
 import { ErrorState, LoadingState } from "../../../components/ui/StateViews";
 import { ApiError } from "../../../lib/api";
 import { authApi, quizTakerApi } from "../../../lib/quizApi";
+import { useProctor } from "../../../lib/proctor/useProctor";
 import { useAutosave } from "../../../lib/useAutosave";
 import { useServerTimer } from "../../../lib/useServerTimer";
 import type { ProctorEventType, TakerAttempt } from "../../../lib/types";
@@ -57,11 +59,19 @@ export default function TakeAttemptPage() {
       .catch(() => {});
   }, [loadAttempt]);
 
+  const proctor = useProctor({
+    attempt,
+    onAttemptFinalized: useCallback(() => {
+      router.replace(`/attempts/${attemptId}/result`);
+    }, [attemptId, router]),
+  });
+
   // At timer 0, ask the server (never auto-submit from client alone §8.6)
   const handleTimerExpire = useCallback(async () => {
     try {
       const data = await quizTakerApi.getAttempt(attemptId);
       if (!isTakerAttempt(data)) {
+        await proctor.releaseForFinish();
         router.replace(`/attempts/${attemptId}/result`);
       } else {
         setAttempt(data);
@@ -69,7 +79,7 @@ export default function TakeAttemptPage() {
     } catch {
       // ignore transient poll failure
     }
-  }, [attemptId, router]);
+  }, [attemptId, proctor, router]);
 
   const { remainingSeconds } = useServerTimer(
     attempt?.expiresAt ?? null,
@@ -98,9 +108,11 @@ export default function TakeAttemptPage() {
     250,
   );
 
-  // Silent fire-and-forget proctor event listeners ONLY on the taking page (§8.6)
+  // Silent fire-and-forget proctor event listeners ONLY on non-proctored M11 attempts (§8.6);
+  // proctored attempts use `useProctor` exclusively.
+  const isNonProctoredReady = state === "ready" && attempt?.proctor === null;
   useEffect(() => {
-    if (state !== "ready") return;
+    if (!isNonProctoredReady) return;
 
     const sendEvent = (type: ProctorEventType) => {
       void quizTakerApi
@@ -129,7 +141,7 @@ export default function TakeAttemptPage() {
       document.removeEventListener("paste", onPaste);
       document.removeEventListener("copy", onCopy);
     };
-  }, [attemptId, state]);
+  }, [attemptId, isNonProctoredReady]);
 
   const handleSelectOptions = (questionId: string, selectedOptionIds: string[]) => {
     setAttempt((prev) =>
@@ -148,6 +160,7 @@ export default function TakeAttemptPage() {
     try {
       await flushAllPending();
       await quizTakerApi.submitAttempt(attemptId);
+      await proctor.releaseForFinish();
       router.replace(`/attempts/${attemptId}/result`);
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : "Failed to submit attempt.");
@@ -158,24 +171,50 @@ export default function TakeAttemptPage() {
   return (
     <RequireAuth>
       {state === "loading" && (
-        <DoodleBackground className="pt-28 pb-16 px-4">
+        <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
           <LoadingState label="Preparing your exam workspace..." />
         </DoodleBackground>
       )}
       {state === "error" && (
-        <DoodleBackground className="pt-28 pb-16 px-4">
+        <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
           <div className="max-w-xl mx-auto">
             <ErrorState message={errorMsg} onRetry={() => void loadAttempt()} />
           </div>
         </DoodleBackground>
       )}
-      {state === "ready" && attempt && (
+      {state === "ready" && attempt && proctor.uiState === "terminated" && (
+        <TerminatedScreen
+          attemptId={attemptId}
+          maxViolations={proctor.maxViolations}
+        />
+      )}
+      {state === "ready" && attempt && proctor.uiState !== "terminated" && (
         <QuizTakingWorkspace
           attempt={attempt}
           candidateHandle={candidateHandle}
           saveStatusByQuestion={statusByQuestion}
           remainingSeconds={remainingSeconds}
           submitting={submitting}
+          proctor={
+            attempt.proctor
+              ? {
+                  active: proctor.uiState !== "inert",
+                  mode: proctor.mode,
+                  violationCount: proctor.violationCount,
+                  maxViolations: proctor.maxViolations,
+                  isRecording: proctor.isRecording,
+                  isContentBlocked: proctor.isContentBlocked,
+                  overlayVariant:
+                    proctor.uiState === "gate" || proctor.uiState === "warning"
+                      ? proctor.uiState
+                      : null,
+                  warningKind: proctor.warningKind,
+                  actionError: proctor.actionError,
+                  onResumeFromGate: () => void proctor.resumeFromGate(),
+                  onAcknowledgeWarning: () => void proctor.acknowledgeWarning(),
+                }
+              : undefined
+          }
           onSelectOptions={handleSelectOptions}
           onRetrySave={retrySave}
           onSubmitExam={() => void handleSubmitExam()}

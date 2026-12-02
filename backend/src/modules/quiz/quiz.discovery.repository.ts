@@ -34,6 +34,8 @@ export class QuizDiscoveryRepository {
         resultDisplay: true,
         allowedEmailDomains: true,
         allowedEmails: true,
+        proctoringEnabled: true,
+        maxViolations: true,
         _count: { select: { questions: true } },
       },
     });
@@ -102,6 +104,13 @@ export class QuizDiscoveryRepository {
         userId,
         status: { in: ["submitted", "auto_submitted"] },
       },
+    });
+  }
+
+  async findUserAttemptGrant(quizId: string, userId: string) {
+    return prisma.attemptGrant.findUnique({
+      where: { quizId_userId: { quizId, userId } },
+      select: { extraAttempts: true },
     });
   }
 

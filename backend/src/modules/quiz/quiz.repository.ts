@@ -29,6 +29,8 @@ export interface CreateQuizData {
   listedPublicly?: boolean;
   allowedEmailDomains?: string[];
   allowedEmails?: string[];
+  proctoringEnabled?: boolean;
+  maxViolations?: number | null;
 }
 
 export interface CreateQuestionData {
@@ -134,6 +136,8 @@ export class QuizRepository {
           resultDisplay: true,
           shareSlug: true,
           listedPublicly: true,
+          proctoringEnabled: true,
+          maxViolations: true,
           revision: true,
           publishedRevision: true,
           currentVersionNumber: true,
@@ -329,5 +333,12 @@ export class QuizRepository {
       select: { revision: true },
     });
     return quiz?.revision;
+  }
+
+  async getUpdateState(id: string, ownerId: string) {
+    return prisma.quiz.findFirst({
+      where: { id, ownerId, deleted: false },
+      select: { revision: true, proctoringEnabled: true, maxViolations: true },
+    });
   }
 }

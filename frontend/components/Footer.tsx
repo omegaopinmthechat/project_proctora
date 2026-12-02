@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Footer() {
   return (
     <footer className="w-full bg-surface-container-low border-t-2 border-on-background/10 py-16 mt-auto">
@@ -18,22 +20,20 @@ export default function Footer() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-8">
-            <a
+            <Link
               className="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors"
               data-path="privacy-policy"
-              href="#"
+              href="/"
             >
               Integrity Charter
-            </a>
-            <a
+            </Link>
+            <Link
               className="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors"
               data-path="terms"
-              href="#"
+              href="/"
             >
               Student Rights
-            </a>
-
-
+            </Link>
           </div>
         </div>
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-on-surface-variant">

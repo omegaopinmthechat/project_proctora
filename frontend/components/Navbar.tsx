@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const isAuthPage = pathname === "/auth";
+  const isTakingAttempt = /^\/attempts\/[^/]+$/.test(pathname ?? "");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
 
@@ -72,6 +74,10 @@ export default function Navbar() {
         : "text-white/90 hover:text-primary-container"
     }`;
 
+  if (isTakingAttempt) {
+    return null;
+  }
+
   return (
     <header className="fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24]">
       <div className="h-20 max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between gap-4">
@@ -80,9 +86,11 @@ export default function Navbar() {
             href="/"
             className="flex items-center gap-3 bg-surface-container-lowest/10 px-3 py-1.5 rounded-full border-2 border-surface-container-lowest/20 hover:opacity-80 transition-opacity"
           >
-            <img
+            <Image
               alt="Profile"
               className="w-8 h-8 rounded-full object-cover ring-2 ring-primary-container"
+              width={32}
+              height={32}
               src="/doodle.png"
             />
             <span className="font-headline-sm text-headline-sm text-on-secondary font-semibold tracking-tight">
@@ -120,9 +128,11 @@ export default function Navbar() {
                 className="flex items-center gap-2 hover:opacity-85 transition-opacity"
               >
                 {user?.pictureUrl ? (
-                  <img
+                  <Image
                     src={user.pictureUrl}
                     alt={displayName}
+                    width={32}
+                    height={32}
                     className="w-8 h-8 rounded-full object-cover border-2 border-white/30"
                   />
                 ) : (

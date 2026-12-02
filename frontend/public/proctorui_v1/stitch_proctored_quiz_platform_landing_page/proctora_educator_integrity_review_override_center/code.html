@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"surface-variant":"#e5e0ee","outline-variant":"#d0c6ab","on-primary":"#ffffff","on-tertiary-container":"#bc024c","surface-container-lowest":"#ffffff","on-surface":"#1c1a24","on-secondary-container":"#fffbff","secondary-fixed":"#e9ddff","primary-fixed-dim":"#ebc300","surface-container-low":"#f6f1ff","outline":"#7f7760","on-secondary-fixed-variant":"#5410c4","secondary-container":"#8353f4","tertiary":"#bc024c","background":"#fcf8ff","tertiary-fixed":"#ffd9de","surface-container-high":"#ebe6f4","inverse-on-surface":"#f3effc","on-tertiary-fixed-variant":"#900039","on-error-container":"#93000a","surface-container":"#f0ecf9","on-tertiary-fixed":"#400015","on-primary-container":"#715c00","on-background":"#1c1a24","surface-container-highest":"#e5e0ee","on-primary-fixed":"#231b00","on-secondary":"#ffffff","error":"#ba1a1a","on-secondary-fixed":"#22005c","primary-fixed":"#ffe177","on-primary-fixed-variant":"#554500","surface-bright":"#fcf8ff","secondary-fixed-dim":"#cfbcff","tertiary-container":"#ffccd3","primary":"#715d00","on-tertiary":"#ffffff","on-surface-variant":"#4d4632","inverse-surface":"#312f39","secondary":"#6a35d9","surface-dim":"#dcd8e5","surface":"#fcf8ff","tertiary-fixed-dim":"#ffb2be","inverse-primary":"#ebc300","surface-tint":"#715d00","on-error":"#ffffff","primary-container":"#ffd51e","error-container":"#ffdad6"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-xl":"2.5rem","space-md":"1rem","margin-mobile":"1.25rem","gutter":"1.5rem","gutter-sm":"1rem","space-xs":"0.25rem","space-lg":"1.5rem","space-sm":"0.5rem","margin":"3rem"},"fontFamily":{"headline-xl":["Newsreader"],"body-md":["Plus Jakarta Sans"],"headline-2xl-mobile":["Newsreader"],"headline-sm":["Newsreader"],"headline-md":["Newsreader"],"label-lg":["Plus Jakarta Sans"],"headline-2xl":["Newsreader"],"headline-xl-mobile":["Newsreader"],"label-sm":["Plus Jakarta Sans"],"headline-lg":["Newsreader"],"label-md":["Plus Jakarta Sans"],"body-lg":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"body-xl":["Plus Jakarta Sans"]},"fontSize":{"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.015em","fontWeight":"500"}],"body-md":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-2xl-mobile":["40px",{"lineHeight":"48px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-sm":["22px",{"lineHeight":"30px","fontWeight":"600"}],"headline-md":["28px",{"lineHeight":"36px","fontWeight":"600"}],"label-lg":["16px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"700"}],"headline-2xl":["64px",{"lineHeight":"72px","letterSpacing":"-0.02em","fontWeight":"500"}],"headline-xl-mobile":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"500"}],"label-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"700"}],"headline-lg":["36px",{"lineHeight":"44px","letterSpacing":"-0.01em","fontWeight":"600"}],"label-md":["14px",{"lineHeight":"18px","fontWeight":"600"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"400"}],"body-sm":["14px",{"lineHeight":"20px","fontWeight":"400"}],"body-xl":["20px",{"lineHeight":"32px","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between py-6 px-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col gap-6"><div class="flex items-center gap-3 px-3"><div class="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-on-primary-container text-[22px]">shield_lock</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-on-surface leading-none tracking-tight">Proctora</span><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Exam Suite</span></div></div><nav class="flex flex-col gap-1" data-active-classes="bg-primary-container text-on-primary-container font-label-md"><a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="educator-dashboard" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span><span>Educator Dashboard</span></a><a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="live-monitoring" href="#"><span class="material-symbols-outlined text-[20px]">videocam</span><span>Live Monitoring</span></a><a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors bg-primary-container text-on-primary-container font-label-md" data-path="flagged-reviews" href="#"><span class="material-symbols-outlined text-[20px]">flag</span><span>Flagged Reviews</span></a><a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="assessment-builder" href="#"><span class="material-symbols-outlined text-[20px]">quiz</span><span>Assessment Builder</span></a><a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="integrity-analytics" href="#"><span class="material-symbols-outlined text-[20px]">monitoring</span><span>Integrity Analytics</span></a></nav></div><div class="flex flex-col gap-4"><div class="bg-surface-container p-3 rounded-lg flex flex-col gap-2"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase">AI Proctor Status</span><span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span></div><span class="font-body-sm text-body-sm text-on-surface">Engine Active • Realtime</span></div><div class="px-3 flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant">v2.4 Editorial Build</span><span class="material-symbols-outlined text-on-surface-variant text-[18px]">verified</span></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-8"><div class="flex items-center gap-4"><span class="font-label-md text-label-md text-on-surface-variant bg-surface-container-high px-3 py-1 rounded-full">Session Guard: Active</span></div><div class="flex items-center gap-4"><button class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span></button><button class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">help_outline</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="w-full pt-16 bg-surface"><div class="flex flex-col w-full px-8 py-8 space-y-8 bg-surface text-on-surface">
+<!-- Breadcrumb & Editorial Header -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4">
+<div class="space-y-2">
+<div class="flex items-center gap-2 text-on-surface-variant font-label-sm uppercase tracking-wider">
+<span>Curriculum Integrity Hub</span>
+<span>/</span>
+<span>Spring 2025 Cohort</span>
+<span>/</span>
+<span class="text-tertiary font-bold">Forensic Queue</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface leading-tight tracking-tight">
+        Assessment Integrity Audit · CS 401 Final Exam
+      </h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-2xl">
+        Automated session guard arbitration. Review flagged telemetry anomalies, candidate environment telemetry, and issue statutory remediation verdicts.
+      </p>
+</div>
+<!-- Export & Batch Meta Pill -->
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 bg-surface-container px-4 py-2.5 rounded-full shadow-sm text-on-surface font-label-md">
+<span class="material-symbols-outlined text-[18px] text-tertiary">verified_user</span>
+<span>Chain-of-Custody: Sealed</span>
+</div>
+<button class="flex items-center gap-2 bg-secondary text-on-secondary px-5 py-2.5 rounded-full font-label-md shadow-md hover:bg-opacity-95 transition-all">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span>Audit CSV Archive</span>
+</button>
+</div>
+</div>
+<!-- Summary Metric Strip -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+<!-- Total Candidates -->
+<div class="bg-surface-container-lowest rounded-xl p-5 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-on-surface-variant uppercase tracking-wider">Total Candidates</span>
+<span class="p-2 rounded-lg bg-surface-container text-on-surface">
+<span class="material-symbols-outlined text-[20px]">groups</span>
+</span>
+</div>
+<div class="mt-4 flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-on-surface font-semibold">142</span>
+<span class="font-label-sm text-outline font-medium">Enrolled CS401</span>
+</div>
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-3 overflow-hidden">
+<div class="bg-on-surface w-full h-full"></div>
+</div>
+</div>
+<!-- Clean Submissions -->
+<div class="bg-surface-container-lowest rounded-xl p-5 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-on-surface-variant uppercase tracking-wider">Clean Submissions</span>
+<span class="p-2 rounded-lg bg-surface-container-low text-primary">
+<span class="material-symbols-outlined text-[20px]">check_circle</span>
+</span>
+</div>
+<div class="mt-4 flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-on-surface font-semibold">134</span>
+<span class="font-label-sm text-primary font-bold">94.3% Pass Rate</span>
+</div>
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-3 overflow-hidden">
+<div class="bg-primary w-[94.3%] h-full rounded-full"></div>
+</div>
+</div>
+<!-- Terminated 3 Strikes -->
+<div class="bg-surface-container-lowest rounded-xl p-5 shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-tertiary uppercase tracking-wider font-bold">Terminated (3 Strikes)</span>
+<span class="p-2 rounded-lg bg-tertiary-container text-on-tertiary-container">
+<span class="material-symbols-outlined text-[20px]">gavel</span>
+</span>
+</div>
+<div class="mt-4 flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-tertiary font-semibold">3</span>
+<span class="font-label-sm text-on-surface-variant">Lockout Triggered</span>
+</div>
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-3 overflow-hidden">
+<div class="bg-tertiary w-[2.1%] h-full rounded-full"></div>
+</div>
+</div>
+<!-- Pending Action -->
+<div class="bg-primary-container rounded-xl p-5 shadow-sm flex flex-col justify-between relative overflow-hidden text-on-primary-container">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-on-primary-container uppercase tracking-wider font-bold">Pending Educator Action</span>
+<span class="p-2 rounded-lg bg-surface-container-lowest text-on-surface">
+<span class="material-symbols-outlined text-[20px]">pending_actions</span>
+</span>
+</div>
+<div class="mt-4 flex items-baseline gap-2">
+<span class="font-headline-xl text-headline-xl text-on-primary-container font-semibold">5</span>
+<span class="font-label-sm text-on-primary-container font-semibold">Decisions Required</span>
+</div>
+<div class="flex items-center gap-1.5 mt-3 text-on-primary-container font-label-sm font-semibold">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+<span>Review Queue Prioritized</span>
+</div>
+</div>
+</div>
+<!-- Focused Review Workstation (Bento Grid) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+<!-- Left Column: Primary Candidate Audit File -->
+<div class="lg:col-span-8 flex flex-col space-y-6">
+<!-- Primary Card: Dossier & Bio -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-6 space-y-6">
+<!-- Header Info Bar -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 bg-surface-container-low p-4 rounded-lg">
+<div class="flex items-center gap-4">
+<div class="relative w-14 h-14 rounded-full overflow-hidden shadow-sm shrink-0">
+<img class="w-full h-full object-cover" data-alt="Close up photographic editorial portrait of a focused college student Alex Vance with spectacles, neutral lighting, soft classroom background, candid scholarly academic tone." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBd2vZZldSUBDpzkXV93GFI1x7_jN38h82EZxUUfTtfSCAMg15xu2pRs0EzK4xttkmRbwKrhgu6aloKIM9ubiJ8whCa4jFj14edFuXitAOWbMmtmpd7ybe2ZSVAQ9aSEvSezrz0LdYgJFNtWxldP13XRX68YbjlxMakPx55gTJEdeEK7YAuFWTxaEz3CHo0Vvdy455Y3V8WJV4PFq2G-tv79kpFykZ5GzvU_lhBZPAF"/>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Alex Vance</h2>
+<span class="font-label-sm text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">@alexvance</span>
+</div>
+<div class="flex items-center gap-3 text-on-surface-variant font-body-sm mt-0.5">
+<span>Record ID: <strong class="text-on-surface">#US-88219</strong></span>
+<span>•</span>
+<span>Seat: Lab Terminal C-14</span>
+</div>
+</div>
+</div>
+<div class="flex flex-col sm:items-end gap-1.5">
+<span class="inline-flex items-center gap-1.5 bg-tertiary text-on-tertiary px-3.5 py-1 rounded-full font-label-sm tracking-wide shadow-sm">
+<span class="material-symbols-outlined text-[16px]">cancel</span>
+              AUTO-TERMINATED (Limit: 3/3 Reached)
+            </span>
+<span class="font-body-sm text-on-surface-variant">Timestamp: Today at 10:41:18 AM EST</span>
+</div>
+</div>
+<!-- Metric Split: Raw Performance vs Lockdown Telemetry -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+<div class="bg-surface-container p-4 rounded-lg flex flex-col justify-between">
+<span class="font-label-sm text-on-surface-variant uppercase">Current Score Lock</span>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md text-on-surface">18 <span class="text-on-surface-variant font-body-md">/ 25</span></span>
+<span class="font-label-md text-primary font-bold">(72.0%)</span>
+</div>
+<span class="font-body-sm text-on-surface-variant mt-1">21 of 25 items answered</span>
+</div>
+<div class="bg-surface-container p-4 rounded-lg flex flex-col justify-between">
+<span class="font-label-sm text-on-surface-variant uppercase">Elapsed Session Time</span>
+<div class="mt-2 flex items-baseline gap-1">
+<span class="font-headline-md text-headline-md text-on-surface">41</span>
+<span class="font-body-sm text-on-surface-variant">min / 60 min alloc</span>
+</div>
+<span class="font-body-sm text-tertiary font-medium mt-1">Cut off at 68.3% duration</span>
+</div>
+<div class="bg-surface-container p-4 rounded-lg flex flex-col justify-between">
+<span class="font-label-sm text-on-surface-variant uppercase">Client Heartbeat Continuity</span>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-md text-headline-md text-primary">100%</span>
+<span class="font-label-sm text-on-surface-variant font-medium">Ping Valid</span>
+</div>
+<span class="font-body-sm text-on-surface-variant mt-1">Zero network drops detected</span>
+</div>
+</div>
+<!-- Chronological Forensic Timeline -->
+<div class="space-y-4 pt-2">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-tertiary text-[20px]">history_toggle_off</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Violation Timeline &amp; Incident Log</h3>
+</div>
+<span class="font-label-sm bg-surface-container-high px-2.5 py-1 rounded text-on-surface-variant font-mono">Telemetry Buffer: SYN-ACK #99104</span>
+</div>
+<!-- Timeline items -->
+<div class="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-surface-variant">
+<!-- Event 1 -->
+<div class="relative group">
+<span class="absolute -left-[27px] top-1 w-4 h-4 rounded-full bg-surface-container-lowest flex items-center justify-center">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container ring-4 ring-surface-container-lowest"></span>
+</span>
+<div class="bg-surface-container p-4 rounded-lg space-y-2">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-tertiary font-bold">Strike 1 · Fullscreen Exit Triggered</span>
+<span class="font-label-sm bg-surface-container-highest px-2 py-0.5 rounded text-on-surface">Esc Key Trap</span>
+</div>
+<span class="font-body-sm text-on-surface-variant font-mono">10:14:02 AM (T+14m)</span>
+</div>
+<p class="font-body-sm text-on-surface leading-relaxed">
+                  Candidate triggered viewport blur by pressing <code class="bg-surface-container-highest px-1.5 py-0.5 rounded font-mono text-xs">Escape</code>. Browser focus relinquished for 4.2 seconds before re-entering full containment perimeter.
+                </p>
+<div class="text-xs text-on-surface-variant font-mono flex items-center gap-3">
+<span>Display: Built-in Retina 14"</span>
+<span>•</span>
+<span>Audio Level: 12dB (Ambient Silent)</span>
+</div>
+</div>
+</div>
+<!-- Event 2 -->
+<div class="relative group">
+<span class="absolute -left-[27px] top-1 w-4 h-4 rounded-full bg-surface-container-lowest flex items-center justify-center">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary ring-4 ring-surface-container-lowest"></span>
+</span>
+<div class="bg-surface-container p-4 rounded-lg space-y-2">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-tertiary font-bold">Strike 2 · Application Visibility Loss</span>
+<span class="font-label-sm bg-surface-container-highest px-2 py-0.5 rounded text-on-surface">tab_hidden</span>
+</div>
+<span class="font-body-sm text-on-surface-variant font-mono">10:27:44 AM (T+27m)</span>
+</div>
+<p class="font-body-sm text-on-surface leading-relaxed">
+                  Window blur event triggered. Candidate swapped desktop virtual workspace or invoked external spotlight tool. Workspace focus restored after 8.1 seconds.
+                </p>
+<div class="text-xs text-on-surface-variant font-mono flex items-center gap-3">
+<span>Target Process: Suspicious App Switch</span>
+<span>•</span>
+<span>Screen Capture: Window Obscured</span>
+</div>
+</div>
+</div>
+<!-- Event 3 -->
+<div class="relative group">
+<span class="absolute -left-[27px] top-1 w-4 h-4 rounded-full bg-surface-container-lowest flex items-center justify-center">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary ring-4 ring-surface-container-lowest"></span>
+</span>
+<div class="bg-tertiary-container/30 p-4 rounded-lg space-y-2">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-tertiary font-bold">Strike 3 · System Security Exception (Terminal)</span>
+<span class="font-label-sm bg-tertiary text-on-tertiary px-2 py-0.5 rounded font-bold">DevTools / Clipboard Attempt</span>
+</div>
+<span class="font-body-sm text-tertiary font-mono font-semibold">10:41:18 AM (T+41m)</span>
+</div>
+<p class="font-body-sm text-on-surface leading-relaxed">
+                  Hardware key combination <code class="bg-surface-container-highest px-1.5 py-0.5 rounded font-mono text-xs">Cmd+Shift+I / F12</code> intercepted, followed by illegal clipboard access attempt on Exam Question #22. Session immediately frozen and auto-finalized under Institutional Mandate rule 8.4.
+                </p>
+<div class="text-xs text-tertiary font-mono font-medium flex items-center gap-3">
+<span>Enforcement: Autonomous Lockout</span>
+<span>•</span>
+<span>State Snapshot Preserved</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Telemetry Heartbeat Streamlet -->
+<div class="bg-surface-container-low p-4 rounded-lg space-y-3">
+<div class="flex items-center justify-between">
+<span class="font-label-sm uppercase text-on-surface-variant font-bold">Network Continuity &amp; Frame Verifier</span>
+<span class="font-label-sm text-primary font-semibold">0 drops · 240 packets validated</span>
+</div>
+<!-- Sparkline representation -->
+<div class="h-8 w-full flex items-end gap-1 pt-2">
+<div class="bg-primary/40 hover:bg-primary h-6 flex-1 rounded-sm transition-all" title="Packet 1-20: 14ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-7 flex-1 rounded-sm transition-all" title="Packet 21-40: 12ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-5 flex-1 rounded-sm transition-all" title="Packet 41-60: 19ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-6 flex-1 rounded-sm transition-all" title="Packet 61-80: 15ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-6 flex-1 rounded-sm transition-all" title="Packet 81-100: 16ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-7 flex-1 rounded-sm transition-all" title="Packet 101-120: 13ms"></div>
+<div class="bg-tertiary/70 hover:bg-tertiary h-8 flex-1 rounded-sm transition-all" title="Strike 1 Spike: 44ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-6 flex-1 rounded-sm transition-all" title="Packet 141-160: 14ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-6 flex-1 rounded-sm transition-all" title="Packet 161-180: 15ms"></div>
+<div class="bg-tertiary/70 hover:bg-tertiary h-8 flex-1 rounded-sm transition-all" title="Strike 2 Spike: 39ms"></div>
+<div class="bg-primary/40 hover:bg-primary h-7 flex-1 rounded-sm transition-all" title="Packet 201-220: 13ms"></div>
+<div class="bg-tertiary h-8 flex-1 rounded-sm transition-all" title="Strike 3 Terminal Ping"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Column: Remediation Suite & Examiner Actions -->
+<div class="lg:col-span-4 flex flex-col space-y-6">
+<!-- Action Suite Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-md p-6 space-y-5">
+<div class="flex items-center gap-2 pb-2">
+<span class="material-symbols-outlined text-secondary text-[24px]">balance</span>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Instructor Remediation Suite</h3>
+<p class="font-body-sm text-on-surface-variant">Statutory resolution required by academic registrar.</p>
+</div>
+</div>
+<form class="space-y-4" id="remediation-form" onsubmit="event.preventDefault(); handleVerdict();">
+<!-- Option A: Standard Uphold -->
+<label class="block p-4 rounded-lg bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer group">
+<div class="flex items-start gap-3">
+<input checked="" class="mt-1 text-secondary focus:ring-secondary" name="verdict" type="radio" value="uphold"/>
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-on-surface">Option A · Uphold Termination</span>
+<span class="font-label-sm bg-primary-container text-on-primary-container px-2 py-0.2 rounded font-bold">Standard</span>
+</div>
+<p class="font-body-sm text-on-surface-variant leading-snug">
+                  Freeze submission as auto-graded at violation threshold. Preserve score: <strong class="text-on-surface">18 / 25 (72%)</strong>. Penalty noted on academic log.
+                </p>
+</div>
+</div>
+</label>
+<!-- Option B: Disqualification (Zero Score) -->
+<label class="block p-4 rounded-lg bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer group">
+<div class="flex items-start gap-3">
+<input class="mt-1 text-tertiary focus:ring-tertiary" name="verdict" type="radio" value="zero"/>
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-tertiary">Option B · Void &amp; Zero Score</span>
+<span class="font-label-sm bg-tertiary-container text-on-tertiary-container px-2 py-0.2 rounded font-bold">Severe</span>
+</div>
+<p class="font-body-sm text-on-surface-variant leading-snug">
+                  Mark attempt as formal Academic Dishonesty Disqualification. Candidate score overridden to <strong class="text-tertiary">0 / 25 (0%)</strong>. Escalates to Ethics Board.
+                </p>
+</div>
+</div>
+</label>
+<!-- Option C: Override / Technical Pardon -->
+<label class="block p-4 rounded-lg bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer group">
+<div class="flex items-start gap-3">
+<input class="mt-1 text-secondary focus:ring-secondary" name="verdict" type="radio" value="pardon"/>
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-on-surface">Option C · Dismiss &amp; Grant Re-Attempt</span>
+</div>
+<p class="font-body-sm text-on-surface-variant leading-snug">
+                  Pardon strikes as peripheral/hardware accommodation anomalies. Clears candidate status and issues a fresh 60-minute proctored link.
+                </p>
+</div>
+</div>
+</label>
+<!-- Audit Justification Memo -->
+<div class="space-y-1.5 pt-2">
+<label class="font-label-sm text-on-surface-variant uppercase tracking-wider block">Official Case Note (Recorded in Audit Ledger)</label>
+<textarea class="w-full bg-surface-container-low text-on-surface text-body-sm p-3 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-secondary" placeholder="Enter academic justification, proctor chat notes, or student discussion summary..." rows="3"></textarea>
+</div>
+<!-- Action Buttons -->
+<div class="pt-2 flex flex-col gap-2">
+<button class="w-full bg-secondary text-on-secondary font-label-md py-3 rounded-full shadow-md hover:bg-opacity-95 transition-all flex items-center justify-center gap-2" type="submit">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span>Execute Arbitrated Verdict</span>
+</button>
+<button class="w-full bg-surface-container-high text-on-surface font-label-md py-2.5 rounded-full hover:bg-surface-variant transition-colors flex items-center justify-center gap-2" onclick="alert('Session webcam recording queued for secure player playback.');" type="button">
+<span class="material-symbols-outlined text-[18px]">videocam</span>
+<span>Inspect WebCam Archive (10:14 - 10:41)</span>
+</button>
+</div>
+</form>
+<div class="hidden p-3 rounded-lg bg-primary-container text-on-primary-container font-label-sm flex items-center gap-2" id="verdict-banner">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+<span>Verdict registered successfully into Immutable Ledger #7719.</span>
+</div>
+</div>
+<!-- Instructor Guidance Snippet -->
+<div class="bg-surface-container-low rounded-xl p-5 space-y-3">
+<div class="flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-[20px]">lightbulb</span>
+<span class="font-label-md">Policy Reference: Section 9.2</span>
+</div>
+<p class="font-body-sm text-on-surface-variant leading-relaxed">
+          Candidates with multiple application blur signals under 10 seconds can be granted an oral cross-examination review prior to final course grade publication.
+        </p>
+</div>
+</div>
+</div>
+<!-- Global Cohort Audit Roster -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col space-y-4 p-6">
+<!-- Table Header & Filter Tabs -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Cohort Integrity Roster</h3>
+<p class="font-body-sm text-on-surface-variant">Real-time candidate stream for Computer Science 401 Final Examination.</p>
+</div>
+<!-- Filter Tabs -->
+<div class="flex flex-wrap items-center gap-1 bg-surface-container p-1 rounded-xl" id="filter-container">
+<button class="filter-btn active-filter px-4 py-1.5 rounded-lg font-label-sm transition-all bg-surface-container-lowest text-on-surface shadow-sm" onclick="filterTable('all')">
+          All Attempts (142)
+        </button>
+<button class="filter-btn px-4 py-1.5 rounded-lg font-label-sm transition-all text-on-surface-variant hover:text-on-surface" onclick="filterTable('flagged')">
+          Flagged Only (5)
+        </button>
+<button class="filter-btn px-4 py-1.5 rounded-lg font-label-sm transition-all text-on-surface-variant hover:text-on-surface" onclick="filterTable('terminated')">
+          Terminated (3)
+        </button>
+<button class="filter-btn px-4 py-1.5 rounded-lg font-label-sm transition-all text-on-surface-variant hover:text-on-surface" onclick="filterTable('clean')">
+          Passed Integrity (134)
+        </button>
+</div>
+</div>
+<!-- Table Canvas -->
+<div class="overflow-x-auto w-full pt-2">
+<table class="w-full text-left font-body-sm">
+<thead>
+<tr class="bg-surface-container text-on-surface-variant font-label-sm uppercase tracking-wider">
+<th class="p-3.5 rounded-l-lg">Candidate</th>
+<th class="p-3.5">ID / Seat</th>
+<th class="p-3.5">Integrity Rating</th>
+<th class="p-3.5">Violations Logged</th>
+<th class="p-3.5">Final Score</th>
+<th class="p-3.5">Resolution Status</th>
+<th class="p-3.5 text-right rounded-r-lg">Audit Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container" id="roster-tbody">
+<!-- Candidate 1: Alex Vance (Terminated) -->
+<tr class="hover:bg-surface-container-low transition-colors row-item row-terminated row-flagged">
+<td class="p-3.5">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden shrink-0">
+<img class="w-full h-full object-cover" data-alt="Small candid passport photo of candidate Alex Vance, spectacles, scholarly and neat academic presentation." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDzqxY89Lnh4gvhdVL_AVFt2CcDeOdOavkVoAFsZI2_cEs7AZJNMrYhPk7CwGYHX_FASSiZ83vjChGJUBqXtTQp7x_iz7FTlDlySTrY7sw-qMYr-Cme3JIE65_oKhpyxebZTfMWhYyw57aVZI3La_2wD4K73H61lwgDQ1HZec16F4eTav7wQm1L2vTy9bReuaFv2rqb8XGl5uQpuhbsJkMw6ww-tXLj-cHshoPj-cdd"/>
+</div>
+<div>
+<span class="font-label-md text-on-surface block">Alex Vance</span>
+<span class="font-body-sm text-on-surface-variant">alex.v@univ.edu</span>
+</div>
+</div>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              #US-88219 • Lab C-14
+            </td>
+<td class="p-3.5">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm bg-tertiary-container text-on-tertiary-container font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                Critical (3 Strikes)
+              </span>
+</td>
+<td class="p-3.5 font-mono text-xs">
+<span class="text-tertiary font-bold">3 Strikes:</span> Esc, Tab Blur, DevTools
+            </td>
+<td class="p-3.5">
+<span class="font-label-md text-on-surface">18 / 25</span>
+<span class="text-xs text-on-surface-variant">(72%)</span>
+</td>
+<td class="p-3.5">
+<span class="font-label-sm text-tertiary font-bold">Auto-Terminated</span>
+</td>
+<td class="p-3.5 text-right">
+<button class="bg-primary-container text-on-primary-container px-3 py-1.5 rounded-full font-label-sm hover:opacity-90 font-bold transition-opacity">
+                Review Dossier
+              </button>
+</td>
+</tr>
+<!-- Candidate 2: Maya Chen (Flagged) -->
+<tr class="hover:bg-surface-container-low transition-colors row-item row-flagged">
+<td class="p-3.5">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden shrink-0">
+<img class="w-full h-full object-cover" data-alt="Candid passport photo of candidate Maya Chen with long hair looking straight at the camera against a neutral library background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAoXvWuIim_WDI0zX067IVWFhoKjn3AqFR215tMrbJ4jmNJ6Frn_BGISksJY3nfxgYhUhqI32sHRGnmvU4LH0uFWyLMa4hx0H65QxH3FIY3Yk4eru1A7z7LphWMMm4tCC_dZGuPncDnXGe5xQ9H_WmRFFs1PUG-qD3bQYeeD7EAS9mK3k-h4JKHwi9HhiTAOQV100Hw8vcKACTJB-ER1nlaMP24M4RWz-IGzPL5zr55"/>
+</div>
+<div>
+<span class="font-label-md text-on-surface block">Maya Chen</span>
+<span class="font-body-sm text-on-surface-variant">maya.chen@univ.edu</span>
+</div>
+</div>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              #US-88240 • Remote (West)
+            </td>
+<td class="p-3.5">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm bg-primary-container text-on-primary-container font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                Caution (1 Strike)
+              </span>
+</td>
+<td class="p-3.5 font-mono text-xs">
+<span class="text-primary font-bold">1 Strike:</span> Multiple Screens Blur (2s)
+            </td>
+<td class="p-3.5">
+<span class="font-label-md text-on-surface">24 / 25</span>
+<span class="text-xs text-on-surface-variant">(96%)</span>
+</td>
+<td class="p-3.5">
+<span class="font-label-sm text-primary font-semibold">Pending Clearance</span>
+</td>
+<td class="p-3.5 text-right">
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-sm hover:bg-surface-variant transition-colors">
+                Inspect Waveform
+              </button>
+</td>
+</tr>
+<!-- Candidate 3: Marcus Bennett (Terminated) -->
+<tr class="hover:bg-surface-container-low transition-colors row-item row-terminated row-flagged">
+<td class="p-3.5">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden shrink-0">
+<img class="w-full h-full object-cover" data-alt="Candid photograph of student Marcus Bennett smiling gently, short hair, university campus setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD98M4tauemEuNFRIbDDlgyi3eB5r1hmkDNkz1KXTCKF1yUEEk01Hrt1oN6Jp8x5IEPZtsL1lGPehOzEc1VMtonZv0Op1VKBRqPGIWJrQclAsBdo0xeRB-1whs7Ny0wJBSYrgxlL-193LJndzkGbI5ndhbbXkGdl-h6GYQHqsx8w0C3RxTS1X5HwQMRzJjYCMIjMjwREqE24_8iuNQqXSEAEIDY1l7cRAYb1WX7AbjZ"/>
+</div>
+<div>
+<span class="font-label-md text-on-surface block">Marcus Bennett</span>
+<span class="font-body-sm text-on-surface-variant">m.bennett@univ.edu</span>
+</div>
+</div>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              #US-88192 • Lab C-08
+            </td>
+<td class="p-3.5">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm bg-tertiary-container text-on-tertiary-container font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                Critical (3 Strikes)
+              </span>
+</td>
+<td class="p-3.5 font-mono text-xs">
+<span class="text-tertiary font-bold">3 Strikes:</span> Window Minimize x3
+            </td>
+<td class="p-3.5">
+<span class="font-label-md text-on-surface">11 / 25</span>
+<span class="text-xs text-on-surface-variant">(44%)</span>
+</td>
+<td class="p-3.5">
+<span class="font-label-sm text-tertiary font-bold">Auto-Terminated</span>
+</td>
+<td class="p-3.5 text-right">
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-sm hover:bg-surface-variant transition-colors">
+                Review Dossier
+              </button>
+</td>
+</tr>
+<!-- Candidate 4: Sarah Al-Jamil (Clean) -->
+<tr class="hover:bg-surface-container-low transition-colors row-item row-clean">
+<td class="p-3.5">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden shrink-0">
+<img class="w-full h-full object-cover" data-alt="Candid portrait of female student Sarah Al-Jamil in collegiate library, natural daytime lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_OBddeSmd4xT8iMX57pIUCKIgVXIwFHihHScjGG35C8ogjjJkvzyPt4OgpuNMM_39esG_3rZ4bTsiILQO_OfPUuE3bD2aKYQhMmYi8Xk07op4hoDPLoHxfufz5A6pm3lRKsHbZhUc45BO_vNBspHagle_-SlWvcn3yoinqaKgGUSxPifgddx0c7EToyilr50Upb-1r54_a-I_1jvyem0PYwht1y4e_3oQ3f0f2cB8"/>
+</div>
+<div>
+<span class="font-label-md text-on-surface block">Sarah Al-Jamil</span>
+<span class="font-body-sm text-on-surface-variant">saljamil@univ.edu</span>
+</div>
+</div>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              #US-88001 • Lab A-02
+            </td>
+<td class="p-3.5">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm bg-surface-container-high text-on-surface">
+<span class="material-symbols-outlined text-[14px] text-primary">check</span>
+                Exemplary (0 Strikes)
+              </span>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              None (Full Containment)
+            </td>
+<td class="p-3.5">
+<span class="font-label-md text-on-surface">25 / 25</span>
+<span class="text-xs text-on-surface-variant">(100%)</span>
+</td>
+<td class="p-3.5">
+<span class="font-label-sm text-primary font-medium">Standard Validated</span>
+</td>
+<td class="p-3.5 text-right">
+<span class="text-on-surface-variant font-label-sm">Archived</span>
+</td>
+</tr>
+<!-- Candidate 5: Jordan Taylor (Terminated) -->
+<tr class="hover:bg-surface-container-low transition-colors row-item row-terminated row-flagged">
+<td class="p-3.5">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden shrink-0">
+<img class="w-full h-full object-cover" data-alt="Candid headshot of student Jordan Taylor in casual hoodie, student union setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDTYIey-cYHgZPMZ_BrhMGFUu3QdfQjf2O0pVM861ji90BHGrNjnTOiDu-1Hy5j3ySgFQmSDcjDmHAeg-E0RxorRB-ojNRMbx4G6jvPB7Zi9oImzYbkYOjB62iz7Gs3y2AqRx7z1Ia7wVt8mQbNJrQt9HncnJgVozp0veTzi6IsDfpeCx-xx8-1nCyPCfAPo9Bv-0LW328HYNqCrfc72tII2N0jYm0GDeu4KsiW9awc"/>
+</div>
+<div>
+<span class="font-label-md text-on-surface block">Jordan Taylor</span>
+<span class="font-body-sm text-on-surface-variant">jtaylor@univ.edu</span>
+</div>
+</div>
+</td>
+<td class="p-3.5 font-mono text-xs text-on-surface-variant">
+              #US-88311 • Remote (East)
+            </td>
+<td class="p-3.5">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm bg-tertiary-container text-on-tertiary-container font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                Critical (3 Strikes)
+              </span>
+</td>
+<td class="p-3.5 font-mono text-xs">
+<span class="text-tertiary font-bold">3 Strikes:</span> Audio Spike, Cam Occluded x2
+            </td>
+<td class="p-3.5">
+<span class="font-label-md text-on-surface">14 / 25</span>
+<span class="text-xs text-on-surface-variant">(56%)</span>
+</td>
+<td class="p-3.5">
+<span class="font-label-sm text-tertiary font-bold">Auto-Terminated</span>
+</td>
+<td class="p-3.5 text-right">
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-sm hover:bg-surface-variant transition-colors">
+                Review Dossier
+              </button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer / Pagination Notice -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 text-on-surface-variant font-body-sm border-t-0">
+<span>Showing 5 of 142 total examinees • Filter active: All Attempts</span>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm transition-colors" disabled="">Previous</button>
+<span class="font-mono text-xs">Page 1 of 29</span>
+<button class="px-3 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm transition-colors">Next</button>
+</div>
+</div>
+</div>
+<!-- Interactive script for Filter & Form Feedback -->
+<script>
+    function filterTable(type) {
+      const rows = document.querySelectorAll('.row-item');
+      const buttons = document.querySelectorAll('.filter-btn');
+
+      // Update button visual styles
+      buttons.forEach(btn => {
+        btn.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm', 'active-filter');
+        btn.classList.add('text-on-surface-variant');
+      });
+      event.target.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm', 'active-filter');
+      event.target.classList.remove('text-on-surface-variant');
+
+      // Filter rows
+      rows.forEach(row => {
+        if (type === 'all') {
+          row.style.display = '';
+        } else if (type === 'flagged') {
+          row.style.display = row.classList.contains('row-flagged') ? '' : 'none';
+        } else if (type === 'terminated') {
+          row.style.display = row.classList.contains('row-terminated') ? '' : 'none';
+        } else if (type === 'clean') {
+          row.style.display = row.classList.contains('row-clean') ? '' : 'none';
+        }
+      });
+    }
+
+    function handleVerdict() {
+      const banner = document.getElementById('verdict-banner');
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+  </script>
+</div></main></div></body></html>

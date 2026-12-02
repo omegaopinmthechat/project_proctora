@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getValidToken } from "../lib/api";
 
@@ -43,7 +45,7 @@ export default function Home() {
             </p>
             {/*  Action Cluster  */}
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-16">
-              <a
+              <Link
                 className="px-8 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all flex items-center gap-2 group"
                 href={isLoggedIn ? "/dashboard" : "/auth"}
               >
@@ -51,8 +53,8 @@ export default function Home() {
                 <span className="material-symbols-outlined transition-transform group-hover:translate-x-1">
                   bolt
                 </span>
-              </a>
-              <a
+              </Link>
+              <Link
                 className="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all flex items-center gap-2"
                 href="#proctoring-shield"
               >
@@ -60,16 +62,18 @@ export default function Home() {
                 <span className="material-symbols-outlined">
                   format_image_left
                 </span>
-              </a>
+              </Link>
             </div>
             {/*  Trust Bar  */}
           </div>
           {/*  Mailchimp-style Doodle Overlap anchoring into next section  */}
           <div className="relative max-w-4xl mx-auto mt-10 -mb-28 px-4 z-20 flex justify-center">
             <div className="relative bg-surface rounded-2xl p-4 shadow-xl max-w-2xl w-full">
-              <img
+              <Image
                 alt="Whimsical ink illustration of an exam scholar doodle"
                 className="w-full h-auto object-contain rounded-xl"
+                width={800}
+                height={500}
                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOWxvkBHetNbT5Snm3CtbcUtYspipzIPnDOQHeb8ginALJ2vN9dlxhG1XnLhAAQhBJw6eZbQryjE_ygew_GcBQy2yiVQlGu5u-EugxMTZDfDATsbWhoEUlglaiFCMpjNjIPQXwNblEV06CDI50WKLxbUGusGbHX0sYVprohrqX1KaeVmmh91H67x3ngSmGic3qx9vFUlJBzIDslYF82c_BTxFLkId-uwsz37JGOM3Awg2zas_F8UF4bw"
               />
               <div className="absolute -bottom-4 right-8 bg-tertiary text-on-tertiary px-4 py-1.5 rounded-full font-label-sm text-label-sm shadow-md rotate-2">
@@ -532,18 +536,18 @@ export default function Home() {
               Proctora today.
             </p>
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-8">
-              <a
+              <Link
                 className="px-10 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all"
                 href={isLoggedIn ? "/dashboard" : "/auth"}
               >
                 {isLoggedIn ? "Go to Dashboard" : "Launch Your First Quiz Now — Free"}
-              </a>
-              <a
+              </Link>
+              <Link
                 className="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all"
-                href="#"
+                href="/"
               >
                 Book an Institutional Demo
-              </a>
+              </Link>
             </div>
             <p className="font-body-sm text-body-sm text-on-surface-variant italic">
               *No credit card required. Works directly in Chrome, Safari, and

@@ -2,7 +2,46 @@ import { QuizRepository } from "./quiz.repository.js";
 import { normalizeDomains, normalizeEmails } from "./access.js";
 import { assertRevision } from "../../core/utils/revision.js";
 import { NotFoundError } from "../../core/errors/index.js";
-import { RevisionConflictError } from "./quiz.errors.js";
+import { QuizValidationError, RevisionConflictError } from "./quiz.errors.js";
+import { MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX } from "../attempts/proctor.constants.js";
+
+function resolveProctorSettings(
+  inputEnabled: boolean | undefined,
+  inputMax: number | undefined,
+  current: { proctoringEnabled: boolean; maxViolations: number | null } | null,
+): { proctoringEnabled?: boolean; maxViolations?: number | null } {
+  // On PATCH with neither field present, leave existing proctoring settings untouched.
+  if (current !== null && inputEnabled === undefined && inputMax === undefined) {
+    return {};
+  }
+
+  const effectiveEnabled = inputEnabled ?? current?.proctoringEnabled ?? false;
+
+  if (!effectiveEnabled) {
+    if (inputMax !== undefined) {
+      throw new QuizValidationError("maxViolations must be absent when proctoringEnabled is false", [
+        { path: "maxViolations", message: "maxViolations must be absent when proctoringEnabled is false" },
+      ]);
+    }
+    return { proctoringEnabled: false, maxViolations: null };
+  }
+
+  const effectiveMax = inputMax !== undefined ? inputMax : (current?.maxViolations ?? null);
+  if (effectiveMax === null) {
+    throw new QuizValidationError("maxViolations is required when proctoringEnabled is true", [
+      { path: "maxViolations", message: "maxViolations is required when proctoringEnabled is true" },
+    ]);
+  }
+  if (!Number.isInteger(effectiveMax) || effectiveMax < MAX_VIOLATIONS_MIN || effectiveMax > MAX_VIOLATIONS_MAX) {
+    const msg = `maxViolations must be between ${MAX_VIOLATIONS_MIN} and ${MAX_VIOLATIONS_MAX}`;
+    throw new QuizValidationError(msg, [{ path: "maxViolations", message: msg }]);
+  }
+
+  return {
+    ...(current === null || inputEnabled !== undefined ? { proctoringEnabled: true } : {}),
+    ...(current === null || inputMax !== undefined ? { maxViolations: effectiveMax } : {}),
+  };
+}
 
 export class QuizService {
   private repository = new QuizRepository();
@@ -26,6 +65,8 @@ export class QuizService {
       listedPublicly?: boolean;
       allowedEmailDomains?: string[];
       allowedEmails?: string[];
+      proctoringEnabled?: boolean;
+      maxViolations?: number;
     },
     questions: Array<{
       type: "single_choice" | "multi_choice";
@@ -44,6 +85,7 @@ export class QuizService {
     // Normalize access fields
     const allowedEmailDomains = normalizeDomains(data.allowedEmailDomains ?? []);
     const allowedEmails = normalizeEmails(data.allowedEmails ?? []);
+    const proctorSettings = resolveProctorSettings(data.proctoringEnabled, data.maxViolations, null);
 
     const quizData = {
       ownerId,
@@ -62,6 +104,8 @@ export class QuizService {
       listedPublicly: data.listedPublicly ?? false,
       allowedEmailDomains,
       allowedEmails,
+      proctoringEnabled: proctorSettings.proctoringEnabled ?? false,
+      maxViolations: proctorSettings.maxViolations ?? null,
     };
 
     // Generate option ids
@@ -129,13 +173,21 @@ export class QuizService {
       listedPublicly?: boolean;
       allowedEmailDomains?: string[];
       allowedEmails?: string[];
+      proctoringEnabled?: boolean;
+      maxViolations?: number;
     },
   ) {
-    const currentRevision = await this.repository.getRevision(id, ownerId);
-    if (!currentRevision) throw new NotFoundError("Quiz not found");
-    assertRevision(currentRevision, data.revision);
+    const current = await this.repository.getUpdateState(id, ownerId);
+    if (!current) throw new NotFoundError("Quiz not found");
+    assertRevision(current.revision, data.revision);
 
-    const updateData: any = {};
+    const proctorUpdate = resolveProctorSettings(
+      data.proctoringEnabled,
+      data.maxViolations,
+      current,
+    );
+
+    const updateData: any = { ...proctorUpdate };
     if (data.title !== undefined) updateData.title = data.title;
     if (data.description !== undefined) updateData.description = data.description;
     if (data.topic !== undefined) updateData.topic = data.topic;
@@ -173,7 +225,7 @@ export class QuizService {
       return await this.repository.updateQuiz(id, ownerId, updateData, data.revision);
     } catch (error) {
       if (error instanceof Error && error.message.includes("Record to update not found")) {
-        throw new RevisionConflictError(currentRevision);
+        throw new RevisionConflictError(current.revision);
       }
       throw error;
     }

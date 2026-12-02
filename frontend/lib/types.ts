@@ -3,13 +3,21 @@ export type QuestionType = "single_choice" | "multi_choice";
 export type Difficulty = "easy" | "medium" | "hard";
 export type ResultDisplay = "score_and_answers" | "score_only";
 export type AttemptStatus = "in_progress" | "submitted" | "auto_submitted";
+export type ProctorMode = "fullscreen" | "monitor_only";
+export type TerminationReason = "proctor_violation_limit";
 export type ProctorEventType =
+  | "fullscreen_enter"
+  | "fullscreen_exit"
+  | "fullscreen_failed"
+  | "fullscreen_unsupported"
+  | "attempt_resumed"
   | "tab_hidden"
   | "tab_visible"
   | "window_blur"
   | "window_focus"
   | "paste"
-  | "copy";
+  | "copy"
+  | "key_blocked";
 
 export interface AuthUser {
   id: string;
@@ -62,6 +70,8 @@ export interface QuizSummary {
   resultDisplay: ResultDisplay;
   shareSlug: string;
   listedPublicly: boolean;
+  proctoringEnabled: boolean;
+  maxViolations: number | null;
   revision: number;
   publishedRevision: number | null;
   currentVersionNumber: number | null;
@@ -115,6 +125,8 @@ export interface TakerQuizInfo {
   opensAt: string | null;
   closesAt: string | null;
   maxAttempts: number | null;
+  proctored: boolean;
+  maxViolations: number | null;
   questionCount: number;
   attemptsUsed: number;
   hasActiveAttempt: boolean;
@@ -130,6 +142,29 @@ export interface TakerAttemptQuestion {
   options: Array<{ id: string; text: string }>;
 }
 
+export interface TakerProctorState {
+  mode: ProctorMode;
+  violationCount: number;
+  maxViolations: number;
+}
+
+export interface ProctorEventResponseProctor {
+  mode: ProctorMode;
+  violationCount: number;
+  maxViolations: number;
+  warningsRemaining: number;
+  terminated: boolean;
+  terminationReason: TerminationReason | null;
+}
+
+export interface ProctorEventResponse {
+  recorded: true;
+  duplicate: boolean;
+  counted: boolean;
+  serverNow: string;
+  proctor: ProctorEventResponseProctor | null;
+}
+
 export interface TakerAttempt {
   attemptId: string;
   quizId: string;
@@ -139,6 +174,7 @@ export interface TakerAttempt {
   expiresAt: string | null;
   serverNow: string;
   resumed?: boolean;
+  proctor: TakerProctorState | null;
   questions: TakerAttemptQuestion[];
   answers: Record<string, string[]>;
 }
@@ -163,6 +199,7 @@ export interface AttemptResult {
   maxScore: number;
   submittedAt: string;
   resultDisplay: ResultDisplay;
+  terminationReason: TerminationReason | null;
   questions?: AttemptResultQuestion[];
 }
 
@@ -172,6 +209,7 @@ export interface AttemptHistoryItem {
   quizTitle: string;
   attemptNumber: number;
   status: AttemptStatus;
+  terminationReason: TerminationReason | null;
   score?: number | null;
   maxScore?: number | null;
   startedAt: string;
@@ -191,11 +229,19 @@ export interface CreatorAttemptSummary {
   maxScore: number | null;
   startedAt: string;
   submittedAt: string | null;
+  proctorMode: ProctorMode | null;
+  violationCount: number;
+  maxViolations: number | null;
+  proctorFlagged: boolean;
+  terminationReason: TerminationReason | null;
+  flagDismissedAt: string | null;
 }
 
 export interface ProctorEventItem {
   id: string;
   type: ProctorEventType;
+  detail: string | null;
+  counted: boolean;
   clientOccurredAt: string | null;
   createdAt: string;
 }
@@ -218,6 +264,12 @@ export interface CreatorAttemptDetail {
   startedAt: string;
   expiresAt: string | null;
   submittedAt: string | null;
+  proctorMode: ProctorMode | null;
+  violationCount: number;
+  maxViolations: number | null;
+  proctorFlagged: boolean;
+  terminationReason: TerminationReason | null;
+  flagDismissedAt: string | null;
   resultDisplay: ResultDisplay;
   questions: Array<{
     id: string;
@@ -231,6 +283,7 @@ export interface CreatorAttemptDetail {
     correctOptionIds: string[];
     options: Array<{ id: string; text: string; isCorrect: boolean }>;
   }>;
+  events?: ProctorEventItem[];
   proctorEvents: ProctorEventItem[];
 }
 

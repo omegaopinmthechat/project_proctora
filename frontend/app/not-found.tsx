@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -111,9 +112,11 @@ export default function NotFoundPage() {
         <div className="relative w-full max-w-[340px] md:max-w-[400px] mb-8 group">
           <div className="absolute inset-0 bg-primary-container/30 rounded-full filter blur-2xl transform scale-90 group-hover:scale-105 transition-transform duration-500" />
           <div className="relative rounded-3xl bg-surface-container-lowest border-2 border-on-surface p-5 shadow-[5px_5px_0px_#1c1a24] transition-transform duration-300 group-hover:-translate-y-1">
-            <img
+            <Image
               alt="Proctora Mascot Perplexed with Magnifying Glass"
               className="w-full h-auto object-contain mx-auto drop-shadow-sm select-none rounded-2xl"
+              width={400}
+              height={400}
               src="/notfoundPage/stitch_proctored_quiz_platform_landing_page/a_whimsical_hand_drawn_ink_and_watercolor_style_editorial_illustration_in_the/screen.png"
             />
             <div className="absolute -bottom-3 -right-3 rotate-3 bg-tertiary text-on-tertiary px-3.5 py-1.5 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] flex items-center gap-1.5 font-label-sm text-label-sm uppercase tracking-wide">

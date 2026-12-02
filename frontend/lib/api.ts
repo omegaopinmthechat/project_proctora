@@ -41,6 +41,8 @@ export interface ApiRequestOptions {
   auth?: boolean;
   /** Set true for passive session checks (e.g. Navbar) to suppress login redirect on failure. */
   skipAuthRedirect?: boolean;
+  /** Forward `keepalive: true` to fetch for pagehide / hidden-tab flushing. */
+  keepalive?: boolean;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -118,7 +120,14 @@ async function performRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<{ data: T; meta?: PageMeta }> {
-  const { method = "GET", body, headers = {}, auth = true, skipAuthRedirect = false } = options;
+  const {
+    method = "GET",
+    body,
+    headers = {},
+    auth = true,
+    skipAuthRedirect = false,
+    keepalive = false,
+  } = options;
 
   let token: string | null = null;
   if (auth) {
@@ -141,6 +150,7 @@ async function performRequest<T>(
       method,
       headers: reqHeaders,
       credentials: "include",
+      ...(keepalive ? { keepalive: true } : {}),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     };
   };

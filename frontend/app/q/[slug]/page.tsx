@@ -6,8 +6,15 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
 import { ErrorState, LoadingState } from "../../../components/ui/StateViews";
+import RulesScreen from "../../../components/proctor/RulesScreen";
 import { ApiError } from "../../../lib/api";
 import { quizTakerApi } from "../../../lib/quizApi";
+import {
+  exitAppFullscreen,
+  isFullscreenSupported,
+  markProctorStartHandoff,
+  requestAppFullscreen,
+} from "../../../lib/proctor/fullscreen";
 import type { TakerQuizInfo } from "../../../lib/types";
 
 const BLOCKED_LABELS: Record<string, string> = {
@@ -49,12 +56,45 @@ export default function QuizEntryPage() {
 
   const handleStartOrResume = async () => {
     if (!info) return;
-    setStarting(true);
     setErrorMsg("");
+
+    if (!info.proctored) {
+      setStarting(true);
+      try {
+        const attempt = await quizTakerApi.startAttempt(info.id);
+        router.push(`/attempts/${attempt.attemptId}`);
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : "Could not start attempt.");
+        setStarting(false);
+      }
+      return;
+    }
+
+    // Proctored flow (§6.1): requestFullscreen synchronously FIRST before any network call on supported devices.
+    const fullscreenSupported = isFullscreenSupported();
+    setStarting(true);
+    if (fullscreenSupported) {
+      const entered = await requestAppFullscreen();
+      if (!entered) {
+        setErrorMsg("Couldn't enter fullscreen. Tap to try again.");
+        setStarting(false);
+        return;
+      }
+    }
+
     try {
-      const attempt = await quizTakerApi.startAttempt(info.id);
+      const attempt = await quizTakerApi.startAttempt(info.id, {
+        fullscreenSupported,
+        proctoringAcknowledged: true,
+      });
+      markProctorStartHandoff(attempt.attemptId, {
+        isCreatedMonitorOnly: !fullscreenSupported && !attempt.resumed,
+      });
       router.push(`/attempts/${attempt.attemptId}`);
     } catch (err) {
+      if (fullscreenSupported) {
+        await exitAppFullscreen();
+      }
       setErrorMsg(err instanceof ApiError ? err.message : "Could not start attempt.");
       setStarting(false);
     }
@@ -68,7 +108,7 @@ export default function QuizEntryPage() {
   return (
     <RequireAuth>
       <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6">
-        <div className="max-w-2xl mx-auto">
+        <div className={info?.proctored ? "max-w-[1040px] mx-auto" : "max-w-2xl mx-auto"}>
           {state === "loading" && <LoadingState label="Checking quiz access..." />}
 
           {state === "forbidden" && (
@@ -93,7 +133,22 @@ export default function QuizEntryPage() {
             <ErrorState message={errorMsg} onRetry={() => void loadInfo()} />
           )}
 
-          {state === "success" && info && (
+          {state === "success" && info && info.proctored && (
+            <RulesScreen
+              info={info}
+              blockedMessage={
+                !info.canStart
+                  ? BLOCKED_LABELS[info.blockedReason ?? ""] ??
+                    "This quiz cannot be started right now."
+                  : null
+              }
+              errorMsg={errorMsg}
+              starting={starting}
+              onStart={() => void handleStartOrResume()}
+            />
+          )}
+
+          {state === "success" && info && !info.proctored && (
             <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[5px_5px_0px_#1c1a24] p-8 space-y-6">
               <div className="flex flex-wrap items-center gap-2">
                 {info.topic && (

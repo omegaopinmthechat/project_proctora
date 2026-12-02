@@ -1,4 +1,9 @@
 import { prisma } from "../../config/database.js";
+import { NotFoundError } from "../../core/errors/index.js";
+import {
+  ProctorReviewAlreadyDoneError,
+  ProctorReviewNotApplicableError,
+} from "./quiz.errors.js";
 
 export class QuizAnalyticsRepository {
   async findQuizForOwner(quizId: string, ownerId: string) {
@@ -44,6 +49,12 @@ export class QuizAnalyticsRepository {
           maxScore: true,
           startedAt: true,
           submittedAt: true,
+          proctorMode: true,
+          violationCount: true,
+          maxViolations: true,
+          proctorFlagged: true,
+          terminationReason: true,
+          flagDismissedAt: true,
           user: {
             select: {
               id: true,
@@ -106,6 +117,57 @@ export class QuizAnalyticsRepository {
           },
         },
       },
+    });
+  }
+
+  async dismissFlagAndGrantAttempt(quizId: string, attemptId: string, ownerId: string) {
+    return prisma.$transaction(async (tx) => {
+      const quiz = await tx.quiz.findFirst({
+        where: { id: quizId, ownerId, deleted: false },
+        select: { id: true, maxAttempts: true },
+      });
+      if (!quiz) {
+        throw new NotFoundError("Quiz not found");
+      }
+
+      const locked = await tx.$queryRaw<
+        Array<{
+          id: string;
+          userId: string;
+          proctorFlagged: boolean;
+          flagDismissedAt: Date | null;
+        }>
+      >`
+        SELECT id, "userId", "proctorFlagged", "flagDismissedAt"
+        FROM "Attempt"
+        WHERE id = ${attemptId} AND "quizId" = ${quizId}
+        FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const target = locked[0];
+      if (!target.proctorFlagged) {
+        throw new ProctorReviewNotApplicableError();
+      }
+      if (target.flagDismissedAt !== null) {
+        throw new ProctorReviewAlreadyDoneError();
+      }
+
+      const now = new Date();
+      await tx.attempt.update({
+        where: { id: attemptId },
+        data: { flagDismissedAt: now },
+      });
+
+      if (quiz.maxAttempts !== null) {
+        await tx.attemptGrant.upsert({
+          where: { quizId_userId: { quizId, userId: target.userId } },
+          create: { quizId, userId: target.userId, extraAttempts: 1 },
+          update: { extraAttempts: { increment: 1 } },
+        });
+      }
     });
   }
 }

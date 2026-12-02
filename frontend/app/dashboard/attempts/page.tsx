@@ -102,6 +102,11 @@ export default function AttemptHistoryPage() {
                         <span className="font-label-sm text-on-surface-variant">
                           Attempt #{a.attemptNumber}
                         </span>
+                        {a.terminationReason === "proctor_violation_limit" && (
+                          <span className="px-2.5 py-0.5 rounded-full border border-on-surface bg-tertiary-container text-on-tertiary-container font-label-sm font-bold">
+                            Terminated by proctoring
+                          </span>
+                        )}
                       </div>
                       <h2 className="font-headline-sm text-headline-sm">{a.quizTitle}</h2>
                       <p className="font-body-sm text-on-surface-variant">

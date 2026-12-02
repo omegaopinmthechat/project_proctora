@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client.js";
+import { randomUUID } from "crypto";
 import { prisma } from "../../config/database.js";
 import { isEligible } from "../quiz/access.js";
 import { buildOrders } from "../quiz/order.js";
@@ -10,8 +11,18 @@ import {
   QuizClosedError,
   NotEligibleError,
   MaxAttemptsReachedError,
+  QuizValidationError,
+  AttemptExpiredError,
+  AttemptNotActiveError,
 } from "../quiz/quiz.errors.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
+import {
+  classifyDetail,
+  isCountable,
+  shouldCount,
+  shouldTerminate,
+  type ProctorEventType,
+} from "./proctorRules.js";
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -20,6 +31,65 @@ function isUniqueViolation(error: unknown): boolean {
     "code" in error &&
     (error as { code?: string }).code === "P2002"
   );
+}
+
+async function finalizeAttemptInTx(
+  tx: Prisma.TransactionClient,
+  attemptId: string,
+  data: {
+    status: "submitted" | "auto_submitted";
+    submittedAt: Date;
+    score: number;
+    maxScore: number;
+    terminationReason?: "proctor_violation_limit" | null;
+    proctorFlagged?: boolean;
+    answers: Array<{
+      questionId: string;
+      isCorrect: boolean;
+      pointsAwarded: number;
+    }>;
+  },
+): Promise<boolean> {
+  const updated = await tx.attempt.updateMany({
+    where: { id: attemptId, status: "in_progress" },
+    data: {
+      status: data.status,
+      submittedAt: data.submittedAt,
+      score: data.score,
+      maxScore: data.maxScore,
+      ...(data.terminationReason !== undefined
+        ? { terminationReason: data.terminationReason }
+        : {}),
+      ...(data.proctorFlagged !== undefined
+        ? { proctorFlagged: data.proctorFlagged }
+        : {}),
+    },
+  });
+
+  if (updated.count === 0) {
+    return false;
+  }
+
+  for (const answer of data.answers) {
+    await tx.attemptAnswer.updateMany({
+      where: { attemptId, questionId: answer.questionId },
+      data: {
+        isCorrect: answer.isCorrect,
+        pointsAwarded: answer.pointsAwarded,
+      },
+    });
+  }
+
+  return true;
+}
+
+function scoreAttemptFromAnswers(
+  quizVersion: { snapshot: unknown },
+  saved: Array<{ questionId: string; selectedOptionIds: string[] }>,
+) {
+  const snapshot = quizVersion.snapshot as unknown as Snapshot;
+  const savedAnswers = Object.fromEntries(saved.map((a) => [a.questionId, a.selectedOptionIds]));
+  return scoreAttempt(snapshot.questions, savedAnswers);
 }
 
 export class AttemptRepository {
@@ -75,7 +145,11 @@ export class AttemptRepository {
    * Executes all 7 start-attempt steps from §4.8 inside a single transaction.
    * Handles concurrent duplicate-start race on `attempt_one_active` via P2002 fallback.
    */
-  async startOrResumeAttempt(quizId: string, userId: string) {
+  async startOrResumeAttempt(
+    quizId: string,
+    userId: string,
+    body: { fullscreenSupported?: boolean; proctoringAcknowledged?: boolean } = {},
+  ) {
     const now = new Date();
 
     try {
@@ -116,6 +190,43 @@ export class AttemptRepository {
           throw new NotEligibleError();
         }
 
+        // Validate start body against quiz proctoring setting (§5.3)
+        if (quiz.proctoringEnabled) {
+          const issues: Array<{ path: string; message: string }> = [];
+          if (body.fullscreenSupported === undefined) {
+            issues.push({
+              path: "fullscreenSupported",
+              message: "fullscreenSupported is required for proctored quizzes",
+            });
+          }
+          if (body.proctoringAcknowledged !== true) {
+            issues.push({
+              path: "proctoringAcknowledged",
+              message: "proctoringAcknowledged must be true for proctored quizzes",
+            });
+          }
+          if (issues.length > 0) {
+            throw new QuizValidationError(issues[0].message, issues);
+          }
+        } else {
+          const issues: Array<{ path: string; message: string }> = [];
+          if (body.fullscreenSupported !== undefined) {
+            issues.push({
+              path: "fullscreenSupported",
+              message: "fullscreenSupported must be absent for non-proctored quizzes",
+            });
+          }
+          if (body.proctoringAcknowledged !== undefined) {
+            issues.push({
+              path: "proctoringAcknowledged",
+              message: "proctoringAcknowledged must be absent for non-proctored quizzes",
+            });
+          }
+          if (issues.length > 0) {
+            throw new QuizValidationError(issues[0].message, issues);
+          }
+        }
+
         // 4. Lazy-finalize any expired in_progress attempt of this user on this quiz
         const activeAttempt = await tx.attempt.findFirst({
           where: { quizId, userId, status: "in_progress" },
@@ -128,48 +239,36 @@ export class AttemptRepository {
 
         if (activeAttempt) {
           if (activeAttempt.expiresAt && now >= activeAttempt.expiresAt) {
-            const activeSnapshot = activeAttempt.quizVersion.snapshot as unknown as Snapshot;
-            const savedAnswers = Object.fromEntries(
-              activeAttempt.answers.map((a) => [a.questionId, a.selectedOptionIds]),
+            const { score, maxScore, answers } = scoreAttemptFromAnswers(
+              activeAttempt.quizVersion,
+              activeAttempt.answers,
             );
-            const { score, maxScore, answers } = scoreAttempt(
-              activeSnapshot.questions,
-              savedAnswers,
-            );
-
-            const finalized = await tx.attempt.updateMany({
-              where: { id: activeAttempt.id, status: "in_progress" },
-              data: {
-                status: "auto_submitted",
-                submittedAt: activeAttempt.expiresAt,
-                score,
-                maxScore,
-              },
+            await finalizeAttemptInTx(tx, activeAttempt.id, {
+              status: "auto_submitted",
+              submittedAt: activeAttempt.expiresAt,
+              score,
+              maxScore,
+              answers,
             });
-
-            if (finalized.count > 0) {
-              for (const answer of answers) {
-                await tx.attemptAnswer.updateMany({
-                  where: { attemptId: activeAttempt.id, questionId: answer.questionId },
-                  data: {
-                    isCorrect: answer.isCorrect,
-                    pointsAwarded: answer.pointsAwarded,
-                  },
-                });
-              }
-            }
           } else {
             // 5. Active, non-expired attempt exists -> resume (HTTP 200)
             return { attempt: activeAttempt, resumed: true };
           }
         }
 
-        // 6. Check maxAttempts (all existing attempts are now non-in_progress)
+        // 6. Check maxAttempts (all existing attempts are now non-in_progress), including AttemptGrant (§5.7)
         const attemptsCount = await tx.attempt.count({
           where: { quizId, userId },
         });
-        if (quiz.maxAttempts !== null && attemptsCount >= quiz.maxAttempts) {
-          throw new MaxAttemptsReachedError();
+        if (quiz.maxAttempts !== null) {
+          const grant = await tx.attemptGrant.findUnique({
+            where: { quizId_userId: { quizId, userId } },
+            select: { extraAttempts: true },
+          });
+          const allowedAttempts = quiz.maxAttempts + (grant?.extraAttempts ?? 0);
+          if (attemptsCount >= allowedAttempts) {
+            throw new MaxAttemptsReachedError();
+          }
         }
 
         // 7. Create new attempt pinned to currentVersionNumber
@@ -218,6 +317,12 @@ export class AttemptRepository {
             expiresAt,
             questionOrder: questionOrder as unknown as Prisma.InputJsonValue,
             optionOrders: optionOrders as unknown as Prisma.InputJsonValue,
+            proctorMode: quiz.proctoringEnabled
+              ? body.fullscreenSupported
+                ? "fullscreen"
+                : "monitor_only"
+              : null,
+            maxViolations: quiz.proctoringEnabled ? quiz.maxViolations : null,
           },
           include: {
             quiz: true,
@@ -262,6 +367,8 @@ export class AttemptRepository {
       submittedAt: Date;
       score: number;
       maxScore: number;
+      terminationReason?: "proctor_violation_limit" | null;
+      proctorFlagged?: boolean;
       answers: Array<{
         questionId: string;
         isCorrect: boolean;
@@ -269,33 +376,7 @@ export class AttemptRepository {
       }>;
     },
   ): Promise<boolean> {
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.attempt.updateMany({
-        where: { id: attemptId, status: "in_progress" },
-        data: {
-          status: data.status,
-          submittedAt: data.submittedAt,
-          score: data.score,
-          maxScore: data.maxScore,
-        },
-      });
-
-      if (updated.count === 0) {
-        return false;
-      }
-
-      for (const answer of data.answers) {
-        await tx.attemptAnswer.updateMany({
-          where: { attemptId, questionId: answer.questionId },
-          data: {
-            isCorrect: answer.isCorrect,
-            pointsAwarded: answer.pointsAwarded,
-          },
-        });
-      }
-
-      return true;
-    });
+    return prisma.$transaction((tx) => finalizeAttemptInTx(tx, attemptId, data));
   }
 
   async listUserAttempts(
@@ -319,17 +400,182 @@ export class AttemptRepository {
     return { attempts, total };
   }
 
-  async addProctorEvent(
+  async recordProctorEvent(
     attemptId: string,
-    type: "tab_hidden" | "tab_visible" | "window_blur" | "window_focus" | "paste" | "copy",
-    clientOccurredAt?: Date,
+    userId: string,
+    input: {
+      eventId?: string;
+      type: ProctorEventType;
+      detail?: string;
+      clientOccurredAt?: Date;
+    },
   ) {
-    return prisma.proctorEvent.create({
-      data: {
-        attemptId,
-        type,
-        clientOccurredAt,
-      },
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Lock the attempt row for this user so concurrent reports serialize cleanly (§5.2)
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const now = new Date();
+
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          quizVersion: true,
+          answers: true,
+        },
+      });
+      if (!attempt) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      // 1. Run lazy expiration first inside the same transaction
+      if (attempt.status === "in_progress" && attempt.expiresAt && now >= attempt.expiresAt) {
+        const { score, maxScore, answers } = scoreAttemptFromAnswers(
+          attempt.quizVersion,
+          attempt.answers,
+        );
+        await finalizeAttemptInTx(tx, attempt.id, {
+          status: "auto_submitted",
+          submittedAt: attempt.expiresAt,
+          score,
+          maxScore,
+          answers,
+        });
+        return { outcome: "expired" as const };
+      }
+
+      if (attempt.status !== "in_progress") {
+        return { outcome: "not_active" as const };
+      }
+
+      const isProctored = attempt.proctorMode !== null && attempt.maxViolations !== null;
+      if (isProctored && !input.eventId) {
+        return { outcome: "missing_event_id" as const };
+      }
+
+      const effectiveEventId = input.eventId ?? randomUUID();
+
+      // 2. Idempotency check on (attemptId, clientEventId)
+      if (input.eventId) {
+        const existing = await tx.proctorEvent.findUnique({
+          where: {
+            attemptId_clientEventId: {
+              attemptId,
+              clientEventId: input.eventId,
+            },
+          },
+          select: { counted: true },
+        });
+
+        if (existing) {
+          return {
+            outcome: "ok" as const,
+            data: {
+              recorded: true as const,
+              duplicate: true,
+              counted: existing.counted,
+              serverNow: now.toISOString(),
+              proctor: isProctored
+                ? {
+                    mode: attempt.proctorMode!,
+                    violationCount: attempt.violationCount,
+                    maxViolations: attempt.maxViolations!,
+                    warningsRemaining: Math.max(0, attempt.maxViolations! - attempt.violationCount),
+                    terminated: false,
+                    terminationReason: null,
+                  }
+                : null,
+            },
+          };
+        }
+      }
+
+      // 3 & 4. Counting matrix + coalescing window (§4.2, §5.2)
+      const detailClass = input.detail ? classifyDetail(input.detail) : null;
+      const countable =
+        isProctored && isCountable(attempt.proctorMode!, input.type, detailClass);
+      const counted = countable && shouldCount(attempt.lastCountedViolationAt, now);
+      const nextViolationCount = counted ? attempt.violationCount + 1 : attempt.violationCount;
+
+      if (counted) {
+        await tx.attempt.update({
+          where: { id: attempt.id },
+          data: {
+            violationCount: nextViolationCount,
+            lastCountedViolationAt: now,
+          },
+        });
+      }
+
+      // 5. Append-only ProctorEvent row
+      await tx.proctorEvent.create({
+        data: {
+          attemptId,
+          type: input.type,
+          clientEventId: effectiveEventId,
+          detail: input.detail ?? null,
+          counted,
+          clientOccurredAt: input.clientOccurredAt ?? null,
+        },
+      });
+
+      // 6. Termination on (maxViolations + 1)th counted violation
+      const terminated =
+        isProctored && counted && shouldTerminate(nextViolationCount, attempt.maxViolations!);
+
+      if (terminated) {
+        const { score, maxScore, answers } = scoreAttemptFromAnswers(
+          attempt.quizVersion,
+          attempt.answers,
+        );
+        await finalizeAttemptInTx(tx, attempt.id, {
+          status: "auto_submitted",
+          submittedAt: now,
+          score,
+          maxScore,
+          terminationReason: "proctor_violation_limit",
+          proctorFlagged: true,
+          answers,
+        });
+      }
+
+      return {
+        outcome: "ok" as const,
+        data: {
+          recorded: true as const,
+          duplicate: false,
+          counted,
+          serverNow: now.toISOString(),
+          proctor: isProctored
+            ? {
+                mode: attempt.proctorMode!,
+                violationCount: nextViolationCount,
+                maxViolations: attempt.maxViolations!,
+                warningsRemaining: Math.max(0, attempt.maxViolations! - nextViolationCount),
+                terminated,
+                terminationReason: terminated ? ("proctor_violation_limit" as const) : null,
+              }
+            : null,
+        },
+      };
     });
+
+    if (outcome.outcome === "expired") {
+      throw new AttemptExpiredError();
+    }
+    if (outcome.outcome === "not_active") {
+      throw new AttemptNotActiveError();
+    }
+    if (outcome.outcome === "missing_event_id") {
+      throw new QuizValidationError("eventId is required for proctored attempts", [
+        { path: "eventId", message: "eventId is required for proctored attempts" },
+      ]);
+    }
+
+    return outcome.data;
   }
 }

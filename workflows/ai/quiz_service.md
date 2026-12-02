@@ -48,10 +48,10 @@
 
 | # | Module | Depends on | Blocked by (open decisions) | Status |
 |---|---|---|---|---|
-| M0 | Discovery & repo conformance | — | — | `[x]` DONE — 2025-07-14 |
-| M1 | Prisma schema & migration | M0 | O1, O3, O4, O5, O6, O10 | `[x]` DONE — 2025-07-14 |
-| M2 | Backend foundations (schemas, errors, idempotency, rate-limit, pagination, locking) | M1 | O1, O2, O5, O12 | `[x]` DONE — 2025-07-14 |
-| M3 | Quiz authoring API (quiz + question CRUD, reorder, access settings) | M2 | O7 | `[x]` DONE — 2025-07-14 |
+| M0 | Discovery & repo conformance | — | — | `[x]` DONE — 2026-12-01 |
+| M1 | Prisma schema & migration | M0 | O1, O3, O4, O5, O6, O10 | `[x]` DONE — 2026-12-01 |
+| M2 | Backend foundations (schemas, errors, idempotency, rate-limit, pagination, locking) | M1 | O1, O2, O5, O12 | `[x]` DONE — 2026-12-01 |
+| M3 | Quiz authoring API (quiz + question CRUD, reorder, access settings) | M2 | O7 | `[x]` DONE — 2026-12-02 |
 | M4 | Lifecycle API (publish, versions, unpublish, archive, soft delete) | M3 | O3, O10 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
 | M5 | Taker discovery & eligibility API | M4 | O7 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
 | M6 | Attempts engine API (start, resume, autosave, submit, lazy expiry, scoring) | M5 | O8, O9 | `[ ]` IN PROGRESS (pending `pnpm typecheck`) |
@@ -74,7 +74,7 @@
 | ID | Decision |
 |---|---|
 | D1 | Creators **and** takers are in scope. |
-| D2 | Proctoring = **event logging only** (stored, never enforced, never affects score). No webcam. |
+| D2 | Proctoring = per-quiz fullscreen enforcement with a violation limit and auto-submit (see `PROCTOR_SPEC.md`). No webcam. |
 | D3 | **No roles.** Any authenticated user may create and take quizzes. |
 | D4 | Takers must be **authenticated**. No anonymous takers. A creator may restrict a quiz to email **domains** (e.g. `vitapstudent.ac.in`) and/or an explicit **email list**. |
 | D5 | Access routes: **unguessable share link (slug)**, **public listing**, **invited emails**. No access codes. |
@@ -125,11 +125,11 @@ this table's status column reads `CONFIRMED`.
 | O3 | Exact status set and transitions. | `draft`, `published`, `unpublished`, `archived`. Transitions: draft→published; published→unpublished; unpublished→published; published/unpublished→archived; archived→unpublished. `unpublished`/`archived` = no new attempts; results stay readable; `archived` hidden from default dashboard list | CONFIRMED |
 | O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | CONFIRMED |
 | O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) | CONFIRMED |
-| O6 | Proctor event types and visibility. | Types: `tab_hidden`, `tab_visible`, `window_blur`, `window_focus`, `paste`, `copy`. Visible only to the quiz owner in attempt detail; never shown to the taker; never affect scoring | CONFIRMED |
+| O6 | Proctor event types and visibility. | Event types per §4.1 of `PROCTOR_SPEC.md`. Events visible to the quiz owner. The taker sees only their own warning counter, warnings and termination reason. Events never change how a score is computed; reaching the limit auto-submits the attempt (see `PROCTOR_SPEC.md`). | CONFIRMED |
 | O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz | CONFIRMED |
 | O8 | Attempt expiry vs `closesAt`. | `expiresAt = timed ? min(startedAt + duration, closesAt ?? ∞) : (closesAt ?? null)` | CONFIRMED |
 | O9 | `maxAttempts` semantics. | Nullable int ≥ 1; `null` = unlimited. Every non-`in_progress` attempt (incl. `auto_submitted`) counts | CONFIRMED |
-| O10 | Versioning semantics. | `publish` creates an immutable `QuizVersion` snapshot (questions + timing/shuffle/resultDisplay/maxAttempts/window). Editing a published quiz changes only the working copy until re-publish. Access fields (`status`, `shareSlug`, `listedPublicly`, allow-lists, `deleted`) are **live**, not pinned. New attempts use the latest version; in-progress attempts stay pinned | CONFIRMED |
+| O10 | Versioning semantics. | `publish` creates an immutable `QuizVersion` snapshot (questions + timing/shuffle/resultDisplay/maxAttempts/window). Editing a published quiz changes only the working copy until re-publish. Access fields (`status`, `shareSlug`, `listedPublicly`, allow-lists, `deleted`) and proctoring fields (`proctoringEnabled`, `maxViolations` — see `PROCTOR_SPEC.md`) are **live**, not pinned. New attempts use the latest version; in-progress attempts stay pinned | CONFIRMED |
 | O11 | Are frontend and backend on the **same registrable domain** (e.g. `app.x.com` / `api.x.com`)? Which server-side guard cookie? | Same registrable parent domain: backend sets an `HttpOnly`, path `/`, `Domain=COOKIE_DOMAIN` cookie `proctora_session` (presence flag only, no secrets) on login/refresh, cleared on logout; Next middleware only checks presence; real auth stays in the backend. | CONFIRMED |
 | O12 | Rate-limit store and numbers; idempotency retention. | Postgres table (serverless-safe). Limits per user/min: general quiz writes 60; start attempt 10; autosave 120 per attempt; proctor events 120 per attempt. Idempotency keys honored for 24 h | CONFIRMED |
 | O13 | D39 says frontend unit tests only, but `CLAUDE.md` decision 7 says the Postman collection must stay current. | Required: frontend unit tests + Postman updates. **No** automated backend tests in this release | CONFIRMED |
@@ -282,6 +282,7 @@ model RateLimitBucket {          // ⟦O12⟧
   bucketKey   String   // e.g. "user:<id>:quiz_write"
   windowStart DateTime
   count       Int      @default(0)
+  // Proctor additions (ProctorMode, TerminationReason, AttemptGrant, Quiz/Attempt/ProctorEvent fields): see PROCTOR_SPEC.md §4.1
   @@unique([bucketKey, windowStart])
 }
 ```
@@ -375,7 +376,7 @@ Question and option **ids are copied unchanged** from the working copy into the 
 
 ### 4.8 Attempts ⟦O8, O9⟧
 
-- **Start** (`POST /api/quizzes/:id/attempts`), in one transaction:
+- **Start** (`POST /api/quizzes/:id/attempts`), in one transaction (plus proctoring mode/acknowledgment & grant-aware limit — see `PROCTOR_SPEC.md` §5.3 & §5.7):
   1. Quiz exists, not deleted, `status = published` (else 404 / 409 `QUIZ_NOT_AVAILABLE`).
   2. `now` within `[opensAt, closesAt]` (else 409 `QUIZ_NOT_OPEN` / `QUIZ_CLOSED`).
   3. Eligibility (§4.4) else 403 `NOT_ELIGIBLE`.
@@ -424,9 +425,7 @@ stats reads. **No cron, no `setTimeout`, no in-memory scheduler.**
 
 ### 4.12 Proctor events ⟦D2, O6⟧
 
-- `POST /api/attempts/:attemptId/events` accepts `{ type, clientOccurredAt? }`; only for
-  `in_progress` attempts owned by the caller; otherwise 409 `ATTEMPT_NOT_ACTIVE`.
-  Append-only. Never changes score or status. Never returned to takers.
+- Replaced by `PROCTOR_SPEC.md` §5.2 (server-authoritative counting, idempotent `eventId`, row-locking, coalescing, and auto-submit on limit).
 
 ### 4.13 Rate limiting ⟦D29, O12⟧
 
@@ -466,6 +465,7 @@ literal paths (`/public`, `/s/:slug`) **before** `/:id`.
 | POST | `/api/quizzes/:id/archive` | `revision` | 200 `Quiz` |
 | GET | `/api/quizzes/:id/attempts` | `page`,`pageSize` | 200 list of `{ attemptId, user:{id,username,email}, attemptNumber, status, score, maxScore, startedAt, submittedAt }` |
 | GET | `/api/quizzes/:id/attempts/:attemptId` | — | 200 full attempt detail incl. answers and proctor events |
+| POST | `/api/quizzes/:id/attempts/:attemptId/proctor-review` | `{ action: "dismiss_and_grant_attempt" }` | 200 creator attempt detail (see `PROCTOR_SPEC.md` §5.7) |
 | GET | `/api/quizzes/:id/stats` | `versionNumber?` (default current) | 200 `{ attemptCount, submittedCount, averageScore, perQuestion: [{ questionId, position, prompt, answeredCount, correctCount, correctRate, optionCounts:{[optionId]:number} }] }` |
 
 ### 5.2 Taker discovery (any authenticated user)
@@ -473,18 +473,18 @@ literal paths (`/public`, `/s/:slug`) **before** `/:id`.
 | Method | Path | Success |
 |---|---|---|
 | GET | `/api/quizzes/public` | 200 paginated `TakerQuizSummary` (listed + published + eligible only) |
-| GET | `/api/quizzes/s/:slug` | 200 `TakerQuizInfo` (title, description, topic, difficulty, `timed`, `durationSeconds`, `opensAt`, `closesAt`, `maxAttempts`, `questionCount`, `attemptsUsed`, `canStart`, `blockedReason?`). Unknown/unpublished/deleted slug → 404. Ineligible → 403 `NOT_ELIGIBLE` |
+| GET | `/api/quizzes/s/:slug` | 200 `TakerQuizInfo` (title, description, topic, difficulty, `timed`, `durationSeconds`, `opensAt`, `closesAt`, `maxAttempts`, `questionCount`, `attemptsUsed`, `canStart`, `blockedReason?`, `proctored`, `maxViolations` — see `PROCTOR_SPEC.md`). Unknown/unpublished/deleted slug → 404. Ineligible → 403 `NOT_ELIGIBLE` |
 
 ### 5.3 Taker attempts
 
 | Method | Path | Body | Success |
 |---|---|---|---|
-| POST | `/api/quizzes/:id/attempts` | — | 201 new / 200 resumed → `TakerAttempt` |
-| GET | `/api/attempts` | `page`,`pageSize` | 200 own history `[{ attemptId, quizId, quizTitle, attemptNumber, status, score?, maxScore?, startedAt, submittedAt? }]` (score fields obey §4.11) |
+| POST | `/api/quizzes/:id/attempts` | `{ fullscreenSupported?, proctoringAcknowledged? }` (see `PROCTOR_SPEC.md` §5.3) | 201 new / 200 resumed → `TakerAttempt` |
+| GET | `/api/attempts` | `page`,`pageSize` | 200 own history `[{ attemptId, quizId, quizTitle, attemptNumber, status, score?, maxScore?, startedAt, submittedAt?, terminationReason? }]` (see `PROCTOR_SPEC.md` §5.5) |
 | GET | `/api/attempts/:attemptId` | — | 200 `TakerAttempt` (if `in_progress`) else 200 `AttemptResult` |
 | PUT | `/api/attempts/:attemptId/answers/:questionId` | `{ selectedOptionIds: string[] }` | 200 `{ questionId, selectedOptionIds, serverNow }` |
 | POST | `/api/attempts/:attemptId/submit` | — | 200 `AttemptResult` |
-| POST | `/api/attempts/:attemptId/events` | `{ type, clientOccurredAt? }` | 202 `{ recorded: true }` |
+| POST | `/api/attempts/:attemptId/events` | `{ eventId?, type, detail?, clientOccurredAt? }` (see `PROCTOR_SPEC.md` §5.2) | 200 `{ recorded, duplicate, counted, serverNow, proctor }` |
 | GET | `/api/attempts/:attemptId/result` | — | 200 `AttemptResult`; 409 `ATTEMPT_NOT_SUBMITTED` if still active |
 
 ### 5.4 Payload shapes
@@ -496,10 +496,12 @@ type TakerAttempt = {                       // NEVER contains isCorrect
   questions: Array<{ id: string; type: "single_choice"|"multi_choice"; prompt: string;
     points: number; options: Array<{ id: string; text: string }> }>;  // in questionOrder / optionOrders
   answers: Record<string /*questionId*/, string[] /*optionIds*/>;
+  proctor?: { mode: "fullscreen"|"monitor_only"; violationCount: number; maxViolations: number } | null; // see PROCTOR_SPEC.md §5.4
 };
 type AttemptResult = {
   attemptId: string; quizId: string; title: string; status: "submitted"|"auto_submitted";
   score: number; maxScore: number; submittedAt: string; resultDisplay: "score_and_answers"|"score_only";
+  terminationReason?: "proctor_violation_limit" | null; // see PROCTOR_SPEC.md §5.5
   questions?: Array<{ id: string; prompt: string; points: number; pointsAwarded: number; isCorrect: boolean;
     selectedOptionIds: string[]; correctOptionIds: string[]; options: Array<{ id: string; text: string }> }>; // only when score_and_answers
 };
@@ -519,6 +521,7 @@ type AttemptResult = {
 | 409 | `MAX_ATTEMPTS_REACHED` | start rules |
 | 409 | `ATTEMPT_NOT_ACTIVE` / `ATTEMPT_EXPIRED` / `ATTEMPT_NOT_SUBMITTED` | attempt state |
 | 409 | `INVALID_STATUS_TRANSITION` | §2.2 O3 transitions |
+| 409 | `PROCTOR_REVIEW_NOT_APPLICABLE` / `PROCTOR_REVIEW_ALREADY_DONE` | see `PROCTOR_SPEC.md` §5.6 |
 | 422 | `VALIDATION_ERROR` (existing Zod mapping) | any schema/business-rule failure |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | same key, different body |
 | 429 | `RATE_LIMITED` | §4.13 |
@@ -558,6 +561,7 @@ const Settings = z.object({
   listedPublicly: z.boolean().optional(),
   allowedEmailDomains: z.array(z.string()).optional(),  // normalize + hostname-validate
   allowedEmails: z.array(z.email()).optional(),         // normalize lowercase
+  // proctoringEnabled & maxViolations: see PROCTOR_SPEC.md §5.1
 }).strict();
 // CreateQuizBody = Settings + { questions: Question[] (default []) }
 // PatchQuizBody  = Settings.partial() + { revision } — BUT if `timed` or `durationSeconds` is present,
@@ -657,9 +661,7 @@ the same color-shift pattern as the existing "Notify me" button.
 - Autosave on each option change (debounced ≤ 300 ms, last write wins per question), with a
   per-question "saved / saving / failed — retry" indicator.
 - Submit button → confirm dialog showing unanswered count → `submit`.
-- Proctor events: attach `visibilitychange`, `blur`, `focus`, `paste`, `copy` listeners on
-  the taking page only; send via `POST …/events` (fire-and-forget, failures ignored, never
-  shown to the taker as a warning) ⟦O6⟧.
+- Proctor events: see `PROCTOR_SPEC.md` §6 (fullscreen enforcement, warning overlay, server-authoritative counting & termination; never auto-submit from the client alone).
 - Refresh/reopen while `in_progress` restores state from `GET /api/attempts/:id`.
 - Keyboard-operable options, `aria-live` timer announcements at 5 min / 1 min / 10 s (timed
   quizzes only).
@@ -672,7 +674,7 @@ Each module: **Goal · Depends on · Blocked by · Deliverables · Acceptance ·
 at the end of every one.
 
 ### M0 — Discovery & repo conformance
-**Status:** DONE — 2025-07-14 · **Depends on:** — · **Blocked by:** —
+**Status:** DONE — 2026-12-01 · **Depends on:** — · **Blocked by:** —
 **Goal:** learn the real repo; fix docs; unblock decisions.
 **Deliverables:**
 - Read `.claude/rules/*`, `src/core/errors/*`, `src/middleware/*`, `src/modules/auth/*`, `src/modules/notifications/*`, `prisma/schema.prisma`, and the whole `frontend/` config (`package.json`, tsconfig, lint, test config).
@@ -687,7 +689,7 @@ at the end of every one.
 - [x] User has been shown the open-decision list
 
 ### M1 — Prisma schema & migration
-**Status:** DONE — 2025-07-14 · **Depends on:** M0 · **Blocked by:** O1, O3, O4, O5, O6, O10
+**Status:** DONE — 2026-12-01 · **Depends on:** M0 · **Blocked by:** O1, O3, O4, O5, O6, O10
 **Deliverables:** §3.2 models/enums in `prisma/schema.prisma` (confirmed values only), one
 committed migration including the raw partial unique index, regenerated client, `User`
 relations.
@@ -698,7 +700,7 @@ relations.
 - [x] Migration committed (not gitignored)
 
 ### M2 — Backend foundations
-**Status:** DONE — 2025-07-14 · **Depends on:** M1 · **Blocked by:** O1, O2, O5, O12
+**Status:** DONE — 2026-12-01 · **Depends on:** M1 · **Blocked by:** O1, O2, O5, O12
 **Deliverables:** `quiz.constants.ts`; Zod schemas (§6); new `AppError` subclasses/codes
 (§5.5); `idempotency.ts`; `rateLimit.ts`; pagination helper; revision-check helper;
 `scoring.ts`, `snapshot.ts`, `access.ts`, `order.ts` pure helpers; body-limit change (O2).
@@ -711,7 +713,7 @@ relations.
 - [x] Pure helpers have no Express/Prisma imports
 
 ### M3 — Quiz authoring API
-**Status:** DONE — 2025-07-14 · **Depends on:** M2 · **Blocked by:** O7
+**Status:** DONE — 2026-12-02 · **Depends on:** M2 · **Blocked by:** O7
 **Deliverables:** all §5.1 routes except publish/unpublish/archive/delete/attempts/stats;
 slug generation (§4.3); access-field normalization (§4.4); revision increments (§4.6).
 **Acceptance:**
@@ -835,9 +837,9 @@ rendering per `resultDisplay`. Sync `CLAUDE.md` (map, data model, API, env, comm
 ## 10. Out of scope (do not build, do not stub)
 
 Gemini/LLM, LangGraph, Python service, `/ai/*` routes, chat UI, conversation tables,
-`regenerateQuestion`, RAG/vector DB, MCP, webcam proctoring, enforcement of proctor events,
+`regenerateQuestion`, RAG/vector DB, MCP, webcam proctoring,
 roles/permissions, access codes, true/false and short-text questions, `explanation` field,
-cron/background jobs, email notifications for quizzes.
+cron/background jobs, email notifications for quizzes. (Proctoring enforcement: see `PROCTOR_SPEC.md`.)
 
 **API shape kept for the future AI (D36):** create-quiz-with-questions in one transaction,
 batch add questions, per-question update/delete/reorder, publish, paginated list — all

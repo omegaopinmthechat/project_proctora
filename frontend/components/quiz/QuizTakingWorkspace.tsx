@@ -1,10 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { TakerAttempt } from "../../lib/types";
+import type { ProctorMode, TakerAttempt } from "../../lib/types";
+import type { WarningKind } from "../../lib/proctor/useProctor";
 import DoodleBackground from "../ui/DoodleBackground";
+import ProctorBadge from "../proctor/ProctorBadge";
+import ProctorOverlay from "../proctor/ProctorOverlay";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
+
+export interface ProctorWorkspaceProps {
+  active: boolean;
+  mode: ProctorMode | null;
+  violationCount: number;
+  maxViolations: number;
+  isRecording: boolean;
+  isContentBlocked: boolean;
+  overlayVariant: "gate" | "warning" | null;
+  warningKind: WarningKind;
+  actionError: string | null;
+  onResumeFromGate: () => void;
+  onAcknowledgeWarning: () => void;
+}
 
 interface QuizTakingWorkspaceProps {
   attempt: TakerAttempt;
@@ -12,6 +29,7 @@ interface QuizTakingWorkspaceProps {
   saveStatusByQuestion: Record<string, SaveStatus>;
   remainingSeconds: number | null;
   submitting?: boolean;
+  proctor?: ProctorWorkspaceProps;
   onSelectOptions: (questionId: string, selectedOptionIds: string[]) => void;
   onRetrySave: (questionId: string) => void;
   onSubmitExam: () => void;
@@ -36,6 +54,7 @@ export default function QuizTakingWorkspace({
   saveStatusByQuestion,
   remainingSeconds,
   submitting = false,
+  proctor,
   onSelectOptions,
   onRetrySave,
   onSubmitExam,
@@ -162,15 +181,37 @@ export default function QuizTakingWorkspace({
     return null;
   }
 
+  const isContentBlocked = Boolean(proctor?.isContentBlocked);
+
   return (
-    <DoodleBackground className="select-none pb-12 pt-20">
+    <DoodleBackground className="min-h-[100dvh] overscroll-none select-none pb-[max(3rem,env(safe-area-inset-bottom))] pt-0">
       {/* Screen-reader milestone announcements (§8.6) */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {timerAnnouncement}
       </div>
 
+      {/* Persistent Blocking Overlay when in gate or warning (§6.4 / §6.5) */}
+      {isContentBlocked && proctor?.overlayVariant && proctor.mode && (
+        <ProctorOverlay
+          variant={proctor.overlayVariant}
+          mode={proctor.mode}
+          warningKind={proctor.warningKind}
+          violationCount={proctor.violationCount}
+          maxViolations={proctor.maxViolations}
+          isRecording={proctor.isRecording}
+          actionError={proctor.actionError}
+          candidateHandle={candidateHandle}
+          remainingSeconds={remainingSeconds}
+          onAction={
+            proctor.overlayVariant === "gate"
+              ? proctor.onResumeFromGate
+              : proctor.onAcknowledgeWarning
+          }
+        />
+      )}
+
       {/* Top Control HUD */}
-      <header className="sticky top-20 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
@@ -197,7 +238,15 @@ export default function QuizTakingWorkspace({
           </span>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {proctor?.active && (
+            <ProctorBadge
+              violationCount={proctor.violationCount}
+              maxViolations={proctor.maxViolations}
+              isRecording={proctor.isRecording}
+            />
+          )}
+
           <div className="hidden md:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full">
             <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
               timelapse
@@ -239,7 +288,7 @@ export default function QuizTakingWorkspace({
           <button
             type="button"
             onClick={() => setShowSubmitModal(true)}
-            className="flex items-center gap-1.5 bg-secondary-container text-on-secondary-container px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 min-h-[48px] bg-secondary-container text-on-secondary-container px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:opacity-90 active:scale-95 transition-all cursor-pointer touch-manipulation"
           >
             <span>End Exam</span>
             <span className="material-symbols-outlined text-[18px]">flag</span>
@@ -247,6 +296,23 @@ export default function QuizTakingWorkspace({
         </div>
       </header>
 
+      {/* Content Blocking (§6.5): unmount question/option DOM in gate/warning and render non-informative blurred blocks */}
+      {isContentBlocked ? (
+        <div
+          aria-hidden="true"
+          className="max-w-6xl mx-auto px-4 lg:px-6 mt-6 space-y-6 blur-md pointer-events-none select-none opacity-40"
+        >
+          <div className="h-14 w-2/3 rounded-xl bg-surface-container-highest" />
+          <div className="h-36 w-full rounded-2xl bg-surface-container-high" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="h-20 rounded-xl bg-surface-container-high" />
+            <div className="h-20 rounded-xl bg-surface-container-high" />
+            <div className="h-20 rounded-xl bg-surface-container-high" />
+            <div className="h-20 rounded-xl bg-surface-container-high" />
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Main Exam Workspace Layout */}
       <div className="flex flex-col lg:flex-row flex-1 w-full max-w-7xl mx-auto px-4 lg:px-6 gap-6 mt-4">
         {/* Left Sidebar: Question Palette */}
@@ -620,6 +686,8 @@ export default function QuizTakingWorkspace({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </DoodleBackground>
   );

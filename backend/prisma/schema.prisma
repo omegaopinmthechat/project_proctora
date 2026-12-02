@@ -77,6 +77,20 @@ enum ProctorEventType {
   window_focus
   paste
   copy
+  fullscreen_enter
+  fullscreen_exit
+  fullscreen_unsupported
+  key_blocked
+  attempt_resumed
+}
+
+enum ProctorMode {
+  fullscreen
+  monitor_only
+}
+
+enum TerminationReason {
+  proctor_violation_limit
 }
 
 // ---------------------------------------------------------------------------
@@ -110,8 +124,9 @@ model User {
   refreshTokens RefreshToken[]
   notifications Notification[]
 
-  quizzes  Quiz[]    @relation("QuizOwner")
-  attempts Attempt[]
+  quizzes       Quiz[]         @relation("QuizOwner")
+  attempts      Attempt[]
+  attemptGrants AttemptGrant[]
 
   @@index([email])
 }
@@ -216,13 +231,16 @@ model Quiz {
   revision             Int           @default(1)
   publishedRevision    Int?
   currentVersionNumber Int?
+  proctoringEnabled    Boolean       @default(false)
+  maxViolations        Int?
   deleted              Boolean       @default(false)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
-  questions Question[]
-  versions  QuizVersion[]
-  attempts  Attempt[]
+  questions     Question[]
+  versions      QuizVersion[]
+  attempts      Attempt[]
+  attemptGrants AttemptGrant[]
 
   @@index([ownerId, deleted, status])
   @@index([listedPublicly, status, deleted])
@@ -271,8 +289,15 @@ model Attempt {
   submittedAt   DateTime?
   score         Int?
   maxScore      Int?
-  questionOrder Json          // string[] of question ids
-  optionOrders  Json          // { [questionId]: string[] of option ids }
+  questionOrder          Json               // string[] of question ids
+  optionOrders           Json               // { [questionId]: string[] of option ids }
+  proctorMode            ProctorMode?
+  maxViolations          Int?
+  violationCount         Int                @default(0)
+  lastCountedViolationAt DateTime?
+  terminationReason      TerminationReason?
+  proctorFlagged         Boolean            @default(false)
+  flagDismissedAt        DateTime?
 
   answers AttemptAnswer[]
   events  ProctorEvent[]
@@ -300,10 +325,27 @@ model ProctorEvent {
   attemptId        String
   attempt          Attempt          @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   type             ProctorEventType
+  clientEventId    String
+  detail           String?
+  counted          Boolean          @default(false)
   clientOccurredAt DateTime?
   createdAt        DateTime         @default(now())
 
+  @@unique([attemptId, clientEventId])
   @@index([attemptId, createdAt])
+}
+
+model AttemptGrant {
+  id            String   @id @default(uuid())
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  extraAttempts Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([quizId, userId])
 }
 
 model IdempotencyKey {

@@ -12,12 +12,34 @@ import {
   type BuilderQuestionInput,
   type BuilderSettingsInput,
   type ValidationIssue,
+  DEFAULT_MAX_VIOLATIONS,
+  MAX_VIOLATIONS_MAX,
+  MAX_VIOLATIONS_MIN,
   OPTIONS_PER_QUESTION,
   parseCsvList,
   validateQuestions,
   validateQuizBuilder,
   validateSettings,
 } from "../../lib/quizValidation";
+
+function formatBuilderApiError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (Array.isArray(err.details) && err.details.length > 0) {
+    const items = err.details
+      .map((d) => {
+        if (d && typeof d === "object" && "message" in d) {
+          const path = "path" in d && d.path ? `${String(d.path)}: ` : "";
+          return `${path}${String((d as { message: unknown }).message)}`;
+        }
+        return "";
+      })
+      .filter(Boolean);
+    if (items.length > 0) {
+      return `${err.message} (${items.join("; ")})`;
+    }
+  }
+  return err.message;
+}
 
 function createBlankQuestion(): BuilderQuestionInput {
   return {
@@ -60,6 +82,8 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
       listedPublicly: false,
       allowedEmailDomainsText: "",
       allowedEmailsText: "",
+      proctoringEnabled: false,
+      maxViolations: String(DEFAULT_MAX_VIOLATIONS),
     };
   }
 
@@ -81,6 +105,11 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
     listedPublicly: quiz.listedPublicly,
     allowedEmailDomainsText: quiz.allowedEmailDomains.join(", "),
     allowedEmailsText: quiz.allowedEmails.join(", "),
+    proctoringEnabled: quiz.proctoringEnabled,
+    maxViolations:
+      quiz.maxViolations !== null
+        ? String(quiz.maxViolations)
+        : String(DEFAULT_MAX_VIOLATIONS),
   };
 }
 
@@ -168,6 +197,10 @@ export default function QuizBuilder({
       listedPublicly: settings.listedPublicly,
       allowedEmailDomains,
       allowedEmails,
+      proctoringEnabled: settings.proctoringEnabled,
+      ...(settings.proctoringEnabled
+        ? { maxViolations: Number(settings.maxViolations.trim()) }
+        : {}),
     };
     return payload;
   };
@@ -237,9 +270,7 @@ export default function QuizBuilder({
       );
       router.push(`/dashboard/quizzes/${created.id}/preview`);
     } catch (err) {
-      setServerError(
-        err instanceof ApiError ? err.message : "Failed to save quiz draft.",
-      );
+      setServerError(formatBuilderApiError(err, "Failed to save quiz draft."));
     } finally {
       setSaving(false);
     }
@@ -268,7 +299,7 @@ export default function QuizBuilder({
       if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
         setRevisionConflict(true);
       } else {
-        setServerError(err instanceof ApiError ? err.message : "Failed to save settings.");
+        setServerError(formatBuilderApiError(err, "Failed to save settings."));
       }
     } finally {
       setSaving(false);
@@ -792,6 +823,56 @@ export default function QuizBuilder({
               </div>
             </div>
 
+            {/* Proctoring (live setting — applies without re-publish) */}
+            <div className="p-4 rounded-2xl bg-surface-container border-2 border-on-surface space-y-3">
+              <label className="flex items-center gap-2 cursor-pointer font-label-md">
+                <input
+                  id="quiz-proctoring-enabled"
+                  type="checkbox"
+                  checked={settings.proctoringEnabled}
+                  onChange={(e) => {
+                    const nextEnabled = e.target.checked;
+                    invalidateDraftKey();
+                    setSettings((prev) => ({
+                      ...prev,
+                      proctoringEnabled: nextEnabled,
+                      maxViolations:
+                        nextEnabled && !prev.maxViolations.trim()
+                          ? String(DEFAULT_MAX_VIOLATIONS)
+                          : prev.maxViolations,
+                    }));
+                  }}
+                  className="w-4 h-4 accent-[#5003C0]"
+                />
+                <span>Enable Proctoring (fullscreen, shortcut &amp; focus monitoring)</span>
+              </label>
+
+              {settings.proctoringEnabled && (
+                <div className="pl-6 space-y-2">
+                  <div>
+                    <label htmlFor="quiz-max-violations" className="block font-label-sm mb-1">
+                      Maximum Allowed Warnings ({MAX_VIOLATIONS_MIN}–{MAX_VIOLATIONS_MAX})
+                    </label>
+                    <input
+                      id="quiz-max-violations"
+                      type="number"
+                      min={MAX_VIOLATIONS_MIN}
+                      max={MAX_VIOLATIONS_MAX}
+                      step={1}
+                      value={settings.maxViolations}
+                      onChange={(e) => updateSettings("maxViolations", e.target.value)}
+                      className="w-full max-w-xs px-3 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
+                    />
+                  </div>
+                  <p className="font-body-sm text-on-surface-variant">
+                    Warnings 1–N show an alert overlay; violation N+1 submits the attempt
+                    automatically. Updating proctoring takes effect immediately without
+                    re-publishing.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               {isEditMode && (
                 <button
@@ -1058,6 +1139,12 @@ export default function QuizBuilder({
               </div>
               <div>
                 <strong>Public Listing:</strong> {settings.listedPublicly ? "Yes" : "No"}
+              </div>
+              <div>
+                <strong>Proctoring:</strong>{" "}
+                {settings.proctoringEnabled
+                  ? `Enabled (${settings.maxViolations} max warnings)`
+                  : "Off"}
               </div>
               <div>
                 <strong>Shuffle:</strong>{" "}

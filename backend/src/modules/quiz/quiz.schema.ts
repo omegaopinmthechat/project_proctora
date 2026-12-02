@@ -75,6 +75,8 @@ const SettingsBase = z
     listedPublicly: z.boolean().optional(),
     allowedEmailDomains: z.array(z.string()).optional(),
     allowedEmails: z.array(z.email()).optional(),
+    proctoringEnabled: z.boolean().optional(),
+    maxViolations: z.number().int().optional(),
   })
   .strict();
 

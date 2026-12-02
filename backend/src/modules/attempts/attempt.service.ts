@@ -8,14 +8,19 @@ import {
   QuizValidationError,
 } from "../quiz/quiz.errors.js";
 import { NotFoundError } from "../../core/errors/index.js";
+import type { ProctorEventType } from "./proctorRules.js";
 
 type LoadedAttempt = NonNullable<Awaited<ReturnType<AttemptRepository["findByIdForUser"]>>>;
 
 export class AttemptService {
   private attemptRepo = new AttemptRepository();
 
-  async startAttempt(quizId: string, userId: string) {
-    return this.attemptRepo.startOrResumeAttempt(quizId, userId);
+  async startAttempt(
+    quizId: string,
+    userId: string,
+    body: { fullscreenSupported?: boolean; proctoringAcknowledged?: boolean } = {},
+  ) {
+    return this.attemptRepo.startOrResumeAttempt(quizId, userId, body);
   }
 
   /**
@@ -155,16 +160,14 @@ export class AttemptService {
   async addProctorEvent(
     attemptId: string,
     userId: string,
-    type: "tab_hidden" | "tab_visible" | "window_blur" | "window_focus" | "paste" | "copy",
-    clientOccurredAt?: Date,
+    input: {
+      eventId?: string;
+      type: ProctorEventType;
+      detail?: string;
+      clientOccurredAt?: Date;
+    },
   ) {
-    const attempt = await this.getAttempt(attemptId, userId);
-    if (attempt.status !== "in_progress") {
-      throw new AttemptNotActiveError();
-    }
-
-    await this.attemptRepo.addProctorEvent(attemptId, type, clientOccurredAt);
-    return { recorded: true };
+    return this.attemptRepo.recordProctorEvent(attemptId, userId, input);
   }
 
   /**
@@ -215,6 +218,14 @@ export class AttemptService {
       expiresAt: attempt.expiresAt?.toISOString() ?? null,
       serverNow: new Date().toISOString(),
       ...(resumed !== undefined ? { resumed } : {}),
+      proctor:
+        attempt.proctorMode !== null && attempt.maxViolations !== null
+          ? {
+              mode: attempt.proctorMode,
+              violationCount: attempt.violationCount,
+              maxViolations: attempt.maxViolations,
+            }
+          : null,
       questions: orderedQuestions,
       answers,
     };
@@ -235,6 +246,7 @@ export class AttemptService {
       maxScore: attempt.maxScore ?? 0,
       submittedAt: attempt.submittedAt!.toISOString(),
       resultDisplay: snapshot.settings.resultDisplay,
+      terminationReason: attempt.terminationReason ?? null,
     };
 
     if (snapshot.settings.resultDisplay === "score_only") {

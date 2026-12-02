@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -93,7 +94,7 @@ export default function DashboardPage() {
         <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center px-6 py-16 text-center max-w-2xl mx-auto">
 
           {/* Animated SVG Mascot */}
-          <div className="w-full max-w-[440px] h-[340px] flex items-center justify-center mb-8">
+          <div className="w-full max-w-110 h-85 flex items-center justify-center mb-8">
             <DashboardMascot />
           </div>
 
@@ -150,13 +151,13 @@ export default function DashboardPage() {
                 : notifyStatus === "error" ? "Error, try again" 
                 : "Notify me when ready"}
             </button>
-            <a
+            <Link
               href="/"
               className="font-label-md text-label-md px-6 py-3 rounded-full border-2 border-on-surface bg-surface text-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all flex items-center gap-2"
             >
               <span className="material-symbols-outlined text-[18px]">arrow_back</span>
               Back to Home
-            </a>
+            </Link>
           </div>
 
           {/* User info card */}
@@ -166,9 +167,11 @@ export default function DashboardPage() {
             </p>
             <div className="flex items-center gap-3">
               {user?.pictureUrl ? (
-                <img
+                <Image
                   src={user.pictureUrl}
                   alt={displayName}
+                  width={40}
+                  height={40}
                   className="w-10 h-10 rounded-full object-cover border-2 border-on-surface"
                 />
               ) : (

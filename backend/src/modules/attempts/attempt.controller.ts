@@ -4,18 +4,25 @@ import { validateBody } from "../../middleware/validate.js";
 import { buildMeta } from "../../core/utils/pagination.js";
 import {
   AutosaveAnswerBodySchema,
-  ProctorEventBodySchema,
   PaginationSchema,
 } from "../quiz/quiz.schema.js";
+import { ProctorEventsBodySchema, StartAttemptBodySchema } from "./proctor.schema.js";
 import { QuizValidationError } from "../quiz/quiz.errors.js";
 
 export class AttemptController {
   private service = new AttemptService();
 
   startAttempt: RequestHandler = async (req, res) => {
+    const rawBody = req.body === undefined ? {} : req.body;
+    const parsed = StartAttemptBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid start attempt body", parsed.error.issues);
+    }
+
     const { attempt, resumed } = await this.service.startAttempt(
       req.params.id as string,
       req.user!.id,
+      parsed.data,
     );
 
     const payload = this.service.buildTakerAttempt(attempt, resumed);
@@ -72,6 +79,7 @@ export class AttemptController {
         quizTitle: attempt.quiz.title,
         attemptNumber: attempt.attemptNumber,
         status: attempt.status,
+        terminationReason: attempt.terminationReason ?? null,
         ...(isFinalized ? { score: attempt.score, maxScore: attempt.maxScore } : {}),
         startedAt: attempt.startedAt.toISOString(),
         ...(attempt.submittedAt ? { submittedAt: attempt.submittedAt.toISOString() } : {}),
@@ -85,13 +93,24 @@ export class AttemptController {
   };
 
   addProctorEvent: RequestHandler = async (req, res) => {
+    const parsed = ProctorEventsBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid proctor event body", parsed.error.issues);
+    }
+
     const result = await this.service.addProctorEvent(
       req.params.attemptId as string,
       req.user!.id,
-      req.body.type,
-      req.body.clientOccurredAt ? new Date(req.body.clientOccurredAt) : undefined,
+      {
+        eventId: parsed.data.eventId,
+        type: parsed.data.type,
+        detail: parsed.data.detail,
+        clientOccurredAt: parsed.data.clientOccurredAt
+          ? new Date(parsed.data.clientOccurredAt)
+          : undefined,
+      },
     );
-    res.status(202).json({ data: result });
+    res.status(200).json({ data: result });
   };
 
   getResult: RequestHandler = async (req, res) => {
@@ -113,8 +132,5 @@ export const autosaveAnswerHandler = [
 ];
 export const submitAttemptHandler = attemptController.submitAttempt;
 export const listUserAttemptsHandler = attemptController.listUserAttempts;
-export const addProctorEventHandler = [
-  validateBody(ProctorEventBodySchema),
-  attemptController.addProctorEvent,
-];
+export const addProctorEventHandler = [attemptController.addProctorEvent];
 export const getResultHandler = attemptController.getResult;

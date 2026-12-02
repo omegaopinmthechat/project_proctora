@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { QuizAnalyticsService } from "./quiz.analytics.service.js";
 import { buildMeta } from "../../core/utils/pagination.js";
 import { PaginationSchema, StatsQuerySchema } from "./quiz.schema.js";
+import { ProctorReviewBodySchema } from "../attempts/proctor.schema.js";
 import { QuizValidationError } from "./quiz.errors.js";
 
 export class QuizAnalyticsController {
@@ -46,6 +47,19 @@ export class QuizAnalyticsController {
     );
     res.json({ data: stats });
   };
+
+  reviewProctorAttempt: RequestHandler = async (req, res) => {
+    const parsed = ProctorReviewBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid proctor review body", parsed.error.issues);
+    }
+    const detail = await this.service.reviewProctorAttempt(
+      req.params.id as string,
+      req.params.attemptId as string,
+      req.user!.id,
+    );
+    res.json({ data: detail });
+  };
 }
 
 export const quizAnalyticsController = new QuizAnalyticsController();
@@ -53,3 +67,4 @@ export const quizAnalyticsController = new QuizAnalyticsController();
 export const listQuizAttemptsHandler = quizAnalyticsController.listQuizAttempts;
 export const getQuizAttemptDetailHandler = quizAnalyticsController.getQuizAttemptDetail;
 export const getQuizStatsHandler = quizAnalyticsController.getQuizStats;
+export const reviewProctorAttemptHandler = quizAnalyticsController.reviewProctorAttempt;

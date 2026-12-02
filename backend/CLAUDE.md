@@ -8,6 +8,8 @@
 > **Authoritative rules live in [`.claude/rules/`](.claude/rules/README.md).** Read
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
+>
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts) and [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum).
 
 ---
 
@@ -224,6 +226,137 @@ pnpm db:studio           # prisma studio
 > **Files:** …
 > **Follow-ups:** …
 > ```
+
+### 2026-12-02 — PM10: Creator analytics UI (proctoring feature)
+
+**Type:** feature
+**What & why:** Updated `/dashboard/quizzes/[id]/results` with proctoring warning counts, `"Terminated by proctoring"` badges, forensic event timeline showing `counted` and `detail` (modeled on `proctorui_v1`), and the `"Dismiss flag and grant another attempt"` action behind `ConfirmDialog` with 409/404 handling.
+**AI decisions / fixes:**
+- Updated `CreatorQuizResultsPage` attempt table to display `violationCount / maxViolations`, `"Terminated by proctoring"`, and `"Flag dismissed"` badges.
+- Updated Attempt Detail modal to show proctor mode, warning counts, timeline nodes styled after `proctora_educator_integrity_review_override_center` (showing `Counted` vs `Not counted` and `ev.detail` monospace pill), and the review card rendering `"Dismiss flag and grant another attempt"` only when `proctorFlagged && !flagDismissedAt`, confirming via `ConfirmDialog` and displaying `flagDismissedAt` afterwards.
+- Mapped `PROCTOR_REVIEW_ALREADY_DONE` / `PROCTOR_REVIEW_NOT_APPLICABLE` (409) and non-owner 404s to explicit inline alerts.
+- Verified backend `pnpm typecheck` (0 errors), frontend `tsc --noEmit` (0 errors), and `npm run lint` (21 problems — 15 errors, 6 warnings, zero new issues over baseline).
+**Files:** `frontend/app/dashboard/quizzes/[id]/results/page.tsx`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** `PM11` remains `NOT STARTED` (`P12` frontend unit-test runner intentionally skipped by user).
+
+### 2026-12-02 — PM9: Taking-page integration (proctoring feature)
+
+**Type:** feature
+**What & why:** Created `ProctorBadge`, `ProctorOverlay`, and `TerminatedScreen` components aligned with `proctorui_v1` styling and `PROCTOR_SPEC.md` §6.4–§6.7 copy, integrated `useProctor` into the quiz-taking workspace and `/attempts/[attemptId]` route, and surfaced `terminationReason` on result and attempt-history pages.
+**AI decisions / fixes:**
+- `ProctorOverlay.tsx` adapts `proctora_in_exam_violation_warning_re_entry_gate` layout without webcam/Summon Proctor/Void items, keeps the live server countdown visible in its top header, shows `"Recording…"` until the server count arrives, and uses `100dvh` + `overscroll-none` + safe-area padding + `>=48px` `touch-manipulation` controls.
+- `QuizTakingWorkspace.tsx` unmounts all question/option DOM in `gate` and `warning` states and renders non-informative blurred placeholders while preserving React quiz progress and autosave timers.
+- `app/attempts/[attemptId]/page.tsx` gates legacy passive listeners strictly to non-proctored attempts (`attempt.proctor === null`), renders `TerminatedScreen` when `terminated`, and calls `proctor.releaseForFinish()` on submit/expiry prior to routing so listener removal precedes `exitAppFullscreen()`.
+- Verified `tsc --noEmit` (0 errors) and `npm run lint` (0 new issues over 21-problem baseline).
+**Files:** `frontend/components/proctor/ProctorBadge.tsx`, `frontend/components/proctor/ProctorOverlay.tsx`, `frontend/components/proctor/TerminatedScreen.tsx`, `frontend/components/quiz/QuizTakingWorkspace.tsx`, `frontend/app/attempts/[attemptId]/page.tsx`, `frontend/app/attempts/[attemptId]/result/page.tsx`, `frontend/app/dashboard/attempts/page.tsx`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM10 (creator analytics proctoring timeline, termination badge, and flag dismissal + grant UI).
+
+### 2026-12-02 — PM8: Builder settings UI & rules/acknowledgment screen (proctoring feature)
+
+**Type:** feature
+**What & why:** Added the live Proctoring toggle + `maxViolations` field (`1–10`, prefilled `3`) in `QuizBuilder`, created `RulesScreen.tsx` modeled on `proctorui_v1` with §6.7 copy and single acknowledgment checkbox, and wired `/q/[slug]/page.tsx` to request fullscreen synchronously before starting proctored attempts.
+**AI decisions / fixes:**
+- Extended `BuilderSettingsInput` and `validateSettings` in `quizValidation.ts`; when `proctoringEnabled` is off, `maxViolations` is omitted from payloads (`QuizBuilder.tsx`). Live settings save directly on edit without re-publishing.
+- Created `frontend/components/proctor/RulesScreen.tsx` matching `proctorui_v1` layout/tokens while stripping webcam/WebSocket/extra-checkbox items and rendering §6.7 rules, strike limit, unsupported-device notice (`useSyncExternalStore` over `isFullscreenSupported()`), and `"I understand and agree."` checkbox.
+- Updated `frontend/app/q/[slug]/page.tsx` to preserve bodyless `startAttempt` on non-proctored quizzes and run `requestAppFullscreen()` → `startAttempt(..., { fullscreenSupported, proctoringAcknowledged: true })` → `markProctorStartHandoff` on proctored quizzes.
+- Verified `tsc --noEmit` (0 errors) and `npm run lint` (0 new issues over 21-problem baseline).
+**Files:** `frontend/lib/quizValidation.ts`, `frontend/components/quiz/QuizBuilder.tsx`, `frontend/components/proctor/RulesScreen.tsx`, `frontend/app/q/[slug]/page.tsx`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM9 (taking-page integration with `ProctorBadge`, `ProctorOverlay`, `TerminatedScreen`, and `terminationReason` display).
+
+### 2026-12-02 — PM7: Frontend proctor core library (proctoring feature)
+
+**Type:** feature
+**What & why:** Added `keepalive` support to `frontend/lib/api.ts`, updated typed payloads and `quizCreatorApi` / `quizTakerApi` for all PM3–PM6 contracts, and implemented `frontend/lib/proctor/{fullscreen,keyGuard,wakeLock,reporter,useProctor}.ts`.
+**AI decisions / fixes:**
+- `fullscreen.ts`: detects standard + `webkit` fullscreen support, calls `requestFullscreen({ navigationUI: "hide" })` synchronously inside tap handlers, exits cleanly, and manages `sessionStorage` Start-tap handoff flags (with a 1500ms in-memory grace window for StrictMode double-mounts).
+- `keyGuard.ts`: classifies `function`, `ctrl_meta`, `alt`, and `printscreen` keys per §4.3/P11, ignores repeats and bare modifiers, allows unmodified `Tab`/`Enter`/`Space`/arrows, re-requests fullscreen synchronously in Q18 cases, and deduplicates `PrintScreen` keydown/keyup.
+- `reporter.ts`: single-in-flight FIFO queue using `quizTakerApi.recordEvent` (only `lib/api.ts` calls `fetch`), reuses `eventId` across `1s / 2s / 4s / 8s / 10s` retries, stops & notifies on 409 `ATTEMPT_NOT_ACTIVE`/`ATTEMPT_EXPIRED`, and flushes with `keepalive: true` on `hidden` / `pagehide`.
+- `wakeLock.ts` & `useProctor.ts`: silent Wake Lock lifecycle + §6.4 state machine (`inert | gate | running | warning | terminated`), removing listeners before `exitAppFullscreen()`.
+- Verified `tsc --noEmit` (0 errors) and `npm run lint` (0 new errors/warnings; baseline 21 problems unchanged, 0 issues in touched files).
+**Files:** `frontend/lib/api.ts`, `frontend/lib/types.ts`, `frontend/lib/quizApi.ts`, `frontend/lib/proctor/fullscreen.ts`, `frontend/lib/proctor/keyGuard.ts`, `frontend/lib/proctor/wakeLock.ts`, `frontend/lib/proctor/reporter.ts`, `frontend/lib/proctor/useProctor.ts`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM8 (QuizBuilder proctoring settings + RulesScreen on `/q/[slug]`).
+
+### 2026-12-02 — PM6: Results, creator fields & review/grant API (proctoring feature)
+
+**Type:** feature
+**What & why:** Added `terminationReason` to taker results and attempt history, added proctoring counters/flags and `events` timeline (`counted`, `detail`) to creator list & detail analytics, implemented `POST /api/quizzes/:id/attempts/:attemptId/proctor-review` to dismiss flags and grant an extra attempt, and made `startAttempt` and `getQuizBySlug` grant-aware.
+**AI decisions / fixes:**
+- Added `ProctorReviewNotApplicableError` (409 `PROCTOR_REVIEW_NOT_APPLICABLE`) and `ProctorReviewAlreadyDoneError` (409 `PROCTOR_REVIEW_ALREADY_DONE`) in `quiz.errors.ts`.
+- Updated `QuizAnalyticsRepository.dismissFlagAndGrantAttempt` to verify quiz ownership (`404` for non-owners), row-lock the attempt (`FOR UPDATE`, `404` if not in quiz), enforce `proctorFlagged = true` and `flagDismissedAt = null`, stamp `flagDismissedAt`, and upsert `AttemptGrant` (`extraAttempts + 1`) only when `quiz.maxAttempts !== null`.
+- Wired `POST /api/quizzes/:id/attempts/:attemptId/proctor-review` under `quizWriteLimit` with `ProctorReviewBodySchema` (`422` validation); `QuizAnalyticsService.getQuizAttemptDetail` emits both `events` (§5.5) and `proctorEvents` (backward-compatible until PM10) with `detail` & `counted`.
+- Updated `AttemptRepository.startOrResumeAttempt` and `QuizDiscoveryService.getQuizBySlug` (`maxAttempts`, `canStart`) to compute `allowedAttempts = maxAttempts + (AttemptGrant.extraAttempts ?? 0)`.
+- Updated `tests/postman/postman_collection.json` and verified `pnpm typecheck` passes cleanly.
+**Files:** `backend/src/modules/quiz/quiz.errors.ts`, `backend/src/modules/attempts/attempt.service.ts`, `backend/src/modules/attempts/attempt.controller.ts`, `backend/src/modules/attempts/attempt.repository.ts`, `backend/src/modules/quiz/quiz.discovery.repository.ts`, `backend/src/modules/quiz/quiz.discovery.service.ts`, `backend/src/modules/quiz/quiz.analytics.repository.ts`, `backend/src/modules/quiz/quiz.analytics.service.ts`, `backend/src/modules/quiz/quiz.analytics.controller.ts`, `backend/src/modules/quiz/quiz.routes.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM7 (frontend proctor core library).
+
+### 2026-12-02 — PM5: Violation reporting & termination API (proctoring feature)
+
+**Type:** feature
+**What & why:** Replaced `POST /api/attempts/:attemptId/events` with row-locked transactional processing supporting `eventId` idempotency, mode-specific counting and 2s coalescing (`proctorRules`), auto-submit termination on `(maxViolations + 1)`th violation, and the HTTP 200 response shape from §5.2.
+**AI decisions / fixes:**
+- Validated bodies with `ProctorEventsBodySchema` (`QuizValidationError` 422 on invalid/missing/extra `detail` or invalid UUIDs) and required `eventId` inside the transaction only when `attempt.proctorMode !== null` (`eventId` remains optional for non-proctored attempts).
+- Acquired `SELECT id FROM "Attempt" ... FOR UPDATE` inside `prisma.$transaction`, checked lazy expiry and `status !== 'in_progress'` first (returning tagged outcomes so expiry commits aren't rolled back before throwing `409 ATTEMPT_EXPIRED` / `ATTEMPT_NOT_ACTIVE`), checked `ProctorEvent` `(attemptId, clientEventId)` uniqueness for `duplicate: true`, evaluated `classifyDetail` / `isCountable` / `shouldCount`, incremented `violationCount` and `lastCountedViolationAt`, inserted append-only `ProctorEvent`, and finalized via shared `finalizeAttemptInTx` (`WHERE status = 'in_progress'`, `terminationReason = 'proctor_violation_limit'`, `proctorFlagged = true`) when `shouldTerminate` holds.
+- Updated `AttemptController.addProctorEvent` to return HTTP `200`, updated `tests/postman/postman_collection.json`, and verified `pnpm typecheck` passes cleanly.
+**Files:** `backend/src/modules/attempts/attempt.controller.ts`, `backend/src/modules/attempts/attempt.service.ts`, `backend/src/modules/attempts/attempt.repository.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM6 (result/history/creator payload fields, `proctor-review` route, and grant-aware attempt limits).
+
+### 2026-12-02 — PM4: Attempt start & payload changes (proctoring feature)
+
+**Type:** feature
+**What & why:** Updated `POST /api/quizzes/:id/attempts` to validate `StartAttemptBodySchema` against `Quiz.proctoringEnabled`, capture `proctorMode` (`fullscreen` / `monitor_only`) and `maxViolations` on attempt creation (leaving resumed attempts unchanged), and added `TakerAttempt.proctor` to active attempt payloads.
+**AI decisions / fixes:**
+- Validated `req.body ?? {}` in `AttemptController.startAttempt` using `StartAttemptBodySchema` (`422 VALIDATION_ERROR` via `QuizValidationError`), keeping empty POST requests working for non-proctored quizzes.
+- Enforced inside `AttemptRepository.startOrResumeAttempt` that proctored quizzes require `fullscreenSupported` and `proctoringAcknowledged: true` (`422`) while non-proctored quizzes forbid those fields (`422`), captured `proctorMode` & `maxViolations` only on `tx.attempt.create`, and returned existing resumed attempts without recomputing mode/counters.
+- Added `proctor: { mode, violationCount, maxViolations } | null` to `AttemptService.buildTakerAttempt` with no events or flag fields exposed.
+- Updated `tests/postman/postman_collection.json` (`Start or Resume Attempt (Proctored)`) and verified `pnpm typecheck` passes.
+**Files:** `backend/src/modules/attempts/attempt.controller.ts`, `backend/src/modules/attempts/attempt.service.ts`, `backend/src/modules/attempts/attempt.repository.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM5 (`POST /api/attempts/:attemptId/events` violation reporting, coalescing, idempotency, and termination).
+
+### 2026-12-02 — PM3: Quiz proctoring settings API (proctoring feature)
+
+**Type:** feature
+**What & why:** Added `proctoringEnabled` and `maxViolations` to quiz authoring create/patch/list/get flows with merged-state 422 validation, and added `proctored` / `maxViolations` to `TakerQuizInfo`.
+**AI decisions / fixes:**
+- Added optional `proctoringEnabled` and `maxViolations` to `SettingsBase` in `quiz.schema.ts` and validated the merged state (stored settings + patch body) in `QuizService` via `resolveProctorSettings`, throwing `QuizValidationError` (422) if `maxViolations` is missing or outside `[MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX]` when enabled, or present when disabled, and clearing `maxViolations = null` whenever `proctoringEnabled` is set to `false`.
+- Kept `proctoringEnabled` / `maxViolations` as live fields (outside `QuizVersion.snapshot`); `PATCH` checks optimistic concurrency via `assertRevision` and increments `revision`, matching access fields (`listedPublicly`, allow-lists) on `hasUnpublishedChanges`.
+- Extended `QuizRepository.listForOwner` and `QuizDiscoveryRepository.findPublishedBySlug` / `QuizDiscoveryService.getQuizBySlug` (`proctored`, `maxViolations`).
+- Updated `tests/postman/postman_collection.json` with proctoring update coverage and `pnpm typecheck` passes cleanly.
+**Files:** `backend/src/modules/quiz/quiz.schema.ts`, `backend/src/modules/quiz/quiz.repository.ts`, `backend/src/modules/quiz/quiz.service.ts`, `backend/src/modules/quiz/quiz.discovery.repository.ts`, `backend/src/modules/quiz/quiz.discovery.service.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM4 (attempt start & `TakerAttempt.proctor` payload changes).
+
+### 2026-12-02 — PM2: Proctor rules, constants & schemas (proctoring feature)
+
+**Type:** feature
+**What & why:** Implemented pure proctoring rule helpers, shared proctoring constants, and strict Zod request validation schemas under `src/modules/attempts/`.
+**AI decisions / fixes:**
+- Defined `MAX_VIOLATIONS_MIN = 1`, `MAX_VIOLATIONS_MAX = 10`, `DEFAULT_MAX_VIOLATIONS = 3`, `VIOLATION_COALESCE_MS = 2000`, `PROCTOR_DETAIL_REGEX`, `PROCTOR_EVENT_TYPES`, and `PROCTOR_MODES` in `proctor.constants.ts`.
+- Implemented pure functions in `proctorRules.ts` (`classifyDetail`, `isCountable`, `shouldCount`, `shouldTerminate`) with zero Express/Prisma imports, enforcing the §4.2 countability matrix across `fullscreen` and `fallback` modes and inclusive boundary behavior on `VIOLATION_COALESCE_MS`.
+- Added strict Zod schemas (`ProctorEventsBodySchema`, `StartAttemptBodySchema`, `ProctorReviewBodySchema`, `MaxViolationsValueSchema`) in `proctor.schema.ts`.
+- Verified `pnpm typecheck` passes with 0 errors.
+**Files:** `backend/src/modules/attempts/proctor.constants.ts`, `backend/src/modules/attempts/proctorRules.ts`, `backend/src/modules/attempts/proctor.schema.ts`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM3 (quiz proctoring settings API).
+
+### 2026-12-02 — PM1: Prisma schema & migration (proctoring feature)
+
+**Type:** feature
+**What & why:** Added proctoring enums (`ProctorMode`, `TerminationReason`, extended `ProctorEventType`), fields on `Quiz`, `Attempt`, `ProctorEvent`, and the `AttemptGrant` table to `prisma/schema.prisma`, migrated the database, and regenerated the Prisma client.
+**AI decisions / fixes:**
+- Created `prisma/migrations/20261202192500_proctor_service/migration.sql` extending `ProctorEventType` via `ALTER TYPE ... ADD VALUE` without referencing the new values in the same migration, backfilling existing `ProctorEvent.clientEventId` rows with `gen_random_uuid()::text` before adding `NOT NULL` and `ProctorEvent_attemptId_clientEventId_key`, and adding `AttemptGrant` with `User` / `Quiz` relations.
+- Updated `AttemptRepository.addProctorEvent` to pass `clientEventId: randomUUID()` so existing event logging compiles with the new schema until PM5.
+- Verified `pnpm db:migrate:deploy`, `pnpm db:generate`, `prisma migrate status`, and `pnpm typecheck` all pass with 0 errors.
+**Files:** `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261202192500_proctor_service/migration.sql`, `backend/src/modules/attempts/attempt.repository.ts`, `workflows/ai/PROCTOR_SPEC.md`.
+**Follow-ups:** Proceed to PM2 (pure proctor rules, constants, and Zod schemas).
+
+### 2026-12-02 — PM0: Proctoring discovery, baseline & QUIZ_SPEC amendments (proctoring feature)
+
+**Type:** docs
+**What & why:** Executed PM0 of `workflows/ai/PROCTOR_SPEC.md`. Recorded baseline backend/frontend typecheck & lint results, applied amendments A1–A14 to `quiz_service.md`, updated M0–M3 DONE dates per P13 (`2026-12-01` / `2026-12-02`), and recorded confirmed decisions P1–P11, P13, P14 (`P12` remains OPEN/skipped).
+**AI decisions / fixes:**
+- Baseline recorded: backend `pnpm typecheck` passes (0 errors); frontend `tsc --noEmit` passes (0 errors); frontend `npm run lint` baseline has 21 problems (15 errors, 6 warnings) in existing M4–M12 code.
+- Verified `PATCH /api/quizzes/:id` increments `revision`, so live access-field mutations flip `hasUnpublishedChanges` to `true`.
+- Applied A1–A14 pointers to `workflows/ai/quiz_service.md` without altering M4–M12 statuses.
+**Files:** `workflows/ai/PROCTOR_SPEC.md`, `workflows/ai/quiz_service.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to PM1 (Prisma schema & migration for proctoring).
 
 ### 2026-12-02 — M10, M11 & M12: Quiz builder, preview, taker flow & creator analytics UI (quiz feature)
 

@@ -3,6 +3,24 @@ import { AttemptService } from "../attempts/attempt.service.js";
 import type { Snapshot } from "./snapshot.js";
 import { NotFoundError } from "../../core/errors/index.js";
 
+function formatCreatorProctorFields(a: {
+  proctorMode: string | null;
+  violationCount: number;
+  maxViolations: number | null;
+  proctorFlagged: boolean;
+  terminationReason: string | null;
+  flagDismissedAt: Date | null;
+}) {
+  return {
+    proctorMode: a.proctorMode,
+    violationCount: a.violationCount,
+    maxViolations: a.maxViolations,
+    proctorFlagged: a.proctorFlagged,
+    terminationReason: a.terminationReason,
+    flagDismissedAt: a.flagDismissedAt?.toISOString() ?? null,
+  };
+}
+
 export class QuizAnalyticsService {
   private repository = new QuizAnalyticsRepository();
   private attemptService = new AttemptService();
@@ -35,6 +53,7 @@ export class QuizAnalyticsService {
       maxScore: a.maxScore,
       startedAt: a.startedAt.toISOString(),
       submittedAt: a.submittedAt?.toISOString() ?? null,
+      ...formatCreatorProctorFields(a),
     }));
 
     return { attempts: data, total };
@@ -98,6 +117,15 @@ export class QuizAnalyticsService {
         };
       });
 
+    const formattedEvents = attempt.events.map((e) => ({
+      id: e.id,
+      type: e.type,
+      detail: e.detail,
+      counted: e.counted,
+      clientOccurredAt: e.clientOccurredAt?.toISOString() ?? null,
+      createdAt: e.createdAt.toISOString(),
+    }));
+
     return {
       attemptId: attempt.id,
       quizId: attempt.quizId,
@@ -112,15 +140,17 @@ export class QuizAnalyticsService {
       startedAt: attempt.startedAt.toISOString(),
       expiresAt: attempt.expiresAt?.toISOString() ?? null,
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      ...formatCreatorProctorFields(attempt),
       resultDisplay: snapshot.settings.resultDisplay,
       questions,
-      proctorEvents: attempt.events.map((e) => ({
-        id: e.id,
-        type: e.type,
-        clientOccurredAt: e.clientOccurredAt?.toISOString() ?? null,
-        createdAt: e.createdAt.toISOString(),
-      })),
+      events: formattedEvents,
+      proctorEvents: formattedEvents,
     };
+  }
+
+  async reviewProctorAttempt(quizId: string, attemptId: string, ownerId: string) {
+    await this.repository.dismissFlagAndGrantAttempt(quizId, attemptId, ownerId);
+    return this.getQuizAttemptDetail(quizId, attemptId, ownerId);
   }
 
   async getQuizStats(quizId: string, ownerId: string, requestedVersionNumber?: number) {

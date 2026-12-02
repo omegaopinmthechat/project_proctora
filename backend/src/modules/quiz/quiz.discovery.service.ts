@@ -39,7 +39,12 @@ export class QuizDiscoveryService {
       }
     }
 
-    const attemptsUsed = await this.repository.countUserAttempts(quiz.id, viewerId);
+    const [attemptsUsed, grant] = await Promise.all([
+      this.repository.countUserAttempts(quiz.id, viewerId),
+      this.repository.findUserAttemptGrant(quiz.id, viewerId),
+    ]);
+    const allowedAttempts =
+      quiz.maxAttempts !== null ? quiz.maxAttempts + (grant?.extraAttempts ?? 0) : null;
     const opensAt = quiz.opensAt ? new Date(quiz.opensAt) : null;
     const closesAt = quiz.closesAt ? new Date(quiz.closesAt) : null;
 
@@ -54,7 +59,7 @@ export class QuizDiscoveryService {
       blockedReason = "QUIZ_CLOSED";
     } else if (activeAttempt) {
       canStart = true;
-    } else if (quiz.maxAttempts !== null && attemptsUsed >= quiz.maxAttempts) {
+    } else if (allowedAttempts !== null && attemptsUsed >= allowedAttempts) {
       canStart = false;
       blockedReason = "MAX_ATTEMPTS_REACHED";
     }
@@ -70,7 +75,9 @@ export class QuizDiscoveryService {
       durationSeconds: quiz.durationSeconds,
       opensAt: quiz.opensAt,
       closesAt: quiz.closesAt,
-      maxAttempts: quiz.maxAttempts,
+      maxAttempts: allowedAttempts,
+      proctored: quiz.proctoringEnabled,
+      maxViolations: quiz.proctoringEnabled ? quiz.maxViolations : null,
       questionCount: quiz._count.questions,
       attemptsUsed,
       hasActiveAttempt: Boolean(activeAttempt),

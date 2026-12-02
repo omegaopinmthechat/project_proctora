@@ -95,6 +95,26 @@ export default function AttemptResultPage() {
                 </div>
               </div>
 
+              {result.terminationReason === "proctor_violation_limit" && (
+                <div
+                  role="alert"
+                  className="bg-tertiary-container text-on-tertiary-container border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 flex items-start gap-3"
+                >
+                  <span className="material-symbols-outlined text-2xl text-tertiary shrink-0">
+                    gavel
+                  </span>
+                  <div className="space-y-1">
+                    <p className="font-label-md font-bold uppercase tracking-wider">
+                      Terminated by proctoring
+                    </p>
+                    <p className="font-body-md">
+                      Your quiz was submitted automatically because you exceeded the allowed
+                      number of warnings.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {result.resultDisplay === "score_only" && (
                 <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-6 font-body-md text-on-surface-variant">
                   This quiz is configured as <strong>Score Only</strong>. Detailed question

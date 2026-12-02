@@ -6,6 +6,9 @@ export const OPTIONS_PER_QUESTION = 4;
 export const SINGLE_CORRECT_COUNT = 1;
 export const MULTI_MIN_CORRECT = 1;
 export const MULTI_MAX_CORRECT = 3;
+export const MAX_VIOLATIONS_MIN = 1;
+export const MAX_VIOLATIONS_MAX = 10;
+export const DEFAULT_MAX_VIOLATIONS = 3;
 
 export interface BuilderOptionInput {
   text: string;
@@ -38,6 +41,8 @@ export interface BuilderSettingsInput {
   listedPublicly: boolean;
   allowedEmailDomainsText: string;
   allowedEmailsText: string;
+  proctoringEnabled: boolean;
+  maxViolations: string;
 }
 
 export interface ValidationIssue {
@@ -138,6 +143,30 @@ export function validateSettings(settings: BuilderSettingsInput): ValidationIssu
         fieldId: "quiz-emails",
         message: `Invalid invited email: "${em}".`,
       });
+    }
+  }
+
+  if (settings.proctoringEnabled) {
+    const trimmedMax = settings.maxViolations.trim();
+    if (!trimmedMax) {
+      issues.push({
+        step: 1,
+        fieldId: "quiz-max-violations",
+        message: "Max violations is required when proctoring is enabled.",
+      });
+    } else {
+      const parsedMax = Number(trimmedMax);
+      if (
+        !Number.isInteger(parsedMax) ||
+        parsedMax < MAX_VIOLATIONS_MIN ||
+        parsedMax > MAX_VIOLATIONS_MAX
+      ) {
+        issues.push({
+          step: 1,
+          fieldId: "quiz-max-violations",
+          message: `Max violations must be a whole number between ${MAX_VIOLATIONS_MIN} and ${MAX_VIOLATIONS_MAX}.`,
+        });
+      }
     }
   }
 
