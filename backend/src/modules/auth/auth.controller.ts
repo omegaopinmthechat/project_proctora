@@ -1,5 +1,5 @@
-import type { RequestHandler } from "express";
-import { env } from "../../config/env.js";
+import type { CookieOptions, RequestHandler } from "express";
+import { env, isProduction } from "../../config/env.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import * as authService from "./auth.service.js";
 import type { GoogleProfile } from "./auth.types.js";
@@ -10,49 +10,42 @@ import type { GoogleProfile } from "./auth.types.js";
 const REFRESH_COOKIE = "refresh_token";
 const SESSION_COOKIE = "proctora_session";
 
-/**
- * Set the HttpOnly refresh token cookie. The cookie is:
- *  - HttpOnly (JS cannot read it)
- *  - SameSite=Strict (not sent on cross-site navigations)
- *  - Secure in production (HTTPS only)
- *  - Path=/api/auth so browsers only send it to auth endpoints
- */
-function setRefreshCookie(res: import("express").Response, token: string): void {
-  res.cookie(REFRESH_COOKIE, token, {
+function buildAuthCookieOptions(path: string, includeDomain = false): CookieOptions {
+  const sameSite = env.COOKIE_SAME_SITE;
+  const secure = env.COOKIE_SECURE || sameSite === "none" || isProduction;
+  return {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: "strict",
+    secure,
+    sameSite,
     maxAge: env.REFRESH_COOKIE_MAX_AGE * 1000, // ms
-    path: "/api/auth",
-  });
+    path,
+    ...(includeDomain && env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+  };
+}
+
+/** Set the HttpOnly refresh token cookie on `/api/auth`. */
+function setRefreshCookie(res: import("express").Response, token: string): void {
+  res.cookie(REFRESH_COOKIE, token, buildAuthCookieOptions("/api/auth"));
 }
 
 /**
  * Set the O11 presence-only session flag cookie (no secrets) on path `/`
- * so Next.js middleware can gate protected routes server-side.
+ * so same-site Next.js middleware can gate protected routes server-side.
  */
 function setSessionCookie(res: import("express").Response): void {
-  res.cookie(SESSION_COOKIE, "1", {
-    httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: env.COOKIE_SAME_SITE,
-    maxAge: env.REFRESH_COOKIE_MAX_AGE * 1000,
-    path: "/",
-    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
-  });
+  res.cookie(SESSION_COOKIE, "1", buildAuthCookieOptions("/", true));
 }
 
 /** Clear the refresh token cookie on logout. */
 function clearRefreshCookie(res: import("express").Response): void {
-  res.clearCookie(REFRESH_COOKIE, { path: "/api/auth" });
+  const { maxAge: _maxAge, ...rest } = buildAuthCookieOptions("/api/auth");
+  res.clearCookie(REFRESH_COOKIE, rest);
 }
 
 /** Clear the O11 presence cookie on logout. */
 function clearSessionCookie(res: import("express").Response): void {
-  res.clearCookie(SESSION_COOKIE, {
-    path: "/",
-    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
-  });
+  const { maxAge: _maxAge, ...rest } = buildAuthCookieOptions("/", true);
+  res.clearCookie(SESSION_COOKIE, rest);
 }
 
 // ── Controllers ────────────────────────────────────────────────────────────
@@ -172,7 +165,7 @@ export const googleCallback: RequestHandler = async (req, res) => {
 
   // Redirect to the frontend dashboard. Pass the access token in the URL
   // fragment (#) — never sent to the server but readable by JS.
-  const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
+  const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   res.redirect(`${frontendUrl}/dashboard#token=${tokens.accessToken}`);
 };
 

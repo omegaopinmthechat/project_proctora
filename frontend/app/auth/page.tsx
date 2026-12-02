@@ -23,6 +23,15 @@ async function apiFetch(
     if (err instanceof ApiError) {
       return { ok: false, message: err.message };
     }
+    if (err instanceof Error && err.message) {
+      return {
+        ok: false,
+        message:
+          err.message === "Failed to fetch"
+            ? "Cannot reach the backend server. Check NEXT_PUBLIC_API_URL and CORS_ORIGIN."
+            : err.message,
+      };
+    }
     return { ok: false, message: "Something went wrong" };
   }
 }
