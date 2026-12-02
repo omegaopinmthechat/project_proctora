@@ -24,15 +24,7 @@ app.use(requestLogger);
 // CORS — credentialed so the browser will send the visitor_id cookie. A concrete
 // origin is required for real cross-site credentialed requests; "*" is reflected
 // (origin: true) for local dev only, since "*" + credentials is rejected by browsers.
-const normalizedOrigins = env.CORS_ORIGIN.split(",")
-  .map((o) => o.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
-const corsOrigin =
-  env.CORS_ORIGIN.trim() === "*"
-    ? true
-    : normalizedOrigins.length === 1
-      ? normalizedOrigins[0]
-      : normalizedOrigins;
+const corsOrigin = env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN;
 app.use(cors({ origin: corsOrigin, credentials: true }));
 
 // Body & cookie parsing (cookie-parser populates req.cookies).
