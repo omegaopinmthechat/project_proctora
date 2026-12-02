@@ -3,8 +3,10 @@ import app from "./app.js";
 import { logger } from "./core/logger/logger.js";
 import { disconnectPrisma } from "./config/database.js";
 
-const server = app.listen(5000, () => {
-    logger.info(`Server running on http://localhost:${5000}`);
+const PORT = env.PORT ?? 5000;
+
+const server = app.listen(PORT, () => {
+    logger.info(`Server running on http://localhost:${PORT}`);
 });
 
 /** Graceful shutdown: stop accepting connections, disconnect Prisma, then exit. */

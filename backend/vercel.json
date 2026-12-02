@@ -1,6 +1,16 @@
 {
   "version": 2,
-  "installCommand": "pnpm install --config.confirmModulesPurge=false",
+  "installCommand": "pnpm install",
   "buildCommand": "pnpm build",
-  "outputDirectory": "dist"
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "dist/**"
+    }
+  },
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "/api/index.js"
+    }
+  ]
 }
