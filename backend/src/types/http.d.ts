@@ -1,3 +1,5 @@
+import type { AnonymousVisitor } from "../generated/prisma/client.js";
+
 // Declaration merging so controllers/services get typed access to the values that
 // middleware attaches to the request — without ever resorting to `(req as any)`.
 declare global {
@@ -18,7 +20,7 @@ declare global {
        * every route mounted behind `visitorMiddleware` (all of `/api` except
        * `/api/auth`).
        */
-      visitor: import("../generated/prisma/client.js").AnonymousVisitor;
+      visitor: AnonymousVisitor;
 
       /**
        * The authenticated user, set ONLY by `requireAuth` once the JWT resolver
