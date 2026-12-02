@@ -1,6 +1,7 @@
 // Import env FIRST so dotenv loads and validation runs before anything reads
 // process.env (e.g. the logger's LOG_LEVEL).
 import { env } from "./config/env.js";
+import type {} from "./types/http.js";
 
 import express from "express";
 import helmet from "helmet";

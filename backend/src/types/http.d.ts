@@ -1,3 +1,5 @@
+import type {} from "express";
+import type {} from "passport";
 import type { AnonymousVisitor } from "../generated/prisma/client.js";
 
 // Declaration merging so controllers/services get typed access to the values that
