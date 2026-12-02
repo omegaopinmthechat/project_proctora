@@ -1,7 +1,12 @@
-# pnpm 11 reads settings from here (no longer from the "pnpm" field in package.json).
-# Allow these dependencies to run their native install/build scripts. Without this,
-# pnpm blocks them and `pnpm install` exits non-zero (ERR_PNPM_IGNORED_BUILDS).
-# These packages ship prebuilt platform binaries — no local C/C++ toolchain needed.
+# pnpm reads settings from here.
+# allowBuilds (pnpm 11) and onlyBuiltDependencies (pnpm 9/10) both listed
+# so this works on local (pnpm 11) and on Vercel (pnpm 9/10).
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - "@swc/core"
+  - esbuild
+  - prisma
+
 allowBuilds:
   "@parcel/watcher": true
   "@prisma/engines": true
