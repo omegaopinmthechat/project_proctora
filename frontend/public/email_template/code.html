@@ -1,0 +1,107 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Proctora Verification Code</title>
+<!-- Load Tailwind CSS v3 with forms and container-queries plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Load editorial serif (Newsreader), clean sans-serif (Inter), and monospace (JetBrains Mono) fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@700&amp;family=Newsreader:opsz,wght@6..72,600;6..72,700&amp;display=swap" rel="stylesheet">
+<script data-purpose="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            proctora: {
+              purple: '#5003C0',
+              purpleDark: '#3A028C',
+              yellow: '#FFD51E',
+              canvas: '#F6F1FF',
+              surface: '#F6F1FF',
+              border: '#E5DCF5',
+            }
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="email-typography">
+    .verification-code {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.25em;
+    }
+  </style>
+</head>
+<body class="bg-proctora-canvas font-sans text-slate-800 antialiased m-0 p-0">
+<!-- BEGIN: EmailCanvas -->
+<main class="min-h-screen w-full py-10 px-4 sm:px-6 flex flex-col items-center justify-center" data-purpose="email-outer-canvas">
+<!-- Centered 600px-wide email container -->
+<div class="w-full max-w-[600px] mx-auto" data-purpose="email-container">
+<!-- BEGIN: BrandHeaderBanner -->
+<header class="bg-proctora-purple rounded-t-xl px-8 py-6 text-center border-b-4 border-proctora-yellow shadow-sm" data-purpose="brand-header-banner">
+<!-- Proctora Logo centered in header -->
+<div class="inline-flex items-center justify-center bg-white/95 rounded-lg px-4 py-2 shadow-sm">
+<img alt="Proctora - Fair Exams. Brighter Futures." class="h-12 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCso7fbw45u3zlGdm6qSjlrWWH7bM4VzTlE0nJx6s5erp6U7aDGSfmYphtbJ82gQV5wqGuds5STXz-7IZifbKl8cmX_P5ktz2OXTKrVttzB8THNRggUMfPPt1smRR-wS-zEXb10XmV52Lgh6ySYJreP7tEAEkzZNVejmCHiuQ62hyPCT-KpRCtHN6L0advQtOntAurok-T1QazB4WKQcoVAiZlw62uVq53SCTUMVIgT">
+</div>
+</header>
+<!-- END: BrandHeaderBanner -->
+<!-- BEGIN: MainEmailCard -->
+<section class="bg-white rounded-b-xl border border-t-0 border-proctora-border shadow-sm px-6 py-8 sm:px-10 sm:py-10" data-purpose="main-email-card">
+<!-- Editorial Doodle & Heading -->
+<div class="text-center mb-6" data-purpose="card-header">
+
+<h1 class="font-serif text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Verify your identity
+          </h1>
+<p class="text-xs font-semibold uppercase tracking-widest text-proctora-purple mt-1">
+            Proctora Verification Code
+          </p>
+</div>
+<!-- Body Copy -->
+<div class="text-center mb-6" data-purpose="verification-instructions">
+<p class="text-base text-slate-700 leading-relaxed">
+            Your login verification code is:
+          </p>
+</div>
+<!-- Prominent Verification Code Box -->
+<div class="bg-proctora-surface border border-proctora-border rounded-lg py-5 px-6 text-center mb-4" data-purpose="verification-code-box">
+<span class="verification-code font-mono text-4xl sm:text-[42px] font-bold text-slate-900 select-all" id="verification-code-value">300806</span>
+</div>
+<!-- Expiration Note -->
+<p class="text-center text-sm text-slate-500 mb-8" data-purpose="expiration-notice">
+          (This code will expire in 10 minutes)
+        </p>
+<!-- Subtle Horizontal Divider -->
+<hr class="border-t border-slate-200 my-7">
+<!-- BEGIN: HelpAndSecurityNotice -->
+<div class="space-y-4 text-sm text-slate-600 leading-relaxed" data-purpose="help-and-security-notice">
+<p>
+            For additional help, contact
+            <a class="text-proctora-purple font-medium underline decoration-proctora-purple/40 hover:decoration-proctora-purple transition-colors" href="mailto:support@proctora.com">Proctora Support</a>.
+          </p>
+<p class="text-xs text-slate-500 leading-relaxed">
+            Proctora will never email you and ask you to disclose or verify your password, credit card, or banking account number. If you did not request this code, please ignore this email.
+          </p>
+</div>
+<!-- END: HelpAndSecurityNotice -->
+</section>
+<!-- END: MainEmailCard -->
+<!-- BEGIN: EmailFooter -->
+<footer class="mt-6 px-4 text-center" data-purpose="email-footer">
+<p class="text-xs text-slate-500 leading-relaxed">
+          © 2026 Proctora Systems Inc. Fair Exams. Brighter Futures.
+        </p>
+</footer>
+<!-- END: EmailFooter -->
+</div>
+</main>
+<!-- END: EmailCanvas -->
+
+
+</body></html>
