@@ -29,8 +29,10 @@ interface QuizTakingWorkspaceProps {
   saveStatusByQuestion: Record<string, SaveStatus>;
   remainingSeconds: number | null;
   submitting?: boolean;
+  submitSaveError?: string;
   proctor?: ProctorWorkspaceProps;
   onSelectOptions: (questionId: string, selectedOptionIds: string[]) => void;
+  flushQuestion: (questionId: string) => Promise<boolean>;
   onRetrySave: (questionId: string) => void;
   onSubmitExam: () => void;
 }
@@ -54,8 +56,10 @@ export default function QuizTakingWorkspace({
   saveStatusByQuestion,
   remainingSeconds,
   submitting = false,
+  submitSaveError = "",
   proctor,
   onSelectOptions,
+  flushQuestion,
   onRetrySave,
   onSubmitExam,
 }: QuizTakingWorkspaceProps) {
@@ -68,6 +72,7 @@ export default function QuizTakingWorkspace({
   const [flagged, setFlagged] = useState<Set<string>>(() => new Set());
   const [questionSeconds, setQuestionSeconds] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [savingBeforeNext, setSavingBeforeNext] = useState(false);
 
   // Per-question pace timer (local display only; master timer uses server offset via props)
   useEffect(() => {
@@ -159,11 +164,19 @@ export default function QuizTakingWorkspace({
     }
   };
 
-  const handleSaveAndNext = () => {
-    if (currentIdx < totalQuestions - 1) {
-      jumpToQuestion(currentIdx + 1);
-    } else {
-      setShowSubmitModal(true);
+  const handleSaveAndNext = async () => {
+    if (!currentQuestion || savingBeforeNext) return;
+    setSavingBeforeNext(true);
+    try {
+      const saved = await flushQuestion(currentQuestion.id);
+      if (!saved) return;
+      if (currentIdx < totalQuestions - 1) {
+        jumpToQuestion(currentIdx + 1);
+      } else {
+        setShowSubmitModal(true);
+      }
+    } finally {
+      setSavingBeforeNext(false);
     }
   };
 
@@ -594,9 +607,18 @@ export default function QuizTakingWorkspace({
                 <button
                   type="button"
                   onClick={handleSaveAndNext}
-                  className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container hover:opacity-95 active:scale-95 font-label-md text-label-md font-bold shadow-md transition-all cursor-pointer"
+                  disabled={
+                    savingBeforeNext || submitting || currentSaveStatus === "saving"
+                  }
+                  className="flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container hover:opacity-95 active:scale-95 font-label-md text-label-md font-bold shadow-md transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <span>{currentIdx < totalQuestions - 1 ? "Save & Next" : "Review & Submit"}</span>
+                  <span>
+                    {savingBeforeNext
+                      ? "Saving..."
+                      : currentIdx < totalQuestions - 1
+                        ? "Save & Next"
+                        : "Review & Submit"}
+                  </span>
                   <span className="material-symbols-outlined text-[18px]">chevron_right</span>
                 </button>
               </div>
@@ -637,6 +659,11 @@ export default function QuizTakingWorkspace({
               {stats.unansweredCount === 1 ? "question" : "questions"}. You cannot modify answers
               after submission.
             </p>
+            {submitSaveError && (
+              <p role="alert" className="font-body-sm text-error">
+                {submitSaveError}
+              </p>
+            )}
 
             <div className="grid grid-cols-4 gap-2 bg-surface-container p-4 rounded-xl">
               <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">

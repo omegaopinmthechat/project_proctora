@@ -27,6 +27,7 @@ export default function TakeAttemptPage() {
   const [candidateHandle, setCandidateHandle] = useState("Candidate");
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
   const [errorMsg, setErrorMsg] = useState("");
+  const [submitSaveError, setSubmitSaveError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const loadAttempt = useCallback(async () => {
@@ -90,7 +91,13 @@ export default function TakeAttemptPage() {
   );
 
   // Debounced autosave (<= 300ms)
-  const { statusByQuestion, scheduleSave, retrySave, flushAllPending } = useAutosave(
+  const {
+    statusByQuestion,
+    scheduleSave,
+    retrySave,
+    flushQuestion,
+    flushAllPending,
+  } = useAutosave(
     async (questionId, selectedOptionIds) => {
       try {
         await quizTakerApi.autosaveAnswer(attemptId, questionId, selectedOptionIds);
@@ -157,8 +164,14 @@ export default function TakeAttemptPage() {
 
   const handleSubmitExam = async () => {
     setSubmitting(true);
+    setSubmitSaveError("");
     try {
-      await flushAllPending();
+      const answersSaved = await flushAllPending();
+      if (!answersSaved) {
+        setSubmitSaveError("An answer could not be saved. Retry the failed save before submitting.");
+        setSubmitting(false);
+        return;
+      }
       await quizTakerApi.submitAttempt(attemptId);
       await proctor.releaseForFinish();
       router.replace(`/attempts/${attemptId}/result`);
@@ -195,6 +208,8 @@ export default function TakeAttemptPage() {
           saveStatusByQuestion={statusByQuestion}
           remainingSeconds={remainingSeconds}
           submitting={submitting}
+          submitSaveError={submitSaveError}
+          flushQuestion={flushQuestion}
           proctor={
             attempt.proctor
               ? {
