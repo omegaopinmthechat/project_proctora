@@ -51,9 +51,53 @@ export interface ValidationIssue {
   message: string;
 }
 
-const HOSTNAME_RE =
-  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HOSTNAME_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const HOSTNAME_TLD_RE = /^[a-z]{2,}$/;
+// Matches Zod 4 `z.email()` semantics (no leading/trailing/consecutive dots, ASCII domain labels)
+const ZOD4_EMAIL_RE =
+  /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+
+export function normalizeDomainEntry(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^@/, "");
+}
+
+function isValidHostname(hostname: string, minLabels = 2): boolean {
+  if (!hostname || hostname.length > 253) return false;
+  const labels = hostname.split(".");
+  if (labels.length < minLabels) return false;
+  for (const label of labels) {
+    if (!HOSTNAME_LABEL_RE.test(label)) return false;
+  }
+  return HOSTNAME_TLD_RE.test(labels[labels.length - 1]);
+}
+
+/**
+ * Validates an exact domain (`vit.ac.in`) or wildcard (`*.vit.ac.in`) per BULK_IMPORT_SPEC P3:
+ * - Optional leading `*.` where `*` is allowed only as the entire first label.
+ * - Base domain has >= 2 ASCII hostname labels (1–63 chars `[a-z0-9-]`, no leading/trailing hyphens, <= 253 total).
+ */
+export function isValidDomainEntry(raw: string): boolean {
+  const entry = normalizeDomainEntry(raw);
+  if (!entry || entry.length > 253) return false;
+
+  if (entry.startsWith("*.")) {
+    const base = entry.slice(2);
+    if (base.includes("*")) return false;
+    return isValidHostname(base, 2);
+  }
+
+  if (entry.includes("*")) return false;
+  return isValidHostname(entry, 2);
+}
+
+/**
+ * Validates an email address with Zod 4 `z.email()` semantics (no wildcards).
+ */
+export function isValidEmail(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 320 || trimmed.includes("*")) return false;
+  return ZOD4_EMAIL_RE.test(trimmed);
+}
 
 export function parseCsvList(raw: string): string[] {
   return raw
@@ -122,11 +166,9 @@ export function validateSettings(settings: BuilderSettingsInput): ValidationIssu
     }
   }
 
-  const domains = parseCsvList(settings.allowedEmailDomainsText).map((d) =>
-    d.toLowerCase().replace(/^@/, ""),
-  );
+  const domains = parseCsvList(settings.allowedEmailDomainsText).map(normalizeDomainEntry);
   for (const d of domains) {
-    if (!HOSTNAME_RE.test(d)) {
+    if (!isValidDomainEntry(d)) {
       issues.push({
         step: 1,
         fieldId: "quiz-domains",
@@ -137,7 +179,7 @@ export function validateSettings(settings: BuilderSettingsInput): ValidationIssu
 
   const emails = parseCsvList(settings.allowedEmailsText).map((e) => e.toLowerCase());
   for (const em of emails) {
-    if (!EMAIL_RE.test(em)) {
+    if (!isValidEmail(em)) {
       issues.push({
         step: 1,
         fieldId: "quiz-emails",

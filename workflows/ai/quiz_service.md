@@ -85,7 +85,7 @@
 | D10 | Quiz settings that exist: **max attempts** and **result-display policy** (plus timing/window per D12 and access per D4/D5). |
 | D11 | `topic`, `subtopics`, `difficulty` are **real columns**. |
 | D12 | A quiz is **timed or untimed**, and may also have an **availability window** (interpretation to confirm in O1). |
-| D13 | No product-level length/count limits (see O2 for the technical items). |
+| D13 | No product-level length/count limits (see O2 for the technical items). Import-time caps in [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §3.2 are client-side technical caps, not product limits. |
 | D14 | Statuses include `draft`, `published` **plus** an unpublished/archived state (exact set in O3). |
 | D15 | **Versioning:** attempts are pinned to a quiz version (semantics in O10). |
 | D16 | **Soft delete** (same convention as `User.deleted`). |
@@ -126,7 +126,7 @@ this table's status column reads `CONFIRMED`.
 | O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | CONFIRMED |
 | O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) | CONFIRMED |
 | O6 | Proctor event types and visibility. | Event types per §4.1 of `PROCTOR_SPEC.md`. Events visible to the quiz owner. The taker sees only their own warning counter, warnings and termination reason. Events never change how a score is computed; reaching the limit auto-submits the attempt (see `PROCTOR_SPEC.md`). | CONFIRMED |
-| O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz | CONFIRMED |
+| O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz *(Amended: `allowedEmailDomains` also accepts wildcard patterns; single eligibility matcher in [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §8)* | CONFIRMED |
 | O8 | Attempt expiry vs `closesAt`. | `expiresAt = timed ? min(startedAt + duration, closesAt ?? ∞) : (closesAt ?? null)` | CONFIRMED |
 | O9 | `maxAttempts` semantics. | Nullable int ≥ 1; `null` = unlimited. Every non-`in_progress` attempt (incl. `auto_submitted`) counts | CONFIRMED |
 | O10 | Versioning semantics. | `publish` creates an immutable `QuizVersion` snapshot (questions + timing/shuffle/resultDisplay/maxAttempts/window). Editing a published quiz changes only the working copy until re-publish. Access fields (`status`, `shareSlug`, `listedPublicly`, allow-lists, `deleted`) and proctoring fields (`proctoringEnabled`, `maxViolations` — see `PROCTOR_SPEC.md`) are **live**, not pinned. New attempts use the latest version; in-progress attempts stay pinned | CONFIRMED |
@@ -343,7 +343,7 @@ Question and option **ids are copied unchanged** from the working copy into the 
 ### 4.4 Access / eligibility ⟦O7⟧
 
 - Email normalization: trim + lowercase. Domain restriction compares the part after the last `@`.
-- `allowedEmailDomains` entries stored without `@`, lowercase, validated as hostnames.
+- `allowedEmailDomains` entries stored without `@`, lowercase, validated as hostnames or wildcard domain patterns via the shared eligibility matcher (see [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §8).
 
 ### 4.5 Lifecycle & versioning ⟦O3, O10⟧
 
@@ -559,7 +559,7 @@ const Settings = z.object({
   shuffleOptions: z.boolean().optional(),
   resultDisplay: z.enum(["score_and_answers", "score_only"]).optional(),
   listedPublicly: z.boolean().optional(),
-  allowedEmailDomains: z.array(z.string()).optional(),  // normalize + hostname-validate
+  allowedEmailDomains: z.array(z.string()).optional(),  // normalize + exact domain or wildcard pattern (see BULK_IMPORT_SPEC.md §8)
   allowedEmails: z.array(z.email()).optional(),         // normalize lowercase
   // proctoringEnabled & maxViolations: see PROCTOR_SPEC.md §5.1
 }).strict();
@@ -640,12 +640,12 @@ the same color-shift pattern as the existing "Notify me" button.
 
 1. **Step 1 Settings:** title, description, topic, subtopics, difficulty, **timing**, window,
    max attempts, shuffle toggles, result display, access (listed publicly, email domains,
-   invited emails).
+   invited emails, plus "Import from file" per [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §7).
 2. **Timing control (D35):** two radio options **Timed** / **Untimed**, **neither
    preselected**; "Next" disabled until chosen. If Timed: a duration field (minutes in UI,
    seconds on the wire), **empty by default**, required, within server bounds. No
    suggestion, no placeholder number that looks like a default.
-3. **Step 2 Questions:** add/edit/remove/reorder; per question: type, prompt, 4 options,
+3. **Step 2 Questions:** add/edit/remove/reorder (plus "Import from file" per [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §7); per question: type, prompt, 4 options,
    correct selection per type rules, points (shown as `1` default, editable).
 4. **Step 3 Review/validate:** run the same rules client-side; list every error with a link to
    the offending field. **Save as draft** → `POST /api/quizzes`.

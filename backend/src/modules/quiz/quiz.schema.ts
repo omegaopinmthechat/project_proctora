@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidDomainEntry, normalizeDomainEntry } from "./access.js";
 import {
   DURATION_MIN_SECONDS,
   DURATION_MAX_SECONDS,
@@ -57,6 +58,14 @@ export const QuestionSchema = z
 // Settings (used for create and patch)
 // ---------------------------------------------------------------------------
 
+const AllowedEmailDomainSchema = z
+  .string()
+  .transform((d) => normalizeDomainEntry(d))
+  .refine(isValidDomainEntry, {
+    message:
+      "Invalid email domain or wildcard pattern (e.g. 'vit.ac.in' or '*.vit.ac.in')",
+  });
+
 const SettingsBase = z
   .object({
     title: z.string().trim().min(1),
@@ -73,7 +82,7 @@ const SettingsBase = z
     shuffleOptions: z.boolean().optional(),
     resultDisplay: z.enum(["score_and_answers", "score_only"]).optional(),
     listedPublicly: z.boolean().optional(),
-    allowedEmailDomains: z.array(z.string()).optional(),
+    allowedEmailDomains: z.array(AllowedEmailDomainSchema).optional(),
     allowedEmails: z.array(z.email()).optional(),
     proctoringEnabled: z.boolean().optional(),
     maxViolations: z.number().int().optional(),

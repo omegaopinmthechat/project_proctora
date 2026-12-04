@@ -93,11 +93,19 @@ export class QuizDiscoveryService {
     const viewerEmail = await this.repository.getUserEmail(viewerId);
     if (!viewerEmail) throw new UnauthorizedError("User not found");
 
-    const { quizzes, total } = await this.repository.listPublicQuizzes(
-      viewerId,
-      viewerEmail,
-      options,
+    const candidates = await this.repository.listPublicQuizCandidates();
+    const eligible = candidates.filter(
+      (quiz) =>
+        quiz.ownerId === viewerId ||
+        isEligible(viewerEmail, {
+          allowedEmailDomains: quiz.allowedEmailDomains,
+          allowedEmails: quiz.allowedEmails,
+        }),
     );
+
+    const total = eligible.length;
+    const offset = (options.page - 1) * options.pageSize;
+    const quizzes = eligible.slice(offset, offset + options.pageSize);
 
     const enriched = quizzes.map((quiz) => ({
       id: quiz.id,

@@ -1,6 +1,8 @@
 import type { RequestHandler } from "express";
+import type { ZodType } from "zod";
 import { QuizService } from "./quiz.service.js";
 import { validateBody } from "../../middleware/validate.js";
+import { QuizValidationError } from "./quiz.errors.js";
 import {
   CreateQuizBodySchema,
   PatchQuizBodySchema,
@@ -12,6 +14,31 @@ import {
 } from "./quiz.schema.js";
 import { buildMeta } from "../../core/utils/pagination.js";
 import { prisma } from "../../config/database.js";
+
+/**
+ * Validates create/patch quiz bodies and elevates `allowedEmailDomains` failures
+ * to HTTP 422 `VALIDATION_ERROR` per BULK_IMPORT_SPEC §8.
+ */
+function validateQuizSettingsBody(schema: ZodType): RequestHandler {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.body);
+    if (!result.success) {
+      const domainIssue = result.error.issues.find(
+        (issue) => issue.path[0] === "allowedEmailDomains",
+      );
+      if (domainIssue) {
+        const details = result.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        }));
+        return next(new QuizValidationError(domainIssue.message, details));
+      }
+      return next(result.error);
+    }
+    req.body = result.data;
+    next();
+  };
+}
 
 export class QuizController {
   private service = new QuizService();
@@ -131,7 +158,7 @@ export const quizController = new QuizController();
 
 // Route handlers with validation
 export const createQuizHandler = [
-  validateBody(CreateQuizBodySchema),
+  validateQuizSettingsBody(CreateQuizBodySchema),
   quizController.createQuiz,
 ];
 
@@ -149,7 +176,7 @@ export const listQuizzesHandler = [
 ];
 
 export const updateQuizHandler = [
-  validateBody(PatchQuizBodySchema),
+  validateQuizSettingsBody(PatchQuizBodySchema),
   quizController.updateQuiz,
 ];
 

@@ -1,9 +1,20 @@
 import { QuizRepository } from "./quiz.repository.js";
-import { normalizeDomains, normalizeEmails } from "./access.js";
+import { isValidDomainEntry, normalizeDomains, normalizeEmails } from "./access.js";
 import { assertRevision } from "../../core/utils/revision.js";
 import { NotFoundError } from "../../core/errors/index.js";
 import { QuizValidationError, RevisionConflictError } from "./quiz.errors.js";
 import { MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX } from "../attempts/proctor.constants.js";
+
+function validateAllowedEmailDomains(domains: string[]): void {
+  for (const domain of domains) {
+    if (!isValidDomainEntry(domain)) {
+      const msg = `Invalid email domain or wildcard pattern: "${domain}"`;
+      throw new QuizValidationError(msg, [
+        { path: "allowedEmailDomains", message: msg },
+      ]);
+    }
+  }
+}
 
 function resolveProctorSettings(
   inputEnabled: boolean | undefined,
@@ -82,8 +93,9 @@ export class QuizService {
       responseBody: unknown;
     },
   ) {
-    // Normalize access fields
+    // Normalize & validate access fields
     const allowedEmailDomains = normalizeDomains(data.allowedEmailDomains ?? []);
+    validateAllowedEmailDomains(allowedEmailDomains);
     const allowedEmails = normalizeEmails(data.allowedEmails ?? []);
     const proctorSettings = resolveProctorSettings(data.proctoringEnabled, data.maxViolations, null);
 
@@ -213,9 +225,11 @@ export class QuizService {
     if (data.opensAt !== undefined) updateData.opensAt = data.opensAt ? new Date(data.opensAt) : null;
     if (data.closesAt !== undefined) updateData.closesAt = data.closesAt ? new Date(data.closesAt) : null;
 
-    // Normalize access fields if present
+    // Normalize & validate access fields if present
     if (data.allowedEmailDomains !== undefined) {
-      updateData.allowedEmailDomains = normalizeDomains(data.allowedEmailDomains);
+      const normalized = normalizeDomains(data.allowedEmailDomains);
+      validateAllowedEmailDomains(normalized);
+      updateData.allowedEmailDomains = normalized;
     }
     if (data.allowedEmails !== undefined) {
       updateData.allowedEmails = normalizeEmails(data.allowedEmails);

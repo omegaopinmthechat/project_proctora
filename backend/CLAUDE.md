@@ -9,7 +9,7 @@
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
 >
-> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts) and [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum).
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), and [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains).
 
 ---
 
@@ -227,6 +227,66 @@ pnpm db:studio           # prisma studio
 > **Files:** …
 > **Follow-ups:** …
 > ```
+
+### 2026-12-04 — BM4: Allowed emails/domains import + list manager (bulk import feature)
+
+**Type:** feature
+**What & why:** Added `"Import domains"` and `"Import emails"` dialogs (`ListImportDialog`) and the searchable, 50-per-page `AccessListManager` to Step 1 of `QuizBuilder` (create & edit), updating builder state only without separate API calls.
+**AI decisions / fixes:**
+- Preserved `settings.allowedEmailDomainsText` / `settings.allowedEmailsText` and inputs `#quiz-domains` / `#quiz-emails` as the single source of truth (`buildSettingsPayloadFrom`), keeping `validateSettings`, `jumpToIssue`, and edit-mode `PATCH` whole-array replacement + 409 `REVISION_CONFLICT` intact.
+- `AccessListManager` displays entry counts, case-insensitive search, 50-per-page paging, `"pattern"` pills on wildcard entries, single-entry `×` removal, `"Clear all"` behind `ConfirmDialog`, and `"Import domains"` / `"Import emails"` triggers.
+- `ListImportDialog` renders §5.2 summary counts, workbook/single-sheet routing info, scrollable new-entry preview with `"pattern"` pills, and blocks Confirm via `checkQuizPayloadSize` if exceeding the `2 MB` JSON limit.
+- Verified `tsc --noEmit` and ESLint (`0` errors, `0` warnings).
+**Files:** `frontend/components/quiz/import/{AccessListManager,ListImportDialog}.tsx`, `frontend/components/quiz/QuizBuilder.tsx`, `workflows/ai/BULK_IMPORT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `BM5` (`"Import questions"` dialog + append-in-order + edit-mode batch add-questions wiring).
+
+### 2026-12-04 — BM3: Shared import UI shell, format guide & templates (bulk import feature)
+
+**Type:** feature
+**What & why:** Created the reusable accessible modal shell (`ImportDialog`), collapsible `FormatGuide`, `ImportErrorView`, and browser Blob download helpers (`downloadFile.ts`) per `BULK_IMPORT_SPEC.md` §7.
+**AI decisions / fixes:**
+- `ImportDialog` implements `idle` → `parsing` (yields 1 `requestAnimationFrame` so `"Parsing…"` paints) → `preview`, focus-traps Tab/Shift+Tab, closes on `Esc`, restores opener focus, announces results via `aria-live="polite"`, and disables Confirm whenever errors or `validateConfirm` blockers exist.
+- `FormatGuide` surfaces the exact §7.2 copy, example table from `TEMPLATE_DATA`, rules summary, and one-click BOM CSV + multi-sheet `proctora-import-template.xlsx` downloads.
+- `ImportErrorView` displays `"N problems found. Nothing was imported."`, caps visible items at `IMPORT_MAX_ERRORS_SHOWN` (100), and exports all errors as `import-errors.csv` (`sheet,row,column,value,message`).
+- Verified `tsc --noEmit` and ESLint (`0` errors, `0` warnings across all 4 components).
+**Files:** `frontend/components/quiz/import/{ImportDialog,FormatGuide,ImportErrorView}.tsx`, `frontend/components/quiz/import/downloadFile.ts`, `workflows/ai/BULK_IMPORT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `BM4` (allowed emails/domains import dialogs + 50-per-page list manager in `QuizBuilder`).
+
+### 2026-12-04 — BM2: Pure browser import core library (bulk import feature)
+
+**Type:** feature
+**What & why:** Implemented the React-free client-side parsing, routing, validation, template generation, and payload-size library under `frontend/lib/import/`, reusing updated shared validators in `frontend/lib/quizValidation.ts`.
+**AI decisions / fixes:**
+- Installed `papaparse@^5.7.1` (`@types/papaparse`) and SheetJS CE `0.20.3` pinned directly to `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (never npm `xlsx`).
+- Extended `frontend/lib/quizValidation.ts` with `normalizeDomainEntry`, `isValidDomainEntry` (exact + P3 wildcard), and `isValidEmail` (Zod 4 `z.email()` semantics) so both manual builder entry (A2) and `listImport.ts` share the exact same validators; `questionImport.ts` reuses `validateQuestions` and `MULTI_MIN_CORRECT`/`MULTI_MAX_CORRECT`.
+- Preserved real 1-based spreadsheet row numbers (`range.s.r + idx + 1`) and displayed text (`raw: false`) via dynamic `import("xlsx")`, enforced all §3.2 caps + `2mb` `SERVER_QUIZ_JSON_LIMIT_BYTES` payload checks, and generated all CSV/XLSX templates from a single `TEMPLATE_DATA` constant.
+- Verified `tsc --noEmit`, targeted ESLint (`0` problems), and end-to-end assertions including `.xlsx`, `.xls`, `B3` row offsets, invalid UTF-8, delimiter guessing, wildcards, and full template round-trips.
+**Files:** `frontend/package.json`, `frontend/lib/quizValidation.ts`, `frontend/lib/import/{types,constants,normalize,readFile,parseCsv,parseWorkbook,route,listImport,questionImport,templates,payloadSize,index}.ts`, `workflows/ai/BULK_IMPORT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `BM3` (shared import modal shell, format guide, error table & CSV report export).
+
+### 2026-12-04 — BM1: Backend wildcard domain support (bulk import feature)
+
+**Type:** feature
+**What & why:** Implemented wildcard email-domain pattern validation and eligibility matching (`*.base` matching any subdomain depth, never the base domain itself) across all quiz authoring, schema, and discovery paths per `BULK_IMPORT_SPEC.md` §8.
+**AI decisions / fixes:**
+- Added `normalizeDomainEntry`, `isValidDomainEntry` (ASCII hostname validation, base ≥ 2 labels, `*` allowed only as full first label), and `matchesDomainEntry` in `src/modules/quiz/access.ts`, wiring `isEligible` to call `matchesDomainEntry`.
+- Added `AllowedEmailDomainSchema` normalization & refinement in `quiz.schema.ts`, `validateAllowedEmailDomains` in `quiz.service.ts`, and `validateQuizSettingsBody` in `quiz.controller.ts` so invalid domains/wildcards return HTTP `422 VALIDATION_ERROR`.
+- Replaced inline Prisma `{ allowedEmailDomains: { has: domain } }` filtering in `quiz.discovery.repository.ts` (`listPublicQuizCandidates`) with `isEligible` filtering inside `QuizDiscoveryService.listPublicQuizzes` so every eligibility path shares the single matcher.
+- Updated `tests/postman/postman_collection.json` with valid & 422 wildcard domain requests and verified `pnpm typecheck` passes (`0` errors) plus `tsx` assertions on all P3 cases.
+**Files:** `backend/src/modules/quiz/{access,quiz.schema,quiz.service,quiz.controller,quiz.discovery.repository,quiz.discovery.service}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/BULK_IMPORT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `BM2` (pure frontend import core library).
+
+### 2026-12-04 — BM0: Discovery, baseline & amendments (bulk import feature)
+
+**Type:** docs
+**What & why:** Completed BM0 discovery and conformance checks for [`BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md), verified base spec trackers, recorded codebase baseline and contracts in §11, and applied amendments A1–A5.
+**AI decisions / fixes:**
+- Verified `PROCTOR_SPEC.md` (`PM0–PM10` DONE; `PM11` NOT STARTED per user test-runner skip Q3) and `quiz_service.md` (`M0–M3` DONE; `M4–M12` code-complete and typechecking cleanly though still labeled `IN PROGRESS`; `M13` NOT STARTED).
+- Recorded frontend/backend discovery in `BULK_IMPORT_SPEC.md` §11: plain TypeScript validators in `frontend/lib/quizValidation.ts` (no Zod in `frontend/package.json`), no frontend unit-test runner installed, `QuizBuilder.tsx` create/edit save flows, whole-array replacement on `PATCH /api/quizzes/:id`, `2mb` JSON limit on `/api/quizzes` and `/api/attempts`, missing server hostname validation on `allowedEmailDomains` (`z.array(z.string())`), and inline Prisma `{ allowedEmailDomains: { has: domain } }` filter in `quiz.discovery.repository.ts`.
+- Recorded baselines: backend `pnpm typecheck` passes (0 errors), frontend `tsc --noEmit` passes (0 errors), frontend `pnpm run lint` fails with 21 pre-existing problems (15 errors, 6 warnings; 0 issues on `QuizBuilder.tsx` / `quizValidation.ts`).
+- Applied A1–A5 across `workflows/ai/quiz_service.md` and `backend/CLAUDE.md`.
+**Files:** `workflows/ai/BULK_IMPORT_SPEC.md`, `workflows/ai/quiz_service.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User must confirm open decisions `P1–P10` (and base tracker / frontend test-runner status) before BM1 or BM2 starts.
 
 ### 2026-12-02 — PM10: Creator analytics UI (proctoring feature)
 

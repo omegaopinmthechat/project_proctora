@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import DoodleBackground from "../ui/DoodleBackground";
 import { RevisionConflictBanner } from "../ui/StateViews";
+import AccessListManager from "./import/AccessListManager";
+import ListImportDialog from "./import/ListImportDialog";
+import QuestionImportDialog from "./import/QuestionImportDialog";
+import { checkQuizPayloadSize } from "../../lib/import";
 import { ApiError, generateIdempotencyKey } from "../../lib/api";
 import { quizCreatorApi } from "../../lib/quizApi";
 import type { QuizDetail } from "../../lib/types";
@@ -16,11 +20,61 @@ import {
   MAX_VIOLATIONS_MAX,
   MAX_VIOLATIONS_MIN,
   OPTIONS_PER_QUESTION,
+  normalizeDomainEntry,
   parseCsvList,
   validateQuestions,
   validateQuizBuilder,
   validateSettings,
 } from "../../lib/quizValidation";
+
+function buildSettingsPayloadFrom(settings: BuilderSettingsInput): Record<string, unknown> {
+  const subtopics = parseCsvList(settings.subtopicsText);
+  const allowedEmailDomains = parseCsvList(settings.allowedEmailDomainsText).map(
+    normalizeDomainEntry,
+  );
+  const allowedEmails = parseCsvList(settings.allowedEmailsText).map((e) =>
+    e.toLowerCase(),
+  );
+
+  return {
+    title: settings.title.trim(),
+    ...(settings.description.trim() ? { description: settings.description.trim() } : {}),
+    ...(settings.topic.trim() ? { topic: settings.topic.trim() } : {}),
+    subtopics,
+    ...(settings.difficulty ? { difficulty: settings.difficulty } : {}),
+    timed: settings.timed === true,
+    ...(settings.timed === true
+      ? { durationSeconds: Math.round(Number(settings.durationMinutes.trim()) * 60) }
+      : {}),
+    ...(settings.opensAt ? { opensAt: new Date(settings.opensAt).toISOString() } : {}),
+    ...(settings.closesAt ? { closesAt: new Date(settings.closesAt).toISOString() } : {}),
+    ...(settings.maxAttempts.trim()
+      ? { maxAttempts: Number(settings.maxAttempts.trim()) }
+      : {}),
+    shuffleQuestions: settings.shuffleQuestions,
+    shuffleOptions: settings.shuffleOptions,
+    resultDisplay: settings.resultDisplay,
+    listedPublicly: settings.listedPublicly,
+    allowedEmailDomains,
+    allowedEmails,
+    proctoringEnabled: settings.proctoringEnabled,
+    ...(settings.proctoringEnabled
+      ? { maxViolations: Number(settings.maxViolations.trim()) }
+      : {}),
+  };
+}
+
+function buildQuestionBodies(questions: readonly BuilderQuestionInput[]) {
+  return questions.map((q) => ({
+    type: q.type,
+    prompt: q.prompt.trim(),
+    points: Number(q.points.trim()),
+    options: q.options.map((o) => ({
+      text: o.text.trim(),
+      isCorrect: o.isCorrect,
+    })),
+  }));
+}
 
 function formatBuilderApiError(err: unknown, fallback: string): string {
   if (!(err instanceof ApiError)) return fallback;
@@ -151,6 +205,8 @@ export default function QuizBuilder({
   const [statusMessage, setStatusMessage] = useState("");
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [activeListImport, setActiveListImport] = useState<"domains" | "emails" | null>(null);
+  const [activeQuestionImport, setActiveQuestionImport] = useState(false);
 
   // Per-action Idempotency-Key for Save Draft (§9 M10)
   const draftIdempotencyKeyRef = useRef<string | null>(null);
@@ -167,42 +223,115 @@ export default function QuizBuilder({
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const buildSettingsPayload = () => {
-    const subtopics = parseCsvList(settings.subtopicsText);
-    const allowedEmailDomains = parseCsvList(settings.allowedEmailDomainsText).map((d) =>
-      d.toLowerCase().replace(/^@/, ""),
-    );
-    const allowedEmails = parseCsvList(settings.allowedEmailsText).map((e) =>
-      e.toLowerCase(),
-    );
+  const buildSettingsPayload = () => buildSettingsPayloadFrom(settings);
 
-    const payload: Record<string, unknown> = {
-      title: settings.title.trim(),
-      ...(settings.description.trim() ? { description: settings.description.trim() } : {}),
-      ...(settings.topic.trim() ? { topic: settings.topic.trim() } : {}),
-      subtopics,
-      ...(settings.difficulty ? { difficulty: settings.difficulty } : {}),
-      timed: settings.timed === true,
-      ...(settings.timed === true
-        ? { durationSeconds: Math.round(Number(settings.durationMinutes.trim()) * 60) }
-        : {}),
-      ...(settings.opensAt ? { opensAt: new Date(settings.opensAt).toISOString() } : {}),
-      ...(settings.closesAt ? { closesAt: new Date(settings.closesAt).toISOString() } : {}),
-      ...(settings.maxAttempts.trim()
-        ? { maxAttempts: Number(settings.maxAttempts.trim()) }
-        : {}),
-      shuffleQuestions: settings.shuffleQuestions,
-      shuffleOptions: settings.shuffleOptions,
-      resultDisplay: settings.resultDisplay,
-      listedPublicly: settings.listedPublicly,
-      allowedEmailDomains,
-      allowedEmails,
-      proctoringEnabled: settings.proctoringEnabled,
-      ...(settings.proctoringEnabled
-        ? { maxViolations: Number(settings.maxViolations.trim()) }
-        : {}),
+  const validateListImportPayloadSize = (
+    kind: "domains" | "emails",
+    newEntries: readonly string[],
+  ): string | null => {
+    const fieldKey =
+      kind === "domains" ? "allowedEmailDomainsText" : "allowedEmailsText";
+    const existing = parseCsvList(settings[fieldKey]).map((entry) =>
+      kind === "domains" ? normalizeDomainEntry(entry) : entry.toLowerCase(),
+    );
+    const mergedText = [...existing, ...newEntries].join(", ");
+    const nextSettings: BuilderSettingsInput = {
+      ...settings,
+      [fieldKey]: mergedText,
     };
-    return payload;
+    const nextPayload = isEditMode
+      ? { revision, ...buildSettingsPayloadFrom(nextSettings) }
+      : { ...buildSettingsPayloadFrom(nextSettings), questions: buildQuestionBodies(questions) };
+    const sizeCheck = checkQuizPayloadSize(nextPayload);
+    return sizeCheck.ok ? null : (sizeCheck.message ?? "This import would make the quiz too large to save.");
+  };
+
+  const applyListImport = (
+    kind: "domains" | "emails",
+    newEntries: readonly string[],
+  ) => {
+    const fieldKey =
+      kind === "domains" ? "allowedEmailDomainsText" : "allowedEmailsText";
+    const existing = parseCsvList(settings[fieldKey]).map((entry) =>
+      kind === "domains" ? normalizeDomainEntry(entry) : entry.toLowerCase(),
+    );
+    const mergedText = [...existing, ...newEntries].join(", ");
+    updateSettings(fieldKey, mergedText);
+    setActiveListImport(null);
+    if (newEntries.length > 0) {
+      setStatusMessage(
+        `Added ${newEntries.length} ${kind === "domains" ? "domain" : "email"}${newEntries.length === 1 ? "" : "s"} to builder state. Save settings to persist.`,
+      );
+    }
+  };
+
+  const validateQuestionImportPayloadSize = (
+    imported: readonly BuilderQuestionInput[],
+  ): string | null => {
+    const nextPayload = isEditMode
+      ? {
+          revision,
+          questions: buildQuestionBodies([
+            ...questions.filter((q) => !q.serverId),
+            ...imported,
+          ]),
+        }
+      : {
+          ...buildSettingsPayload(),
+          questions: buildQuestionBodies([...questions, ...imported]),
+        };
+    const sizeCheck = checkQuizPayloadSize(nextPayload);
+    return sizeCheck.ok
+      ? null
+      : (sizeCheck.message ?? "This import would make the quiz too large to save.");
+  };
+
+  const applyQuestionsImport = (imported: readonly BuilderQuestionInput[]) => {
+    invalidateDraftKey();
+    setQuestions((prev) => [...prev, ...imported]);
+    setActiveQuestionImport(false);
+    setStatusMessage(
+      `Appended ${imported.length} question${imported.length === 1 ? "" : "s"} for review. ${isEditMode ? "Click Save New Questions to persist." : "Save as Draft to persist."}`,
+    );
+  };
+
+  const handleSaveUnsavedQuestionsInEdit = async () => {
+    if (!initialQuiz) return;
+    const unsaved = questions.filter((q) => !q.serverId);
+    if (unsaved.length === 0) return;
+
+    setServerError("");
+    setStatusMessage("");
+    setRevisionConflict(false);
+
+    const unsavedIssues = validateQuestions(unsaved, false);
+    if (unsavedIssues.length > 0) {
+      setIssues(validateQuestions(questions, false));
+      return;
+    }
+    setIssues([]);
+
+    setSaving(true);
+    try {
+      const updated = await quizCreatorApi.addQuestions(
+        initialQuiz.id,
+        revision,
+        buildQuestionBodies(unsaved),
+      );
+      setRevision(updated.revision);
+      setQuestions(initialQuestionsFromQuiz(updated));
+      setStatusMessage(
+        `Saved ${unsaved.length} new question${unsaved.length === 1 ? "" : "s"}.`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+        setRevisionConflict(true);
+      } else {
+        setServerError(formatBuilderApiError(err, "Failed to save new questions."));
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const jumpToIssue = (issue: ValidationIssue) => {
@@ -791,35 +920,29 @@ export default function QuizBuilder({
                 <span>List quiz in public directory (/quizzes)</span>
               </label>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="quiz-domains" className="block font-label-sm mb-1">
-                    Allowed Email Domains (comma-separated)
-                  </label>
-                  <input
-                    id="quiz-domains"
-                    type="text"
-                    value={settings.allowedEmailDomainsText}
-                    onChange={(e) =>
-                      updateSettings("allowedEmailDomainsText", e.target.value)
-                    }
-                    placeholder="vitapstudent.ac.in"
-                    className="w-full px-3 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="quiz-emails" className="block font-label-sm mb-1">
-                    Invited Emails (comma-separated)
-                  </label>
-                  <input
-                    id="quiz-emails"
-                    type="text"
-                    value={settings.allowedEmailsText}
-                    onChange={(e) => updateSettings("allowedEmailsText", e.target.value)}
-                    placeholder="student1@example.com, student2@example.com"
-                    className="w-full px-3 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-4">
+                <AccessListManager
+                  kind="domains"
+                  inputId="quiz-domains"
+                  label="Allowed Email Domains (comma-separated, supports *.domain)"
+                  placeholder="vitapstudent.ac.in, *.vit.ac.in"
+                  rawText={settings.allowedEmailDomainsText}
+                  onChangeRawText={(val) =>
+                    updateSettings("allowedEmailDomainsText", val)
+                  }
+                  onOpenImport={() => setActiveListImport("domains")}
+                />
+                <AccessListManager
+                  kind="emails"
+                  inputId="quiz-emails"
+                  label="Invited Emails (comma-separated)"
+                  placeholder="student1@example.com, student2@example.com"
+                  rawText={settings.allowedEmailsText}
+                  onChangeRawText={(val) =>
+                    updateSettings("allowedEmailsText", val)
+                  }
+                  onOpenImport={() => setActiveListImport("emails")}
+                />
               </div>
             </div>
 
@@ -899,21 +1022,43 @@ export default function QuizBuilder({
         {/* STEP 2: QUESTIONS */}
         {step === 2 && (
           <section id="questions-list" className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-headline-md text-headline-md text-on-surface">
                 Questions ({questions.length})
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  invalidateDraftKey();
-                  setQuestions((prev) => [...prev, createBlankQuestion()]);
-                }}
-                className="px-5 py-2.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">add</span>
-                Add Question
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isEditMode && questions.some((q) => !q.serverId) && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveUnsavedQuestionsInEdit()}
+                    className="px-4 py-2.5 rounded-full bg-secondary-container text-white border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {saving
+                      ? "Saving..."
+                      : `Save Unsaved Questions (${questions.filter((q) => !q.serverId).length})`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveQuestionImport(true)}
+                  className="px-4 py-2.5 rounded-full bg-surface-container-lowest text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer hover:bg-surface-container"
+                >
+                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                  Import questions
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    invalidateDraftKey();
+                    setQuestions((prev) => [...prev, createBlankQuestion()]);
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">add</span>
+                  Add Question
+                </button>
+              </div>
             </div>
 
             {questions.length === 0 && (
@@ -1217,6 +1362,33 @@ export default function QuizBuilder({
           </section>
         )}
       </div>
+
+      {activeListImport && (
+        <ListImportDialog
+          open
+          importType={activeListImport}
+          existingEntries={parseCsvList(
+            activeListImport === "domains"
+              ? settings.allowedEmailDomainsText
+              : settings.allowedEmailsText,
+          )}
+          validatePayloadSize={(newEntries) =>
+            validateListImportPayloadSize(activeListImport, newEntries)
+          }
+          onClose={() => setActiveListImport(null)}
+          onConfirm={(newEntries) =>
+            applyListImport(activeListImport, newEntries)
+          }
+        />
+      )}
+
+      <QuestionImportDialog
+        open={activeQuestionImport}
+        existingQuestions={questions}
+        validatePayloadSize={validateQuestionImportPayloadSize}
+        onClose={() => setActiveQuestionImport(false)}
+        onConfirm={applyQuestionsImport}
+      />
     </DoodleBackground>
   );
 }
