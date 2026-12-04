@@ -1048,17 +1048,6 @@ export default function QuizBuilder({
                   <span className="material-symbols-outlined text-[18px]">upload_file</span>
                   Import questions
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    invalidateDraftKey();
-                    setQuestions((prev) => [...prev, createBlankQuestion()]);
-                  }}
-                  className="px-5 py-2.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[18px]">add</span>
-                  Add Question
-                </button>
               </div>
             </div>
 
@@ -1191,28 +1180,10 @@ export default function QuizBuilder({
                 </div>
 
                 <div id={`question-${qIdx}-options`} className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-label-sm text-on-surface-variant">
-                      Options (min {MIN_OPTIONS_PER_QUESTION}, max {MAX_OPTIONS_PER_QUESTION}; mark{" "}
-                      {q.type === "single_choice" ? "1 correct" : "at least 1 correct"}):
-                    </p>
-                    <button
-                      type="button"
-                      disabled={q.options.length >= MAX_OPTIONS_PER_QUESTION}
-                      onClick={() =>
-                        updateQuestionField(qIdx, (prev) => {
-                          if (prev.options.length >= MAX_OPTIONS_PER_QUESTION) return prev;
-                          return {
-                            ...prev,
-                            options: [...prev.options, { text: "", isCorrect: false }],
-                          };
-                        })
-                      }
-                      className="px-3 py-1 rounded-full bg-primary-container text-on-surface border-2 border-on-surface font-label-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      + Add Option
-                    </button>
-                  </div>
+                  <p className="font-label-sm text-on-surface-variant">
+                    Options (min {MIN_OPTIONS_PER_QUESTION}, max {MAX_OPTIONS_PER_QUESTION}; mark{" "}
+                    {q.type === "single_choice" ? "1 correct" : "at least 1 correct"}):
+                  </p>
                   {q.options.map((opt, oIdx) => (
                     <div key={oIdx} className="flex items-center gap-3">
                       <input
@@ -1272,9 +1243,41 @@ export default function QuizBuilder({
                       )}
                     </div>
                   ))}
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      disabled={q.options.length >= MAX_OPTIONS_PER_QUESTION}
+                      onClick={() =>
+                        updateQuestionField(qIdx, (prev) => {
+                          if (prev.options.length >= MAX_OPTIONS_PER_QUESTION) return prev;
+                          return {
+                            ...prev,
+                            options: [...prev.options, { text: "", isCorrect: false }],
+                          };
+                        })
+                      }
+                      className="px-3.5 py-1.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      + Add Option
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  invalidateDraftKey();
+                  setQuestions((prev) => [...prev, createBlankQuestion()]);
+                }}
+                className="px-5 py-2.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">add</span>
+                Add Question
+              </button>
+            </div>
 
             <div className="flex items-center justify-between pt-2">
               <button
