@@ -5,6 +5,7 @@ import type {
   AuthUser,
   CreatorAttemptDetail,
   CreatorAttemptSummary,
+  GrantAttemptResult,
   PageMeta,
   ProctorEventResponse,
   ProctorEventType,
@@ -242,6 +243,15 @@ export const quizCreatorApi = {
       {
         method: "POST",
         body: { action: "dismiss_and_grant_attempt" },
+      },
+    );
+  },
+
+  grantFreshAttempt(quizId: string, attemptId: string) {
+    return apiRequest<GrantAttemptResult>(
+      `/api/quizzes/${quizId}/attempts/${attemptId}/grant-attempt`,
+      {
+        method: "POST",
       },
     );
   },

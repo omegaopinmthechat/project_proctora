@@ -103,3 +103,13 @@ export class ProctorReviewAlreadyDoneError extends AppError {
     super("Proctor flag has already been dismissed", 409, "PROCTOR_REVIEW_ALREADY_DONE");
   }
 }
+
+export class AttemptNotAutoSubmittedError extends AppError {
+  constructor() {
+    super(
+      "Extra attempts can only be granted for auto-submitted attempts",
+      409,
+      "ATTEMPT_NOT_AUTO_SUBMITTED",
+    );
+  }
+}

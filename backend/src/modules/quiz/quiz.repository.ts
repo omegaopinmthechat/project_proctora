@@ -335,6 +335,13 @@ export class QuizRepository {
     return quiz?.revision;
   }
 
+  async findQuestionById(quizId: string, questionId: string) {
+    return prisma.question.findFirst({
+      where: { id: questionId, quizId },
+      select: { id: true, type: true, options: true },
+    });
+  }
+
   async getUpdateState(id: string, ownerId: string) {
     return prisma.quiz.findFirst({
       where: { id, ownerId, deleted: false },

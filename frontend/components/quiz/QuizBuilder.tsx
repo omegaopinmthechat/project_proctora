@@ -17,9 +17,10 @@ import {
   type BuilderSettingsInput,
   type ValidationIssue,
   DEFAULT_MAX_VIOLATIONS,
+  MAX_OPTIONS_PER_QUESTION,
   MAX_VIOLATIONS_MAX,
   MAX_VIOLATIONS_MIN,
-  OPTIONS_PER_QUESTION,
+  MIN_OPTIONS_PER_QUESTION,
   normalizeDomainEntry,
   parseCsvList,
   validateQuestions,
@@ -101,7 +102,7 @@ function createBlankQuestion(): BuilderQuestionInput {
     type: "single_choice",
     prompt: "",
     points: "1",
-    options: Array.from({ length: OPTIONS_PER_QUESTION }, () => ({
+    options: Array.from({ length: MIN_OPTIONS_PER_QUESTION }, () => ({
       text: "",
       isCorrect: false,
     })),
@@ -1139,7 +1140,7 @@ export default function QuizBuilder({
                       className="w-full px-3 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
                     >
                       <option value="single_choice">Single Choice (1 correct)</option>
-                      <option value="multi_choice">Multiple Choice (1–3 correct)</option>
+                      <option value="multi_choice">Multiple Choice (1+ correct)</option>
                     </select>
                   </div>
 
@@ -1190,10 +1191,28 @@ export default function QuizBuilder({
                 </div>
 
                 <div id={`question-${qIdx}-options`} className="space-y-2">
-                  <p className="font-label-sm text-on-surface-variant">
-                    Options (exactly 4; mark{" "}
-                    {q.type === "single_choice" ? "1 correct" : "1–3 correct"}):
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-label-sm text-on-surface-variant">
+                      Options (min {MIN_OPTIONS_PER_QUESTION}, max {MAX_OPTIONS_PER_QUESTION}; mark{" "}
+                      {q.type === "single_choice" ? "1 correct" : "at least 1 correct"}):
+                    </p>
+                    <button
+                      type="button"
+                      disabled={q.options.length >= MAX_OPTIONS_PER_QUESTION}
+                      onClick={() =>
+                        updateQuestionField(qIdx, (prev) => {
+                          if (prev.options.length >= MAX_OPTIONS_PER_QUESTION) return prev;
+                          return {
+                            ...prev,
+                            options: [...prev.options, { text: "", isCorrect: false }],
+                          };
+                        })
+                      }
+                      className="px-3 py-1 rounded-full bg-primary-container text-on-surface border-2 border-on-surface font-label-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      + Add Option
+                    </button>
+                  </div>
                   {q.options.map((opt, oIdx) => (
                     <div key={oIdx} className="flex items-center gap-3">
                       <input
@@ -1232,6 +1251,25 @@ export default function QuizBuilder({
                         placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
                         className="flex-1 px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
                       />
+                      {q.options.length > MIN_OPTIONS_PER_QUESTION && (
+                        <button
+                          type="button"
+                          aria-label={`Remove option ${oIdx + 1}`}
+                          onClick={() =>
+                            updateQuestionField(qIdx, (prev) => {
+                              if (prev.options.length <= MIN_OPTIONS_PER_QUESTION) return prev;
+                              return {
+                                ...prev,
+                                options: prev.options.filter((_, idx) => idx !== oIdx),
+                              };
+                            })
+                          }
+                          className="px-2.5 py-2 rounded-xl bg-surface-container border-2 border-on-surface font-label-sm font-bold text-error hover:bg-red-50 cursor-pointer"
+                          title="Remove option"
+                        >
+                          Remove
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -1,6 +1,16 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 export default function Footer() {
+  const pathname = usePathname();
+  const isTakingAttempt = /^\/attempts\/[^/]+$/.test(pathname ?? "");
+
+  if (isTakingAttempt) {
+    return null;
+  }
+
   return (
     <footer className="w-full bg-surface-container-low border-t-2 border-on-background/10 py-16 mt-auto">
       <div className="max-w-[1280px] mx-auto px-6 lg:px-12">

@@ -60,6 +60,15 @@ export class QuizAnalyticsController {
     );
     res.json({ data: detail });
   };
+
+  grantFreshAttempt: RequestHandler = async (req, res) => {
+    const result = await this.service.grantFreshAttempt(
+      req.params.id as string,
+      req.params.attemptId as string,
+      req.user!.id,
+    );
+    res.json({ data: result });
+  };
 }
 
 export const quizAnalyticsController = new QuizAnalyticsController();
@@ -68,3 +77,4 @@ export const listQuizAttemptsHandler = quizAnalyticsController.listQuizAttempts;
 export const getQuizAttemptDetailHandler = quizAnalyticsController.getQuizAttemptDetail;
 export const getQuizStatsHandler = quizAnalyticsController.getQuizStats;
 export const reviewProctorAttemptHandler = quizAnalyticsController.reviewProctorAttempt;
+export const grantFreshAttemptHandler = quizAnalyticsController.grantFreshAttempt;

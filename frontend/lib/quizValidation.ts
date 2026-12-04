@@ -3,6 +3,8 @@ import type { Difficulty, QuestionType, ResultDisplay } from "./types";
 export const DURATION_MIN_SECONDS = 60;
 export const DURATION_MAX_SECONDS = 28800; // 8 hours (480 min)
 export const OPTIONS_PER_QUESTION = 4;
+export const MIN_OPTIONS_PER_QUESTION = 2;
+export const MAX_OPTIONS_PER_QUESTION = 10;
 export const SINGLE_CORRECT_COUNT = 1;
 export const MULTI_MIN_CORRECT = 1;
 export const MULTI_MAX_CORRECT = 3;
@@ -251,11 +253,14 @@ export function validateQuestions(
       });
     }
 
-    if (q.options.length !== OPTIONS_PER_QUESTION) {
+    if (
+      q.options.length < MIN_OPTIONS_PER_QUESTION ||
+      q.options.length > MAX_OPTIONS_PER_QUESTION
+    ) {
       issues.push({
         step: 2,
         fieldId: `${prefix}-options`,
-        message: `Question ${qNum}: must have exactly ${OPTIONS_PER_QUESTION} options.`,
+        message: `Question ${qNum}: must have between ${MIN_OPTIONS_PER_QUESTION} and ${MAX_OPTIONS_PER_QUESTION} options.`,
       });
       return;
     }
@@ -292,12 +297,12 @@ export function validateQuestions(
     }
     if (
       q.type === "multi_choice" &&
-      (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)
+      (correctCount < MULTI_MIN_CORRECT || correctCount > q.options.length)
     ) {
       issues.push({
         step: 2,
         fieldId: `${prefix}-options`,
-        message: `Question ${qNum} (multi choice): select ${MULTI_MIN_CORRECT} to ${MULTI_MAX_CORRECT} correct options.`,
+        message: `Question ${qNum} (multi choice): select at least ${MULTI_MIN_CORRECT} correct option.`,
       });
     }
   });

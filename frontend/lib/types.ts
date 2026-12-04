@@ -237,6 +237,16 @@ export interface CreatorAttemptSummary {
   flagDismissedAt: string | null;
 }
 
+export interface GrantAttemptResult {
+  attemptId: string;
+  userId: string;
+  status: AttemptStatus;
+  maxAttempts: number | null;
+  extraAttempts: number;
+  attemptsUsed: number;
+  remainingAttempts: number | null;
+}
+
 export interface ProctorEventItem {
   id: string;
   type: ProctorEventType;

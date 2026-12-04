@@ -4,6 +4,7 @@ import { assertRevision } from "../../core/utils/revision.js";
 import { NotFoundError } from "../../core/errors/index.js";
 import { QuizValidationError, RevisionConflictError } from "./quiz.errors.js";
 import { MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX } from "../attempts/proctor.constants.js";
+import { validateQuestionSemantics } from "./quiz.schema.js";
 
 function validateAllowedEmailDomains(domains: string[]): void {
   for (const domain of domains) {
@@ -312,6 +313,25 @@ export class QuizService {
     const currentRevision = await this.repository.getRevision(quizId, ownerId);
     if (!currentRevision) throw new NotFoundError("Quiz not found");
     assertRevision(currentRevision, data.revision);
+
+    if (data.type !== undefined || data.options !== undefined) {
+      const existing = await this.repository.findQuestionById(quizId, questionId);
+      if (!existing) throw new NotFoundError("Question not found");
+      const mergedType = (data.type ?? existing.type) as "single_choice" | "multi_choice";
+      const mergedOptions = (data.options ?? existing.options) as Array<{
+        text: string;
+        isCorrect: boolean;
+      }>;
+      const semanticError = validateQuestionSemantics({
+        type: mergedType,
+        options: mergedOptions,
+      });
+      if (semanticError) {
+        throw new QuizValidationError(semanticError, [
+          { path: "options", message: semanticError },
+        ]);
+      }
+    }
 
     const updateData: any = {};
     if (data.prompt !== undefined) updateData.prompt = data.prompt;

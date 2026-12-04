@@ -3,10 +3,10 @@ import { isValidDomainEntry, normalizeDomainEntry } from "./access.js";
 import {
   DURATION_MIN_SECONDS,
   DURATION_MAX_SECONDS,
-  OPTIONS_PER_QUESTION,
+  MIN_OPTIONS_PER_QUESTION,
+  MAX_OPTIONS_PER_QUESTION,
   SINGLE_CORRECT_COUNT,
   MULTI_MIN_CORRECT,
-  MULTI_MAX_CORRECT,
   PAGE_DEFAULT,
   PAGE_MAX,
 } from "./quiz.constants.js";
@@ -19,37 +19,56 @@ const OptionSchema = z
   .object({ text: z.string().trim().min(1), isCorrect: z.boolean() })
   .strict();
 
+export function validateQuestionSemantics(q: {
+  type: "single_choice" | "multi_choice";
+  options: Array<{ text: string; isCorrect: boolean }>;
+}): string | null {
+  if (
+    q.options.length < MIN_OPTIONS_PER_QUESTION ||
+    q.options.length > MAX_OPTIONS_PER_QUESTION
+  ) {
+    return `Question must have between ${MIN_OPTIONS_PER_QUESTION} and ${MAX_OPTIONS_PER_QUESTION} options`;
+  }
+
+  const normalized = q.options.map((o) => o.text.trim().toLowerCase());
+  if (normalized.some((t) => t.length === 0)) {
+    return "Option text cannot be empty";
+  }
+  if (new Set(normalized).size !== normalized.length) {
+    return "Option texts must be unique (case-insensitive)";
+  }
+
+  const correctCount = q.options.filter((o) => o.isCorrect).length;
+  if (q.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
+    return `single_choice requires exactly ${SINGLE_CORRECT_COUNT} correct option`;
+  }
+  if (
+    q.type === "multi_choice" &&
+    (correctCount < MULTI_MIN_CORRECT || correctCount > q.options.length)
+  ) {
+    return `multi_choice requires at least ${MULTI_MIN_CORRECT} correct option`;
+  }
+
+  return null;
+}
+
 export const QuestionSchema = z
   .object({
     type: z.enum(["single_choice", "multi_choice"]),
     prompt: z.string().trim().min(1),
-    options: z.array(OptionSchema).length(OPTIONS_PER_QUESTION),
+    options: z
+      .array(OptionSchema)
+      .min(MIN_OPTIONS_PER_QUESTION)
+      .max(MAX_OPTIONS_PER_QUESTION),
     points: z.number().int().positive().default(1),
   })
   .strict()
   .superRefine((q, ctx) => {
-    const correctCount = q.options.filter((o) => o.isCorrect).length;
-    if (q.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
+    const err = validateQuestionSemantics(q);
+    if (err) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `single_choice requires exactly ${SINGLE_CORRECT_COUNT} correct option`,
-      });
-    }
-    if (
-      q.type === "multi_choice" &&
-      (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `multi_choice requires ${MULTI_MIN_CORRECT}–${MULTI_MAX_CORRECT} correct options`,
-      });
-    }
-    // Unique option text (case-insensitive)
-    const texts = q.options.map((o) => o.text.toLowerCase());
-    if (new Set(texts).size !== texts.length) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Option texts must be unique (case-insensitive)",
+        message: err,
       });
     }
   });
@@ -191,23 +210,34 @@ export const PatchQuestionBodySchema = z
     revision: z.number().int().positive(),
     prompt: z.string().trim().min(1).optional(),
     type: z.enum(["single_choice", "multi_choice"]).optional(),
-    options: z.array(OptionSchema).length(OPTIONS_PER_QUESTION).optional(),
+    options: z
+      .array(OptionSchema)
+      .min(MIN_OPTIONS_PER_QUESTION)
+      .max(MAX_OPTIONS_PER_QUESTION)
+      .optional(),
     points: z.number().int().positive().optional(),
   })
   .strict()
   .superRefine((val, ctx) => {
     if (val.options && val.type) {
-      // Full re-validation when both present
+      const err = validateQuestionSemantics({ type: val.type, options: val.options });
+      if (err) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
+      }
+    } else if (val.options) {
       const correctCount = val.options.filter((o) => o.isCorrect).length;
-      if (val.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "single_choice requires exactly 1 correct option" });
+      if (correctCount < MULTI_MIN_CORRECT) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Question requires at least ${MULTI_MIN_CORRECT} correct option`,
+        });
       }
-      if (val.type === "multi_choice" && (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `multi_choice requires ${MULTI_MIN_CORRECT}–${MULTI_MAX_CORRECT} correct options` });
-      }
-      const texts = val.options.map((o) => o.text.toLowerCase());
+      const texts = val.options.map((o) => o.text.trim().toLowerCase());
       if (new Set(texts).size !== texts.length) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Option texts must be unique (case-insensitive)" });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Option texts must be unique (case-insensitive)",
+        });
       }
     }
   });

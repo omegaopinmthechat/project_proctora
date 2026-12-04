@@ -11,10 +11,10 @@ import {
 import {
   DURATION_MIN_SECONDS,
   DURATION_MAX_SECONDS,
-  OPTIONS_PER_QUESTION,
+  MIN_OPTIONS_PER_QUESTION,
+  MAX_OPTIONS_PER_QUESTION,
   SINGLE_CORRECT_COUNT,
   MULTI_MIN_CORRECT,
-  MULTI_MAX_CORRECT,
 } from "./quiz.constants.js";
 import { assertRevision } from "../../core/utils/revision.js";
 
@@ -78,9 +78,13 @@ export class QuizLifecycleService {
       }
 
       const options = q.options as Array<{ id?: string; text?: string; isCorrect?: boolean }>;
-      if (!Array.isArray(options) || options.length !== OPTIONS_PER_QUESTION) {
+      if (
+        !Array.isArray(options) ||
+        options.length < MIN_OPTIONS_PER_QUESTION ||
+        options.length > MAX_OPTIONS_PER_QUESTION
+      ) {
         throw new QuizValidationError(
-          `Question ${q.id} must have exactly ${OPTIONS_PER_QUESTION} options`,
+          `Question ${q.id} must have between ${MIN_OPTIONS_PER_QUESTION} and ${MAX_OPTIONS_PER_QUESTION} options`,
         );
       }
 
@@ -106,10 +110,10 @@ export class QuizLifecycleService {
       }
       if (
         q.type === "multi_choice" &&
-        (correctCount < MULTI_MIN_CORRECT || correctCount > MULTI_MAX_CORRECT)
+        (correctCount < MULTI_MIN_CORRECT || correctCount > options.length)
       ) {
         throw new QuizValidationError(
-          `Question ${q.id} (multi_choice) must have ${MULTI_MIN_CORRECT}-${MULTI_MAX_CORRECT} correct options`,
+          `Question ${q.id} (multi_choice) must have at least ${MULTI_MIN_CORRECT} correct option`,
         );
       }
     }

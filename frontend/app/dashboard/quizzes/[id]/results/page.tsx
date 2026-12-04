@@ -39,6 +39,14 @@ export default function CreatorQuizResultsPage() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
 
+  const [grantTarget, setGrantTarget] = useState<{
+    attemptId: string;
+    username: string;
+  } | null>(null);
+  const [grantLoading, setGrantLoading] = useState(false);
+  const [grantSuccess, setGrantSuccess] = useState("");
+  const [grantError, setGrantError] = useState("");
+
   const loadData = useCallback(async () => {
     setState("loading");
     setErrorMsg("");
@@ -75,6 +83,8 @@ export default function CreatorQuizResultsPage() {
     setDetailError("");
     setReviewError("");
     setReviewConfirmOpen(false);
+    setGrantError("");
+    setGrantSuccess("");
     setAttemptDetail(null);
     try {
       const detail = await quizCreatorApi.getAttemptDetail(quizId, attemptId);
@@ -131,6 +141,33 @@ export default function CreatorQuizResultsPage() {
       }
     } finally {
       setReviewLoading(false);
+    }
+  };
+
+  const handleConfirmGrantFreshAttempt = async () => {
+    if (!grantTarget) return;
+    setGrantLoading(true);
+    setGrantError("");
+    setGrantSuccess("");
+    try {
+      const res = await quizCreatorApi.grantFreshAttempt(quizId, grantTarget.attemptId);
+      setGrantSuccess(
+        res.remainingAttempts !== null
+          ? `Granted 1 fresh attempt to ${grantTarget.username} (remaining attempts: ${res.remainingAttempts}).`
+          : `${grantTarget.username} already has unlimited attempts configured on this quiz.`,
+      );
+      setGrantTarget(null);
+    } catch (err) {
+      setGrantTarget(null);
+      if (err instanceof ApiError && err.code === "ATTEMPT_NOT_AUTO_SUBMITTED") {
+        setGrantError("Fresh attempts can only be granted for auto-submitted attempts.");
+      } else {
+        setGrantError(
+          err instanceof ApiError ? err.message : "Failed to grant fresh attempt.",
+        );
+      }
+    } finally {
+      setGrantLoading(false);
     }
   };
 
@@ -292,6 +329,24 @@ export default function CreatorQuizResultsPage() {
               <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-6 space-y-4">
                 <h2 className="font-headline-md text-headline-md">Taker Attempts</h2>
 
+                {grantSuccess && (
+                  <div
+                    role="status"
+                    className="bg-green-100 border-2 border-on-surface rounded-xl px-4 py-3 font-body-sm font-semibold text-green-900"
+                  >
+                    {grantSuccess}
+                  </div>
+                )}
+
+                {grantError && (
+                  <div
+                    role="alert"
+                    className="bg-error-container text-on-error-container border-2 border-on-surface rounded-xl px-4 py-3 font-body-sm font-semibold"
+                  >
+                    {grantError}
+                  </div>
+                )}
+
                 {attempts.length === 0 ? (
                   <p className="font-body-md text-on-surface-variant">
                     No takers have attempted this quiz yet.
@@ -358,13 +413,31 @@ export default function CreatorQuizResultsPage() {
                                   : "In progress"}
                               </td>
                               <td className="py-3">
-                                <button
-                                  type="button"
-                                  onClick={() => void openAttemptDetail(a.attemptId)}
-                                  className="px-3.5 py-1.5 rounded-full bg-primary-container border border-on-surface font-label-sm font-bold cursor-pointer"
-                                >
-                                  Inspect
-                                </button>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void openAttemptDetail(a.attemptId)}
+                                    className="px-3.5 py-1.5 rounded-full bg-primary-container border border-on-surface font-label-sm font-bold cursor-pointer"
+                                  >
+                                    Inspect
+                                  </button>
+                                  {a.status === "auto_submitted" && quiz?.maxAttempts !== null && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setGrantError("");
+                                        setGrantSuccess("");
+                                        setGrantTarget({
+                                          attemptId: a.attemptId,
+                                          username: a.user.username,
+                                        });
+                                      }}
+                                      className="px-3.5 py-1.5 rounded-full bg-surface-container-lowest border border-on-surface font-label-sm font-bold text-secondary hover:bg-secondary-fixed cursor-pointer"
+                                    >
+                                      Grant Fresh Attempt
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -518,6 +591,43 @@ export default function CreatorQuizResultsPage() {
                     </div>
                   )}
 
+                  {/* Grant Fresh Attempt Card for ANY auto-submitted attempt */}
+                  {attemptDetail.status === "auto_submitted" &&
+                    !(attemptDetail.proctorFlagged && !attemptDetail.flagDismissedAt) && (
+                      <div className="bg-surface-container-low border-2 border-on-surface rounded-xl p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <h4 className="font-headline-sm text-headline-sm text-on-surface">
+                              Auto-Submitted Attempt Recovery
+                            </h4>
+                            <p className="font-body-sm text-on-surface-variant">
+                              {quiz?.maxAttempts === null
+                                ? "This quiz has unlimited attempts enabled, so this taker can already start a fresh attempt."
+                                : "Grant this taker 1 fresh new attempt without changing their recorded attempt or score."}
+                            </p>
+                          </div>
+
+                          {quiz?.maxAttempts !== null && (
+                            <button
+                              type="button"
+                              disabled={grantLoading}
+                              onClick={() => {
+                                setGrantError("");
+                                setGrantSuccess("");
+                                setGrantTarget({
+                                  attemptId: attemptDetail.attemptId,
+                                  username: attemptDetail.user.username,
+                                });
+                              }}
+                              className="min-h-[44px] px-5 py-2.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50 touch-manipulation"
+                            >
+                              Grant Fresh Attempt
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                   {/* Proctor Events Timeline */}
                   <div className="space-y-2">
                     <h4 className="font-headline-sm text-headline-sm">
@@ -629,6 +739,20 @@ export default function CreatorQuizResultsPage() {
           loading={reviewLoading}
           onConfirm={() => void handleConfirmDismissFlag()}
           onCancel={() => setReviewConfirmOpen(false)}
+        />
+
+        <ConfirmDialog
+          open={grantTarget !== null}
+          title="Grant Fresh New Attempt"
+          description={
+            grantTarget
+              ? `Grant ${grantTarget.username} 1 fresh new attempt because their previous attempt was auto-submitted? Their recorded attempt and score stay unchanged.`
+              : ""
+          }
+          confirmLabel="Grant Fresh Attempt"
+          loading={grantLoading}
+          onConfirm={() => void handleConfirmGrantFreshAttempt()}
+          onCancel={() => setGrantTarget(null)}
         />
       </DoodleBackground>
     </RequireAuth>

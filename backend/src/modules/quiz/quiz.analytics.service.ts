@@ -153,6 +153,10 @@ export class QuizAnalyticsService {
     return this.getQuizAttemptDetail(quizId, attemptId, ownerId);
   }
 
+  async grantFreshAttempt(quizId: string, attemptId: string, ownerId: string) {
+    return this.repository.grantExtraAttemptForAutoSubmitted(quizId, attemptId, ownerId);
+  }
+
   async getQuizStats(quizId: string, ownerId: string, requestedVersionNumber?: number) {
     const quiz = await this.repository.findQuizForOwner(quizId, ownerId);
     if (!quiz) throw new NotFoundError("Quiz not found");

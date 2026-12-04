@@ -35,7 +35,7 @@ interface QuizTakingWorkspaceProps {
   onSubmitExam: () => void;
 }
 
-const OPTION_LETTERS = ["A", "B", "C", "D"];
+const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 
 function formatMmSs(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
@@ -505,6 +505,19 @@ export default function QuizTakingWorkspace({
               <h2 className="font-headline-sm text-headline-sm text-on-surface leading-snug">
                 {currentQuestion.prompt}
               </h2>
+
+              <p className="inline-flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant -mt-1">
+                <span className="material-symbols-outlined text-[16px] opacity-75">
+                  {currentQuestion.type === "single_choice"
+                    ? "radio_button_checked"
+                    : "check_box"}
+                </span>
+                <span>
+                  {currentQuestion.type === "single_choice"
+                    ? "Single answer — select one option"
+                    : "Multiple answer — select one or more options"}
+                </span>
+              </p>
 
               <div
                 role={currentQuestion.type === "single_choice" ? "radiogroup" : "group"}

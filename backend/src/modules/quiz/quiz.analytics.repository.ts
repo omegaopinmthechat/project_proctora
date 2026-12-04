@@ -1,6 +1,7 @@
 import { prisma } from "../../config/database.js";
 import { NotFoundError } from "../../core/errors/index.js";
 import {
+  AttemptNotAutoSubmittedError,
   ProctorReviewAlreadyDoneError,
   ProctorReviewNotApplicableError,
 } from "./quiz.errors.js";
@@ -168,6 +169,77 @@ export class QuizAnalyticsRepository {
           update: { extraAttempts: { increment: 1 } },
         });
       }
+    });
+  }
+
+  async grantExtraAttemptForAutoSubmitted(
+    quizId: string,
+    attemptId: string,
+    ownerId: string,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const quiz = await tx.quiz.findFirst({
+        where: { id: quizId, ownerId, deleted: false },
+        select: { id: true, maxAttempts: true },
+      });
+      if (!quiz) {
+        throw new NotFoundError("Quiz not found");
+      }
+
+      const locked = await tx.$queryRaw<
+        Array<{
+          id: string;
+          userId: string;
+          status: string;
+        }>
+      >`
+        SELECT id, "userId", status::text AS status
+        FROM "Attempt"
+        WHERE id = ${attemptId} AND "quizId" = ${quizId}
+        FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const target = locked[0];
+      if (target.status !== "auto_submitted") {
+        throw new AttemptNotAutoSubmittedError();
+      }
+
+      let extraAttempts = 0;
+      if (quiz.maxAttempts !== null) {
+        const grant = await tx.attemptGrant.upsert({
+          where: { quizId_userId: { quizId, userId: target.userId } },
+          create: { quizId, userId: target.userId, extraAttempts: 1 },
+          update: { extraAttempts: { increment: 1 } },
+          select: { extraAttempts: true },
+        });
+        extraAttempts = grant.extraAttempts;
+      }
+
+      const attemptsUsed = await tx.attempt.count({
+        where: {
+          quizId,
+          userId: target.userId,
+          status: { in: ["submitted", "auto_submitted"] },
+        },
+      });
+
+      const remainingAttempts =
+        quiz.maxAttempts !== null
+          ? Math.max(0, quiz.maxAttempts + extraAttempts - attemptsUsed)
+          : null;
+
+      return {
+        attemptId: target.id,
+        userId: target.userId,
+        status: target.status as "auto_submitted",
+        maxAttempts: quiz.maxAttempts,
+        extraAttempts,
+        attemptsUsed,
+        remainingAttempts,
+      };
     });
   }
 }

@@ -34,6 +34,7 @@ import {
   getQuizAttemptDetailHandler,
   getQuizStatsHandler,
   reviewProctorAttemptHandler,
+  grantFreshAttemptHandler,
 } from "./quiz.analytics.controller.js";
 import { startAttemptHandler } from "../attempts/attempt.controller.js";
 
@@ -121,6 +122,13 @@ quizRouter.post(
   "/:id/attempts/:attemptId/proctor-review",
   quizWriteLimit,
   reviewProctorAttemptHandler,
+);
+
+// POST /api/quizzes/:id/attempts/:attemptId/grant-attempt — grant 1 extra attempt for any auto-submitted attempt (owner only)
+quizRouter.post(
+  "/:id/attempts/:attemptId/grant-attempt",
+  quizWriteLimit,
+  grantFreshAttemptHandler,
 );
 
 // GET /api/quizzes/:id/stats — creator per-version quiz stats (owner only)

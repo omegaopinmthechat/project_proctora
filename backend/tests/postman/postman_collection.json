@@ -1076,6 +1076,21 @@
           }
         },
         {
+          "name": "Grant Fresh Attempt for Auto-Submitted Attempt (Creator)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}/grant-attempt",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}", "grant-attempt"]
+            },
+            "description": "Grants +1 extra AttemptGrant for a taker whose attempt ended with status=auto_submitted (timer expiry, violation termination, etc.)."
+          }
+        },
+        {
           "name": "Get Quiz Stats (Creator)",
           "request": {
             "method": "GET",
