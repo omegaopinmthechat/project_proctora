@@ -81,7 +81,7 @@ export class InvalidStatusTransitionError extends AppError {
 export class RateLimitedError extends AppError {
   public readonly retryAfter: number;
   constructor(retryAfterSeconds: number) {
-    super("Too many requests", 429, "RATE_LIMITED", { retryAfter: retryAfterSeconds });
+    super("Too many requests", 429, "RATE_LIMITED", { retryAfterSeconds });
     this.retryAfter = retryAfterSeconds;
   }
 }

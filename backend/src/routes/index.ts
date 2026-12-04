@@ -3,6 +3,7 @@ import { visitorMiddleware } from "../middleware/visitor.middleware.js";
 import { consentRouter } from "../modules/consent/consent.routes.js";
 import { visitorRouter } from "../modules/visitors/visitor.routes.js";
 import { authRouter } from "../modules/auth/auth.routes.js";
+import { internalRouter } from "../modules/internal/internal.routes.js";
 import { notificationRouter } from "../modules/notifications/notification.routes.js";
 import { quizRouter } from "../modules/quiz/quiz.routes.js";
 import { attemptRouter } from "../modules/attempts/attempt.routes.js";
@@ -10,16 +11,17 @@ import { attemptRouter } from "../modules/attempts/attempt.routes.js";
 /**
  * The /api aggregator.
  *
- * Auth routes are mounted FIRST and do NOT pass through visitorMiddleware —
- * auth endpoints establish user identity and don't need a visitor cookie.
+ * Auth and internal cron routes are mounted FIRST and do NOT pass through
+ * visitorMiddleware.
  *
  * All other /api routes pass through visitorMiddleware, which guarantees
  * `req.visitor` is present downstream.
  */
 export const apiRouter: Router = Router();
 
-// Auth — no visitorMiddleware (auth endpoints create / verify identity).
+// Auth & internal cron — no visitorMiddleware.
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/internal", internalRouter);
 
 // All other routes: resolve the anonymous visitor first.
 apiRouter.use(visitorMiddleware);

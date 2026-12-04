@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { env } from "../../config/env.js";
+import { env, isProduction } from "../../config/env.js";
 import { logger } from "../logger/logger.js";
 import { PROCTORA_LOGO_BASE64 } from "./logoData.js";
 
@@ -39,19 +39,50 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/**
- * Builds the Proctora HTML verification email matching `email_template`.
- * Uses table layout and inline styles so major email clients render it reliably.
- */
-export function buildVerificationEmailHtml(code: string): string {
-  const safeCode = escapeHtml(code);
+interface EmailCardOptions {
+  documentTitle: string;
+  heading: string;
+  eyebrow: string;
+  bodyParagraph: string;
+  code?: string;
+  expiryNote?: string;
+}
+
+function buildProctoraCardEmailHtml(opts: EmailCardOptions): string {
+  const safeHeading = escapeHtml(opts.heading);
+  const safeEyebrow = escapeHtml(opts.eyebrow);
+  const safeBody = escapeHtml(opts.bodyParagraph);
+  const safeCode = opts.code !== undefined ? escapeHtml(opts.code) : null;
+  const safeExpiry = opts.expiryNote ? escapeHtml(opts.expiryNote) : null;
+
+  const codeRows = safeCode
+    ? `
+                  <tr>
+                    <td align="center" style="padding-bottom:16px;">
+                      <div style="background-color:#F6F1FF;border:1px solid #E5DCF5;border-radius:8px;padding:20px 24px;text-align:center;">
+                        <span style="display:inline-block;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:40px;line-height:48px;font-weight:700;letter-spacing:0.25em;padding-left:0.25em;font-variant-numeric:tabular-nums;color:#0f172a;">${safeCode}</span>
+                      </div>
+                    </td>
+                  </tr>${
+                    safeExpiry
+                      ? `
+                  <tr>
+                    <td align="center" style="padding-bottom:32px;">
+                      <p style="margin:0;font-size:14px;line-height:20px;color:#64748b;">
+                        ${safeExpiry}
+                      </p>
+                    </td>
+                  </tr>`
+                      : ""
+                  }`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Proctora Verification Code</title>
+    <title>${escapeHtml(opts.documentTitle)}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -87,34 +118,20 @@ export function buildVerificationEmailHtml(code: string): string {
                   <tr>
                     <td align="center" style="padding-bottom:24px;">
                       <h1 style="margin:0;font-family:'Newsreader',Georgia,serif;font-size:28px;line-height:36px;font-weight:700;color:#0f172a;letter-spacing:-0.015em;">
-                        Verify your identity
+                        ${safeHeading}
                       </h1>
                       <p style="margin:4px 0 0 0;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#5003C0;">
-                        Proctora Verification Code
+                        ${safeEyebrow}
                       </p>
                     </td>
                   </tr>
                   <tr>
                     <td align="center" style="padding-bottom:24px;">
                       <p style="margin:0;font-size:16px;line-height:24px;color:#334155;">
-                        Your login verification code is:
+                        ${safeBody}
                       </p>
                     </td>
-                  </tr>
-                  <tr>
-                    <td align="center" style="padding-bottom:16px;">
-                      <div style="background-color:#F6F1FF;border:1px solid #E5DCF5;border-radius:8px;padding:20px 24px;text-align:center;">
-                        <span style="display:inline-block;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:40px;line-height:48px;font-weight:700;letter-spacing:0.25em;padding-left:0.25em;font-variant-numeric:tabular-nums;color:#0f172a;">${safeCode}</span>
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td align="center" style="padding-bottom:32px;">
-                      <p style="margin:0;font-size:14px;line-height:20px;color:#64748b;">
-                        (This code will expire in 10 minutes)
-                      </p>
-                    </td>
-                  </tr>
+                  </tr>${codeRows}
                   <tr>
                     <td style="padding-bottom:28px;">
                       <div style="border-top:1px solid #e2e8f0;height:1px;line-height:1px;font-size:1px;">&nbsp;</div>
@@ -122,7 +139,6 @@ export function buildVerificationEmailHtml(code: string): string {
                   </tr>
                   <tr>
                     <td style="font-size:14px;line-height:22px;color:#475569;">
-                      
                       <p style="margin:0;font-size:12px;line-height:19px;color:#64748b;">
                         Proctora will never email you and ask you to disclose or verify your password, credit card, or banking account number. If you did not request this code, please ignore this email.
                       </p>
@@ -147,36 +163,127 @@ export function buildVerificationEmailHtml(code: string): string {
 }
 
 /**
- * Sends a 6-digit verification code to the user's email address.
+ * Builds the Proctora HTML verification email matching `email_template`.
+ * Uses table layout and inline styles so major email clients render it reliably.
  */
-export async function sendVerificationEmail(to: string, code: string): Promise<void> {
+export function buildVerificationEmailHtml(code: string): string {
+  return buildProctoraCardEmailHtml({
+    documentTitle: "Proctora Verification Code",
+    heading: "Verify your identity",
+    eyebrow: "Proctora Verification Code",
+    bodyParagraph: "Your login verification code is:",
+    code,
+    expiryNote: "(This code will expire in 10 minutes)",
+  });
+}
+
+/**
+ * Builds the Proctora HTML password-reset email matching `buildVerificationEmailHtml`.
+ */
+export function buildPasswordResetEmailHtml(code: string): string {
+  return buildProctoraCardEmailHtml({
+    documentTitle: "Reset your Proctora password",
+    heading: "Reset your password",
+    eyebrow: "Proctora Password Reset",
+    bodyParagraph:
+      "Use this code to reset your password. It expires in 10 minutes. If you didn't ask for this, you can ignore this email.",
+    code,
+    expiryNote: "(This code will expire in 10 minutes)",
+  });
+}
+
+async function sendWithLogo(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  mockCode?: string;
+}): Promise<void> {
   if (!env.SMTP_HOST) {
-    logger.warn({ to, code }, "Mock email send (SMTP not configured)");
+    if (isProduction) {
+      throw new Error("SMTP configuration is required in production");
+    }
+    logger.warn(
+      params.mockCode ? { to: params.to, code: params.mockCode } : { to: params.to },
+      "Mock email send (SMTP not configured)",
+    );
     return;
   }
 
+  await transporter.sendMail({
+    from: env.EMAIL_FROM,
+    to: params.to,
+    subject: params.subject,
+    text: params.text,
+    html: params.html,
+    attachments: [
+      {
+        filename: "proctora-logo.png",
+        content: Buffer.from(PROCTORA_LOGO_BASE64, "base64"),
+        contentType: "image/png",
+        cid: PROCTORA_LOGO_CID,
+        contentDisposition: "inline",
+      },
+    ],
+  });
+}
+
+/**
+ * Sends a 6-digit verification code to the user's email address.
+ */
+export async function sendVerificationEmail(to: string, code: string): Promise<void> {
   try {
-    await transporter.sendMail({
-      from: env.EMAIL_FROM,
+    await sendWithLogo({
       to,
       subject: "Your Proctora Verification Code",
       text: `Verify your identity\n\nYour login verification code is: ${code}\n\n(This code will expire in 10 minutes)\n\nFor additional help, contact Proctora Support (support@proctora.com).`,
       html: buildVerificationEmailHtml(code),
-      attachments: [
-        {
-          filename: "proctora-logo.png",
-          content: Buffer.from(PROCTORA_LOGO_BASE64, "base64"),
-          contentType: "image/png",
-          cid: PROCTORA_LOGO_CID,
-          contentDisposition: "inline",
-        },
-      ],
+      mockCode: code,
     });
     logger.info({ to }, "Verification email sent successfully");
   } catch (err) {
     logger.error({ err, to }, "Failed to send verification email");
-    // Depending on requirements, we could re-throw here or just log it.
-    // Re-throwing so the user knows if the SMTP is misconfigured during setup.
     throw new Error("Failed to send verification email. Please try again later.");
+  }
+}
+
+/**
+ * Sends a 6-digit password reset code to the user's email address.
+ */
+export async function sendPasswordResetEmail(to: string, code: string): Promise<void> {
+  try {
+    await sendWithLogo({
+      to,
+      subject: "Reset your Proctora password",
+      text: `Reset your password\n\nUse this code to reset your password. It expires in 10 minutes. If you didn't ask for this, you can ignore this email.\n\nCode: ${code}`,
+      html: buildPasswordResetEmailHtml(code),
+      mockCode: code,
+    });
+    logger.info({ to }, "Password reset email sent successfully");
+  } catch (err) {
+    logger.error({ err, to }, "Failed to send password reset email");
+    throw new Error("Failed to send password reset email. Please try again later.");
+  }
+}
+
+/**
+ * Sends a best-effort confirmation notice after a successful password reset.
+ */
+export async function sendPasswordChangedEmail(to: string): Promise<void> {
+  try {
+    await sendWithLogo({
+      to,
+      subject: "Your Proctora password was changed",
+      text: "Your password was just changed. If this wasn't you, reset it now and contact support.",
+      html: buildProctoraCardEmailHtml({
+        documentTitle: "Your Proctora password was changed",
+        heading: "Password updated",
+        eyebrow: "Proctora Security Notice",
+        bodyParagraph:
+          "Your password was just changed. If this wasn't you, reset it now and contact support.",
+      }),
+    });
+  } catch (err) {
+    logger.error({ err, to }, "Failed to send password changed confirmation email");
   }
 }

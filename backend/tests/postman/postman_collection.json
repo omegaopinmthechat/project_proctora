@@ -54,7 +54,8 @@
                 "auth",
                 "signup"
               ]
-            }
+            },
+            "description": "Normalizes email (trim/lowercase), enforces password 8-72 UTF-8 bytes, sends a CSPRNG 6-digit OTP stored as HMAC-SHA256; unverified email accounts re-register cleanly (verified accounts return 409). Rate limit: 20/h per IP (429 RATE_LIMITED with Retry-After and details.retryAfterSeconds)."
           }
         },
         {
@@ -81,7 +82,8 @@
                 "auth",
                 "login"
               ]
-            }
+            },
+            "description": "Normalizes email, always runs bcrypt (constant timing returning generic 401), and requires a verified email (unverified correct password returns 403 EMAIL_NOT_VERIFIED with { email, codeSent, retryAfterSeconds } and issues no cookies). Rate limits: 300/15m per IP and 8/15m per hashed email."
           },
           "event": [
             {
@@ -136,7 +138,8 @@
                 "auth",
                 "verify-code"
               ]
-            }
+            },
+            "description": "Constant-time HMAC verification with atomic 5-attempt limit; 6th wrong guess returns 429 TOO_MANY_ATTEMPTS and clears the code. Rate limit: 300/15m per IP."
           }
         },
         {
@@ -163,7 +166,64 @@
                 "auth",
                 "resend-code"
               ]
-            }
+            },
+            "description": "Resends the 6-digit verification email after 120s cooldown. Rate limit: 5/h per hashed email."
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"testuser@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "Always returns 200 { data: { status: \"code_sent\" } } for any normalized email; sends a 6-digit OTP to verified/unverified email accounts after 120s cooldown. Rate limits: 60/h per IP, 3/h per hashed email."
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"testuser@example.com\",\n  \"code\": \"123456\",\n  \"newPassword\": \"NewPassword123!\",\n  \"confirmPassword\": \"NewPassword123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "Validates 6-digit OTP + newPassword (8-72 UTF-8 bytes) with 5-attempt cap (6th returns 429 TOO_MANY_ATTEMPTS), resets password, sets emailVerifiedAt, revokes all refresh tokens, and returns 200 without cookies/tokens. Rate limits: 100/h per IP, 10/h per hashed email."
           }
         },
         {
@@ -196,7 +256,7 @@
                 "refresh"
               ]
             },
-            "description": "Requires the HttpOnly refresh cookie to be present from a previous login or signup request."
+            "description": "Reads the HttpOnly refresh cookie, rotates the token with a 15 s rotation-reuse grace window, and returns a new accessToken without clearing cookies on failure. Intentionally has no rate limit (P6)."
           }
         },
         {
@@ -239,12 +299,7 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/auth/logout",
               "host": [
@@ -255,7 +310,8 @@
                 "auth",
                 "logout"
               ]
-            }
+            },
+            "description": "Cookie-only logout (no access token required). Revokes refresh_token if present and clears refresh_token and proctora_session."
           }
         },
         {
@@ -274,7 +330,7 @@
                 "google"
               ]
             },
-            "description": "Note: Postman cannot process OAuth redirects effectively. Copy this URL and open it in your web browser."
+            "description": "Note: Postman cannot process OAuth redirects effectively. Copy this URL and open it in your web browser. Uses oauth_state CSRF cookie + constant-time callback check, requires email_verified=true, redirects cleanly to /dashboard (no #token= in URL) or /auth?tab=login&error=<code>."
           }
         }
       ]
@@ -1031,6 +1087,26 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}", "stats"]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Internal / Cron",
+      "item": [
+        {
+          "name": "Housekeeping Cleanup Cron",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{cronSecret}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/internal/cleanup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "internal", "cleanup"]
+            },
+            "description": "Mounted before visitorMiddleware; requires Bearer CRON_SECRET (401 on missing/wrong). Deletes expired/revoked RefreshToken rows (>1d), IdempotencyKey (>24h), and RateLimitBucket (>1d)."
           }
         }
       ]

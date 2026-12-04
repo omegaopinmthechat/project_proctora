@@ -1,6 +1,11 @@
 import type { CookieOptions, RequestHandler } from "express";
 import { env, isProduction } from "../../config/env.js";
-import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
+import { ConflictError, NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
+import { logger } from "../../core/logger/logger.js";
+import {
+  GoogleAccountDeletedError,
+  GoogleEmailUnverifiedError,
+} from "./auth.errors.js";
 import * as authService from "./auth.service.js";
 import type { GoogleProfile } from "./auth.types.js";
 
@@ -9,6 +14,43 @@ import type { GoogleProfile } from "./auth.types.js";
 
 const REFRESH_COOKIE = "refresh_token";
 const SESSION_COOKIE = "proctora_session";
+export const OAUTH_STATE_COOKIE = "oauth_state";
+const OAUTH_STATE_MAX_AGE_MS = 600_000;
+
+export type GoogleErrorCode =
+  | "google_failed"
+  | "google_conflict"
+  | "google_deleted"
+  | "google_email_unverified"
+  | "google_state";
+
+function buildOAuthStateCookieOptions(): CookieOptions {
+  const secure = env.COOKIE_SECURE || isProduction;
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/api/auth",
+    maxAge: OAUTH_STATE_MAX_AGE_MS,
+  };
+}
+
+export function setOAuthStateCookie(res: import("express").Response, state: string): void {
+  res.cookie(OAUTH_STATE_COOKIE, state, buildOAuthStateCookieOptions());
+}
+
+export function clearOAuthStateCookie(res: import("express").Response): void {
+  const { maxAge: _maxAge, ...rest } = buildOAuthStateCookieOptions();
+  res.clearCookie(OAUTH_STATE_COOKIE, rest);
+}
+
+export function googleErrorRedirect(
+  res: import("express").Response,
+  code: GoogleErrorCode,
+): void {
+  const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
+  res.redirect(`${frontendUrl}/auth?tab=login&error=${code}`);
+}
 
 function buildAuthCookieOptions(path: string): CookieOptions {
   const sameSite = env.COOKIE_SAME_SITE;
@@ -69,8 +111,6 @@ export const signup: RequestHandler = async (req, res) => {
     password,
     username,
     occupation,
-    ip: req.ip ?? null,
-    userAgent: req.headers["user-agent"],
   });
 
   res.status(202).json({ data: result });
@@ -132,6 +172,34 @@ export const resendCode: RequestHandler = async (req, res) => {
 };
 
 /**
+ * POST /api/auth/forgot-password
+ * Sends a password reset OTP if eligible; always returns `{ data: { status: "code_sent" } }`.
+ */
+export const forgotPassword: RequestHandler = async (req, res) => {
+  const { email } = req.body as { email: string };
+
+  const result = await authService.forgotPassword({ email });
+
+  res.json({ data: result });
+};
+
+/**
+ * POST /api/auth/reset-password
+ * Verifies reset OTP, updates password, revokes all sessions, issues no cookies/tokens.
+ */
+export const resetPassword: RequestHandler = async (req, res) => {
+  const { email, code, newPassword } = req.body as {
+    email: string;
+    code: string;
+    newPassword: string;
+  };
+
+  const result = await authService.resetPassword({ email, code, newPassword });
+
+  res.json({ data: result });
+};
+
+/**
  * GET /api/auth/google
  * Handled entirely by passport.authenticate in auth.routes.ts — no body here.
  */
@@ -142,32 +210,42 @@ export const resendCode: RequestHandler = async (req, res) => {
  * This handler calls the service, sets the refresh cookie, and returns tokens.
  */
 export const googleCallback: RequestHandler = async (req, res) => {
-  // Passport places the GoogleProfile object (from the verify callback) on req.user.
-  // req.user temporarily holds the GoogleProfile shape during the OAuth exchange —
-  // it is NOT the standard { id } shape. After token issuance, req.user is not read again.
   const profile = req.user as unknown as GoogleProfile | undefined;
 
-
   if (!profile?.email) {
-    throw new UnauthorizedError("Google authentication failed");
+    return googleErrorRedirect(res, "google_failed");
   }
 
-  const { user, tokens } = await authService.googleOAuth({
-    googleId: profile.googleId,
-    email: profile.email,
-    displayName: profile.displayName,
-    pictureUrl: profile.pictureUrl,
-    ip: req.ip ?? null,
-    userAgent: req.headers["user-agent"],
-  });
+  try {
+    const { tokens } = await authService.googleOAuth({
+      googleId: profile.googleId,
+      email: profile.email,
+      emailVerified: profile.emailVerified,
+      displayName: profile.displayName,
+      pictureUrl: profile.pictureUrl,
+      ip: req.ip ?? null,
+      userAgent: req.headers["user-agent"],
+    });
 
-  setRefreshCookie(res, tokens.refreshToken);
-  setSessionCookie(res);
+    setRefreshCookie(res, tokens.refreshToken);
+    setSessionCookie(res);
 
-  // Redirect to the frontend dashboard. Pass the access token in the URL
-  // fragment (#) — never sent to the server but readable by JS.
-  const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
-  res.redirect(`${frontendUrl}/dashboard#token=${tokens.accessToken}`);
+    // Redirect cleanly to dashboard without putting tokens in the URL (§4.8).
+    const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
+    res.redirect(`${frontendUrl}/dashboard`);
+  } catch (err) {
+    if (err instanceof GoogleEmailUnverifiedError) {
+      return googleErrorRedirect(res, "google_email_unverified");
+    }
+    if (err instanceof ConflictError) {
+      return googleErrorRedirect(res, "google_conflict");
+    }
+    if (err instanceof GoogleAccountDeletedError) {
+      return googleErrorRedirect(res, "google_deleted");
+    }
+    logger.error({ err }, "auth: unexpected Google OAuth callback error");
+    return googleErrorRedirect(res, "google_failed");
+  }
 };
 
 /**
@@ -192,8 +270,7 @@ export const refresh: RequestHandler = async (req, res) => {
 
 /**
  * POST /api/auth/logout
- * Revokes the refresh token and clears the cookie.
- * Requires the access token (gated by requireAuth in the route).
+ * Revokes the refresh token (if present) and always clears both auth cookies.
  */
 export const logout: RequestHandler = async (req, res) => {
   const rawRefreshToken = req.cookies[REFRESH_COOKIE] as string | undefined;

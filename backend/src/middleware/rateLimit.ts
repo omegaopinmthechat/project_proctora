@@ -1,25 +1,47 @@
+import { createHash } from "node:crypto";
 import type { Request, RequestHandler } from "express";
 import { prisma } from "../config/database.js";
 import { RateLimitedError } from "../modules/quiz/quiz.errors.js";
 
-/**
- * Fixed-window, Postgres-backed rate limiter (serverless-safe).
- * @param bucketSuffix  e.g. "quiz_write" or resolver fn — appended to "user:<id>:"
- * @param limitPerMin   max requests per 1-minute window
- */
-export function rateLimit(
-  bucketSuffix: string | ((req: Request) => string),
-  limitPerMin: number,
-): RequestHandler {
-  return async (req, _res, next) => {
-    const userId = req.user!.id;
-    const suffix = typeof bucketSuffix === "function" ? bucketSuffix(req) : bucketSuffix;
-    const bucketKey = `user:${userId}:${suffix}`;
+export interface KeyedRateLimitOptions {
+  /** Resolves the RateLimitBucket key, or returns null to skip limiting. */
+  bucketKey: (req: Request) => string | null;
+  limit: number;
+  windowSeconds: number;
+}
 
-    // Truncate to the current minute
-    const now = new Date();
-    const windowStart = new Date(now);
-    windowStart.setSeconds(0, 0);
+/**
+ * Computes a non-reversible SHA-256 hex digest for rate-limiting by normalized
+ * email without ever storing raw emails in `RateLimitBucket`.
+ */
+export function hashEmailBucketKey(normalizedEmail: string, route: string): string {
+  const digest = createHash("sha256").update(normalizedEmail).digest("hex");
+  return `email:${digest}:${route}`;
+}
+
+/**
+ * Builds a fixed-window `ip:<req.ip>:<route>` rate-limit bucket key.
+ */
+export function ipBucketKey(req: Request, route: string): string {
+  return `ip:${req.ip ?? "unknown"}:${route}`;
+}
+
+/**
+ * Fixed-window, Postgres-backed rate limiter supporting arbitrary window sizes
+ * and custom bucket keys (IP, hashed email, authenticated user, etc.).
+ */
+export function rateLimitByKey(options: KeyedRateLimitOptions): RequestHandler {
+  const windowMs = options.windowSeconds * 1000;
+
+  return async (req, _res, next) => {
+    const bucketKey = options.bucketKey(req);
+    if (!bucketKey) {
+      return next();
+    }
+
+    const nowMs = Date.now();
+    const windowStartMs = Math.floor(nowMs / windowMs) * windowMs;
+    const windowStart = new Date(windowStartMs);
 
     try {
       const bucket = await prisma.rateLimitBucket.upsert({
@@ -28,9 +50,12 @@ export function rateLimit(
         create: { bucketKey, windowStart, count: 1 },
       });
 
-      if (bucket.count > limitPerMin) {
-        const retryAfter = 60 - now.getSeconds();
-        return next(new RateLimitedError(retryAfter));
+      if (bucket.count > options.limit) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((windowStartMs + windowMs - nowMs) / 1000),
+        );
+        return next(new RateLimitedError(retryAfterSeconds));
       }
       next();
     } catch {
@@ -38,4 +63,25 @@ export function rateLimit(
       next();
     }
   };
+}
+
+/**
+ * Fixed-window, Postgres-backed per-user rate limiter (1-minute window).
+ * @param bucketSuffix  e.g. "quiz_write" or resolver fn — appended to "user:<id>:"
+ * @param limitPerMin   max requests per 1-minute window
+ */
+export function rateLimit(
+  bucketSuffix: string | ((req: Request) => string),
+  limitPerMin: number,
+): RequestHandler {
+  return rateLimitByKey({
+    limit: limitPerMin,
+    windowSeconds: 60,
+    bucketKey: (req) => {
+      const userId = req.user!.id;
+      const suffix =
+        typeof bucketSuffix === "function" ? bucketSuffix(req) : bucketSuffix;
+      return `user:${userId}:${suffix}`;
+    },
+  });
 }

@@ -9,7 +9,7 @@
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
 >
-> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), and [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains).
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), and [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes).
 
 ---
 
@@ -93,9 +93,12 @@ backend/
 │  │  └─ notFoundHandler.ts       ← 404
 │  ├─ modules/
 │  │  ├─ visitors/                ← routes, controller, service, repository
+│  │  ├─ auth/                    ← routes, controller, service, repository, schema, types,
+│  │  │                             constants, crypto, errors (JWT, OTP HMAC, OAuth CSRF)
+│  │  ├─ internal/                ← routes, controller, service, repository (daily cron cleanup)
 │  │  └─ consent/                 ← routes, controller, service, repository, schema,
 │  │                                constants, types, reconcile (pure)
-│  ├─ routes/index.ts             ← /api aggregator (mounts visitorMiddleware + module routers)
+│  ├─ routes/index.ts             ← /api aggregator (/auth & /internal before visitorMiddleware)
 │  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
 └─ tests/
@@ -111,11 +114,13 @@ account) with an **append-only audit log**; categories are validated JSON so new
 need no migration. See [`04-prisma-and-data.md`](.claude/rules/04-prisma-and-data.md)
 and [`07-consent.md`](.claude/rules/07-consent.md).
 
-- **`User`** — `id` (uuid PK), `username`, `email` `@unique`, `pictureUrl?`,
+- **`User`** — `id` (uuid PK), `username`, `email` `@unique` (lowercase-normalized), `emailVerifiedAt?`, `pictureUrl?`,
   `occupation?`, `oauthProvider` (`email` | `google`), `lastLoggedInAt?`,
-  `firstLoginIp?`, `firstLoginBrowser?`, `firstLoginDevice?`, `deleted` (boolean, default false), timestamps.
+  `firstLoginIp?`, `firstLoginBrowser?`, `firstLoginDevice?`, `loginCode?` (HMAC-SHA256),
+  `loginCodeExpiresAt?`, `loginCodeLastSentAt?`, `loginCodeAttempts`, `resetCodeHash?`,
+  `resetCodeExpiresAt?`, `resetCodeLastSentAt?`, `resetCodeAttempts`, `deleted`, timestamps.
   Relations: `visitors[]`, `consentRecord?`, `consentEvents[]`, `refreshTokens[]`.
-- **`RefreshToken`** — `id` (uuid PK, `jti`), `tokenHash` `@unique`, `userId` FK, `expiresAt`, `revokedAt?`, `createdAt`.
+- **`RefreshToken`** — `id` (uuid PK, `jti`), `tokenHash` `@unique`, `userId` FK, `expiresAt`, `revokedAt?`, `replacedByTokenId?`, `createdAt`.
 - **`AnonymousVisitor`** — **`id` (uuid PK) IS the `visitor_id` cookie value**;
   `userId?` (nullable FK, `onDelete: SetNull`); `createdAt`, `updatedAt`,
   `lastSeenAt`; `@@index([userId])`.
@@ -142,15 +147,19 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `PATCH` | `/api/consent` | none | partial (≥1 optional category) | merged consent |
 | `GET` | `/api/visitors/me` | none | — | `{ visitorId, associated, consent }` |
 | `POST` | `/api/visitors/associate` | **requireAuth** | — (user id from server auth only) | `{ associated: true, consent }` |
-| `POST` | `/api/auth/signup` | none | `{email, password, confirmPassword}` | 202 `{ status: "verification_required", email }` |
-| `POST` | `/api/auth/login` | none | `{email, password}` | `{ user, accessToken }` |
-| `POST` | `/api/auth/verify-code` | none | `{email, code}` | `{ user, accessToken }` |
-| `POST` | `/api/auth/resend-code` | none | `{email}` | `{ status: "code_sent" }` |
-| `GET` | `/api/auth/google` | none | — | redirects to Google |
-| `GET` | `/api/auth/google/callback` | none | — | `{ user, accessToken }` |
-| `POST` | `/api/auth/refresh` | none | — (reads refresh cookie) | `{ user, accessToken }` |
-| `POST` | `/api/auth/logout` | **requireAuth** | — | `{ ok: true }` |
+| `POST` | `/api/auth/signup` | none (IP `20/h`) | `{email, password, confirmPassword, username, occupation}` | 202 `{ status: "verification_required", email }` |
+| `POST` | `/api/auth/login` | none (IP `300/15m`, Email `8/15m`) | `{email, password}` | `{ user, accessToken }` (403 `EMAIL_NOT_VERIFIED` if unverified) |
+| `POST` | `/api/auth/verify-code` | none (IP `300/15m`) | `{email, code}` | `{ user, accessToken }` |
+| `POST` | `/api/auth/resend-code` | none (Email `5/h`) | `{email}` | `{ status: "code_sent" }` |
+| `POST` | `/api/auth/forgot-password` | none (IP `60/h`, Email `3/h`) | `{email}` | `{ status: "code_sent" }` (always generic 200) |
+| `POST` | `/api/auth/reset-password` | none (IP `100/h`, Email `10/h`) | `{email, code, newPassword, confirmPassword}` | `{ status: "password_reset" }` (no cookies/tokens) |
+| `GET` | `/api/auth/google` | none (`oauth_state` CSRF cookie) | — | redirects to Google |
+| `GET` | `/api/auth/google/callback` | none (CSRF check) | Google query | 302 `/dashboard` or `/auth?tab=login&error=<code>` |
+| `GET` | `/api/auth/google/failure` | none | — | 302 `/auth?tab=login&error=google_failed` |
+| `POST` | `/api/auth/refresh` | none (cookie, no rate limit) | — (reads refresh cookie) | `{ user, accessToken }` (15s rotation grace; never clears cookies) |
+| `POST` | `/api/auth/logout` | **none** (cookie-only) | — | `{ ok: true }` (revokes cookie + clears cookies) |
 | `GET` | `/api/auth/me` | **requireAuth** | — | `{ user }` |
+| `GET` | `/api/internal/cleanup` | Bearer `CRON_SECRET` (before visitorMiddleware) | — | `{ deleted: { refreshTokens, idempotencyKeys, rateLimitBuckets } }` |
 
 Effective consent shape: `{ scope, status, preferences, policyVersion, decidedAt }`
 where `status ∈ PENDING | ACCEPTED | REJECTED | PARTIAL`.
@@ -174,14 +183,22 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `VISITOR_COOKIE_MAX_AGE` | no | `15552000` | seconds (180 days) |
 | `CORS_ORIGIN` | no | `*` | exact origin in prod |
 | `FRONTEND_URL` | no | first non-wildcard `CORS_ORIGIN` | public frontend origin; used for OAuth redirect |
-| `JWT_ACCESS_SECRET` | **yes** | — | signs short-lived access tokens |
-| `JWT_REFRESH_SECRET` | **yes** | — | signs long-lived refresh tokens |
+| `JWT_ACCESS_SECRET` | **yes** | — | signs short-lived access tokens (`>= 32` chars, distinct from refresh secret) |
+| `JWT_REFRESH_SECRET` | **yes** | — | signs long-lived refresh tokens + OTP HMAC key (`>= 32` chars, distinct) |
 | `JWT_ACCESS_EXPIRES_IN` | no | `15m` | access token lifetime |
 | `JWT_REFRESH_EXPIRES_IN` | no | `7d` | refresh token lifetime |
 | `REFRESH_COOKIE_MAX_AGE` | no | `604800` | refresh cookie lifetime in seconds (7 days) |
 | `GOOGLE_CLIENT_ID` | **yes** | — | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | **yes** | — | Google OAuth client secret |
 | `GOOGLE_CALLBACK_URL` | no | `${FRONTEND_URL}/api/auth/google/callback` | OAuth redirect URI; register this frontend-host URL with Google |
+| `SMTP_HOST` | prod **yes** | — | SMTP host (required when `NODE_ENV=production`; mock send forbidden in prod) |
+| `SMTP_PORT` | no | `587` | SMTP port (`465` for implicit TLS) |
+| `SMTP_USER` | prod **yes** | — | SMTP username (required in prod) |
+| `SMTP_PASS` | prod **yes** | — | SMTP password (required in prod) |
+| `EMAIL_FROM` | prod **yes** | `noreply@proctora.com` | email From header (required in prod) |
+| `CRON_SECRET` | prod **yes** | — | Bearer secret required by `GET /api/internal/cleanup` daily Vercel cron |
+| `NEXT_PUBLIC_API_URL` | frontend | `""` | frontend public API base URL (empty uses Next.js `/api` rewrite) |
+| `BACKEND_API_URL` | frontend | `NEXT_PUBLIC_API_URL` / dev/prod URL | `frontend/next.config.ts` `/api/:path*` rewrite origin |
 
 ## 8. Commands
 
@@ -227,6 +244,169 @@ pnpm db:studio           # prisma studio
 > **Files:** …
 > **Follow-ups:** …
 > ```
+
+### 2026-12-04 — AF12 & AF13 (Docs Sync): Housekeeping cron + auth docs synchronization (auth fixes)
+
+**Type:** feature
+**What & why:** Implemented the daily Postgres cleanup cron (`GET /api/internal/cleanup`), wired `vercel.json` schedule + `CRON_SECRET` production requirement, synchronized `auth_working.md` and `backend/CLAUDE.md` to match AF0–AF12, and completed automated verification checks across backend and frontend (`AF13` final preview `P7` hop count + manual browser checks still noted).
+**AI decisions / fixes:**
+- Created layered `src/modules/internal/internal.{repository,service,controller,routes}.ts` deleting `RefreshToken` (`expiresAt` or `revokedAt` `< 24h`, keeping recent rotation-grace tokens untouched), `IdempotencyKey` (`createdAt < 24h`), and `RateLimitBucket` (`windowStart < 24h`), mounted before `visitorMiddleware` in `src/routes/index.ts`.
+- Protected `/api/internal/cleanup` with constant-time `Authorization: Bearer ${CRON_SECRET}` verification (`timingSafeEqual`), required `CRON_SECRET` in `NODE_ENV=production` inside `env.ts`, configured `0 3 * * *` cron in `backend/vercel.json`, and updated `.env.example` + `postman_collection.json`.
+- Rewrote `workflows/ai/auth_working.md` and updated `backend/CLAUDE.md` (§4 directory map, §5 data model, §6 API reference, §7 env table) cleanly.
+- Verified `verify_af12.ts` (`ALL_AF12_ASSERTIONS_PASSED`), backend `pnpm typecheck` (`0` errors), frontend `tsc --noEmit` (`0` errors), and targeted ESLint across all touched frontend auth files (`0` errors, `0` warnings).
+**Files:** `backend/src/modules/internal/{internal.repository,internal.service,internal.controller,internal.routes}.ts`, `backend/src/{routes/index,config/env}.ts`, `backend/vercel.json`, `backend/.env.example`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_working.md`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Measure `P7` `trust proxy` hop count in a Vercel preview deploy with `LOG_PROXY_HEADERS=true` and run final multi-device manual checks (§11) to mark `AF7` & `AF13` 100% `DONE`.
+
+### 2026-12-04 — AF11: Google OAuth hardening (auth fixes)
+
+**Type:** feature
+**What & why:** Hardened Google OAuth with an `HttpOnly` `oauth_state` CSRF round-trip, Google email verification checks, transactional conversion (`P8`) of unverified email accounts, frontend error banner redirects on all failures, and clean `/dashboard` redirects without `#token=` (§4.8).
+**AI decisions / fixes:**
+- Verified `passport-oauth2@1.8.0/lib/strategy.js` forwards string `options.state` directly into Google's authorization query before implementation.
+- Updated `auth.routes.ts` (`/google`, `/google/callback`, `/google/failure`) and `auth.controller.ts` (`OAUTH_STATE_COOKIE` 600 s cookie, `safeEqualHex` state verification before Passport token exchange, redirect helper mapping `GoogleEmailUnverifiedError`, `ConflictError`, `GoogleAccountDeletedError`, and unexpected errors to `/auth?tab=login&error=<code>`, and redirecting cleanly to `${FRONTEND_URL}/dashboard`).
+- Updated `GoogleStrategy` verify callback and `auth.types.ts` (`GoogleProfile.emailVerified`) plus `authService.googleOAuth` and `claimUnverifiedEmailAsGoogleTx` (`auth.repository.ts`) to require `emailVerified === true` and convert unverified email accounts in a single transaction clearing `passwordHash`, pending OTPs, and revoking all refresh tokens while setting `emailVerifiedAt`.
+- Verified `pnpm typecheck`, `verify_af11.ts` (`ALL_AF11_ASSERTIONS_PASSED`), and updated `postman_collection.json`.
+**Files:** `backend/src/modules/auth/{auth.types,auth.errors,auth.repository,auth.service,auth.controller,auth.routes}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF12` (housekeeping cron).
+
+### 2026-12-04 — AF10: JWT pinning, env validation, redirect hardening & env docs (auth fixes)
+
+**Type:** feature
+**What & why:** Hardened JWT signing/verification, enforced fail-fast production startup checks in `env.ts` and `mailer.ts`, tightened `?next=` redirect sanitization, and completed `.env.example` + `backend/CLAUDE.md` env documentation (§4.7).
+**AI decisions / fixes:**
+- Exported `JWT_ISSUER = "proctora"` and `JWT_AUDIENCE = "proctora-web"` in `auth.constants.ts` and pinned `algorithm: "HS256"` / `algorithms: ["HS256"]`, `issuer`, and `audience` in `signAccessToken` and `verifyAccessToken` (`auth.service.ts`).
+- Refactored `src/config/env.ts` around exported `parseEnv` enforcing `>= 32`-char distinct `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` and required `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM` when `NODE_ENV=production`; blocked mock email send inside `isProduction` in `mailer.ts`.
+- Tightened `safeNextRedirect` in `frontend/lib/authFormUtils.ts` (rejecting `\`, ASCII control chars, `//`, `/\`, and non-`/` prefixes).
+- Fixed `SMTP_PASS` typo and added `EMAIL_FROM`, `NEXT_PUBLIC_API_URL`, and `BACKEND_API_URL` across `.env.example` and `backend/CLAUDE.md` §7.
+- Verified `pnpm typecheck` and `verify_af10.ts` (`ALL_AF10_ASSERTIONS_PASSED`).
+**Files:** `backend/src/modules/auth/{auth.constants,auth.service}.ts`, `backend/src/config/env.ts`, `backend/src/core/mailer/mailer.ts`, `backend/.env.example`, `frontend/lib/authFormUtils.ts`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Ensure production Vercel `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are `>= 32` chars and distinct before deploying; proceed to `AF11` (Google OAuth hardening).
+
+### 2026-12-04 — AF9: Frontend forgot/reset password UI & Google error banner mapping (auth fixes)
+
+**Type:** feature
+**What & why:** Implemented theme-matched Forgot Password (`F1`) and Reset Password (`F2`) flows inside `frontend/app/auth/page.tsx` (`/auth?tab=forgot`), extracted reusable `OtpInput` and `useResendCooldown`, added `forgotPassword`/`resetPassword` wrappers to `lib/quizApi.ts`, and mapped Google OAuth `?error=` and `?notice=password_reset` banners (`P2`, `P3`, `P9`).
+**AI decisions / fixes:**
+- Extracted pure helpers into `frontend/lib/authFormUtils.ts`: `validatePasswordD10` (`8..72` UTF-8 bytes), `formatCooldownMmSs`, `formatAuthApiError` (§7.4 mappings for `401`, `429 TOO_MANY_ATTEMPTS`, `429 RATE_LIMITED`, `422`, `503 SESSION_CHECK_FAILED`), `mapGoogleErrorCode`, and `safeNextRedirect`.
+- Extracted `useResendCooldown` and `OtpInput` (`aria-label="Digit {i} of 6"`, auto-focus, auto-advance, paste, Backspace) in `frontend/app/auth/page.tsx` so `VerifyCodeScreen` keeps identical visual styling while `ForgotPasswordScreen` reuses the exact §10 card, inputs, `PasswordInput`, buttons, and `AuthStatusBanner` (`aria-live="polite"`).
+- Wired login `"Forgot password?"` `<Link>` to `/auth?tab=forgot` carrying the typed email only in component state (never the URL), and replaced `?notice=password_reset` / `?error=` cleanly after latching the banner message.
+- Verified `tsc --noEmit`, ESLint (`0` issues across `app/auth/page.tsx`, `lib/quizApi.ts`, `lib/authFormUtils.ts`), and `verify_af9.ts` (`ALL_AF9_ASSERTIONS_PASSED`).
+**Files:** `frontend/lib/{authFormUtils,quizApi}.ts`, `frontend/app/auth/page.tsx`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF10` (JWT pinning, env secret/SMTP validation, redirect hardening & env docs).
+
+### 2026-12-04 — AF8: Backend forgot/reset password API & email template (auth fixes)
+
+**Type:** feature
+**What & why:** Added 6-digit OTP password reset endpoints (`POST /api/auth/forgot-password` and `POST /api/auth/reset-password`) plus Proctora-branded reset and password-changed email templates (`P2`, `P3`).
+**AI decisions / fixes:**
+- Added `forgotPasswordSchema` and `resetPasswordSchema` (with `passwordSchema` 8–72 UTF-8 bytes and `confirmPassword` equality) in `auth.schema.ts`.
+- Extracted shared `buildProctoraCardEmailHtml` and `sendWithLogo` in `src/core/mailer/mailer.ts` to implement `buildPasswordResetEmailHtml`, `sendPasswordResetEmail`, and best-effort `sendPasswordChangedEmail` matching §5.4 copy and the inline logo CID card.
+- Added `updateResetCode`, `reserveResetCodeAttempt`, `invalidateResetCode` (preserving `resetCodeAttempts >= MAX_CODE_ATTEMPTS + 1` on lockout), `clearResetCodeSendFailure`, and single-transaction `completePasswordResetTx` (updating `passwordHash`, clearing both `resetCode*` and `loginCode*`, setting `emailVerifiedAt` if null, and revoking all active `RefreshToken` rows without `replacedByTokenId`) in `auth.repository.ts`.
+- Implemented `authService.forgotPassword` (always returning `{ status: "code_sent" }`, respecting `120 s` cooldown, clearing state on SMTP error without failing) and `authService.resetPassword` (generic `401 "Invalid or expired code"`, `429 TOO_MANY_ATTEMPTS`, no tokens/cookies issued, best-effort confirmation email), wired with `P6` rate limits in `auth.routes.ts`.
+- Verified `pnpm typecheck` (`0` errors) and Supertest + Postgres checks (`ALL_AF8_ASSERTIONS_PASSED`), plus updated `postman_collection.json`.
+**Files:** `backend/src/core/mailer/mailer.ts`, `backend/src/modules/auth/{auth.schema,auth.repository,auth.service,auth.controller,auth.routes}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF9` (frontend forgot/reset password UI + Google `?error=` banner mapping).
+
+### 2026-12-04 — AF7 (Part 1): Auth rate limiting & 429 details alignment (auth fixes)
+
+**Type:** feature
+**What & why:** Implemented Postgres-backed IP and SHA-256-hashed email fixed-window rate limits per `P6` on auth endpoints, aligned `RateLimitedError` to emit `details.retryAfterSeconds` (`A4`), wired `429 RATE_LIMITED` UI messages across all auth forms, and added an opt-in `LOG_PROXY_HEADERS=true` diagnostic in `app.ts` to measure `P7` proxy hops before setting `trust proxy`.
+**AI decisions / fixes:**
+- Updated `RateLimitedError` in `src/modules/quiz/quiz.errors.ts` to `{ retryAfterSeconds }` (`A4`).
+- Generalized `src/middleware/rateLimit.ts` with `rateLimitByKey`, `ipBucketKey`, and `hashEmailBucketKey` (`sha256(normalizedEmail)` so raw emails are never persisted in `RateLimitBucket`), keeping existing 1-min `rateLimit(...)` callers intact.
+- Mounted `P6` IP + post-`validateBody` hashed-email limiters on `/signup`, `/login`, `/verify-code`, and `/resend-code` in `auth.routes.ts` (leaving `/refresh` intentionally unlimited).
+- Updated `apiFetch` in `frontend/app/auth/page.tsx` to format `429 RATE_LIMITED` as `"Too many requests. Try again in {retryAfterSeconds} seconds."`
+- Left `app.set("trust proxy", N)` unset pending Vercel preview header measurement (`LOG_PROXY_HEADERS=true` probe added in `src/app.ts`) per `P7`.
+- Verified `pnpm typecheck`, `tsc --noEmit`, ESLint (`0` issues), and Supertest + Postgres rate-limit assertions (`ALL_AF7_RATE_LIMIT_ASSERTIONS_PASSED`), plus updated `postman_collection.json`.
+**Files:** `backend/src/modules/quiz/quiz.errors.ts`, `backend/src/middleware/rateLimit.ts`, `backend/src/modules/auth/auth.routes.ts`, `backend/src/app.ts`, `frontend/app/auth/page.tsx`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Deploy preview with `LOG_PROXY_HEADERS=true` to record exact `trust proxy` hop count (`P7`); continue with `AF8–AF12`.
+
+### 2026-12-04 — AF6: Email-verification enforcement & login UI hook (auth fixes)
+
+**Type:** feature
+**What & why:** Enforced `User.emailVerifiedAt` on login and re-signup so unverified email accounts cannot sign in before completing OTP verification and pending signups cannot permanently hijack unverified addresses.
+**AI decisions / fixes:**
+- Added `updateUnverifiedSignup` (transactionally updating password/profile and revoking active refresh tokens), `completeEmailVerification` (atomically clearing code state and setting `emailVerifiedAt`), and `clearLoginCodeSendFailure` in `auth.repository.ts`.
+- Updated `authService.signup` to re-register existing unverified email rows inside `120 s` cooldown silently (`202`, identical shape) or re-send outside cooldown while deleting only rows created in the current call on SMTP failure; verified/deleted/Google accounts still return `409`.
+- Updated `authService.login` after password verification to throw `EmailNotVerifiedError` (`403 EMAIL_NOT_VERIFIED` with `{ email, codeSent, retryAfterSeconds }`), auto-sending a fresh OTP when cooldown has elapsed without issuing any tokens/cookies.
+- Updated `frontend/app/auth/page.tsx` (`apiFetch` preserving `code`/`details`, `VerifyCodeScreen` accepting `initialCooldownSeconds`, `LoginFormPanel` switching directly to `VerifyCodeScreen` on `EMAIL_NOT_VERIFIED`).
+- Verified `pnpm typecheck`, `tsc --noEmit`, ESLint (`0` issues), and Supertest + Postgres checks (`ALL_AF6_ASSERTIONS_PASSED`), plus updated `postman_collection.json`.
+**Files:** `backend/src/modules/auth/{auth.repository,auth.service}.ts`, `frontend/app/auth/page.tsx`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF7` (rate limiting & `trust proxy`).
+
+### 2026-12-04 — AF5: Backend OTP & credential security (auth fixes)
+
+**Type:** feature
+**What & why:** Hardened OTP generation/verification, login timing, email normalization, and password length enforcement across the auth module.
+**AI decisions / fixes:**
+- Created `src/modules/auth/auth.crypto.ts` (`generateCode` using `crypto.randomInt`, `hashCode` HMAC-SHA256 keyed by `JWT_REFRESH_SECRET` with `"email_verification"` / `"password_reset"` purpose prefixes, and `safeEqualHex` with `crypto.timingSafeEqual`).
+- Added `CODE_EXPIRY_MS`, `CODE_RESEND_COOLDOWN_MS`, `MAX_CODE_ATTEMPTS`, `PASSWORD_MIN_LENGTH`, `PASSWORD_MAX_BYTES = 72`, and `BCRYPT_ROUNDS = 12` to `auth.constants.ts`.
+- Added `TooManyAttemptsError` (`429 TOO_MANY_ATTEMPTS`) and `EmailNotVerifiedError` (`403 EMAIL_NOT_VERIFIED`) to `auth.errors.ts`.
+- Added `normalizedEmailSchema` (`trim().toLowerCase()`) across all auth schemas (`signup`, `login`, `verifyCode`, `resendCode`) and `passwordSchema` (`8..72` UTF-8 bytes) to `signupSchema` in `auth.schema.ts`.
+- Added race-safe atomic `reserveLoginCodeAttempt` and `invalidateLoginCode` (which clears `loginCode` / `loginCodeExpiresAt` without resetting `loginCodeAttempts` so concurrent guesses cannot bypass the 5-attempt lock-out), added `DUMMY_HASH` cost-12 bcrypt comparison in `login` returning identical generic `401` for unknown/deleted/wrong-password, removed unused `ip`/`userAgent` from `authService.signup`, and switched `resendCode` to `generateCode()` + `hashCode()`.
+- Verified `pnpm typecheck` (`0` errors), zero `Math.random` in `src/modules/auth`, and Supertest + Postgres checks (`ALL_AF5_ASSERTIONS_PASSED`), plus updated `postman_collection.json`.
+**Files:** `backend/src/modules/auth/{auth.constants,auth.crypto,auth.errors,auth.schema,auth.repository,auth.controller,auth.service}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF6` (email-verification enforcement + login UI hook).
+
+### 2026-12-04 — AF4: Cookie-only logout fix (auth fixes)
+
+**Type:** fix
+**What & why:** Removed `requireAuth` from `POST /api/auth/logout` and marked `authApi.logout()` as `auth: false` so users with expired/missing access tokens can always revoke their `refresh_token` and clear both `refresh_token` and `proctora_session` cookies cleanly.
+**AI decisions / fixes:**
+- Updated `backend/src/modules/auth/auth.routes.ts` to drop `requireAuth` on `/logout`.
+- Replaced dynamic `import("./auth.repository.js")` inside `authService.logout` with `authRepo.hashToken`.
+- Updated `frontend/lib/quizApi.ts` `authApi.logout()` to pass `auth: false, skipAuthRedirect: true`.
+- Verified `pnpm typecheck`, `tsc --noEmit`, ESLint, and Supertest checks (`ALL_AF4_ASSERTIONS_PASSED`), plus updated `postman_collection.json`.
+**Files:** `backend/src/modules/auth/{auth.routes,auth.service,auth.controller}.ts`, `frontend/lib/quizApi.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF5` (backend OTP & credential security).
+
+### 2026-12-04 — AF3: Frontend refresh race fix & guards (auth fixes)
+
+**Type:** feature
+**What & why:** Hardened frontend refresh & session checks in `lib/api.ts`, `lib/auth.ts`, `RequireAuth.tsx`, `Navbar.tsx`, `app/auth/page.tsx`, `app/page.tsx`, and `app/dashboard/page.tsx` so transient failures, concurrent callers, cross-tab reloads, and `keepalive` flushes never trigger false logouts.
+**AI decisions / fixes:**
+- Exported `REFRESH_RETRY_DELAYS_MS = [300, 600, 1200]`, `REFRESH_LOCK_NAME = "proctora-refresh"`, and `SessionCheckFailed`.
+- Updated `silentRefresh()` to serialize across tabs via `navigator.locks.request` (with safe fallback), share a single `refreshPromise` cleared in `.finally()`, clear session ONLY on `401`/`403`, and retry 3 times (`300/600/1200 ms`) before throwing `SessionCheckFailed`.
+- Updated `performRequest()` to convert `SessionCheckFailed` into `ApiError(503, "SESSION_CHECK_FAILED")` without clearing/redirecting, and restricted `keepalive: true` requests to `getAccessToken()` only (no refresh, no 401 retry, no redirect).
+- Updated `RequireAuth.tsx` and `DashboardPage` with `"error"` + Retry (`ErrorState`) UI, and guarded `Navbar.tsx`, `app/auth/page.tsx`, and `app/page.tsx` against `SessionCheckFailed`.
+- Verified `tsc --noEmit` (`0` errors), ESLint (`0` issues across modified files), and runtime assertions in `verify_af3.ts`.
+**Files:** `frontend/lib/{auth,api}.ts`, `frontend/components/ui/RequireAuth.tsx`, `frontend/components/Navbar.tsx`, `frontend/app/{page,auth/page,dashboard/page}.tsx`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF4` (cookie-only logout without `requireAuth`).
+
+### 2026-12-04 — AF2: Backend refresh-rotation race fix (auth fixes)
+
+**Type:** feature
+**What & why:** Eliminated false logouts during concurrent or retried `/api/auth/refresh` requests by introducing a race-safe conditional token rotation with a `15 s` (`REFRESH_REUSE_GRACE_MS`) grace window for rotation-revoked tokens, while strictly rejecting logout-revoked and expired tokens and never clearing cookies on refresh failure.
+**AI decisions / fixes:**
+- Created `src/modules/auth/auth.constants.ts` (`REFRESH_REUSE_GRACE_MS = 15_000`).
+- Replaced `findValidRefreshToken` with `findRefreshTokenByRaw` (returns revoked rows so grace checks can inspect `revokedAt` & `replacedByTokenId`) and rewrote `rotateRefreshToken` using atomic conditional `updateMany({ where: { id: oldTokenId, revokedAt: null } })` + linking `replacedByTokenId`.
+- Updated `authService.refreshTokens` per `auth_fix.md` §4.1 so concurrent losers and <15s replays receive fresh tokens while logout-revoked rows (`replacedByTokenId == null`) and expired grace rows return 401 without clearing cookies.
+- Verified `pnpm typecheck` (`0` errors) and Supertest + live Postgres checks (`ALL_AF2_ASSERTIONS_PASSED`: sequential <15s 200/200, >15s 401, logout-revoked <15s 401, `Promise.all` concurrent 200/200 with single `replacedByTokenId`, and zero `Set-Cookie` on 401), plus updated `postman_collection.json`.
+**Files:** `backend/src/modules/auth/{auth.constants,auth.repository,auth.service}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `AF3` (frontend refresh retry/Web Locks, `SessionCheckFailed`, `keepalive` guard, and caller error states).
+
+### 2026-12-04 — AF1: Prisma schema & migration (auth fixes)
+
+**Type:** feature
+**What & why:** Added additive auth-fix columns (`RefreshToken.replacedByTokenId`, `User.emailVerifiedAt`, `loginCodeAttempts`, `resetCodeHash`, `resetCodeExpiresAt`, `resetCodeLastSentAt`, `resetCodeAttempts`), lowercase-normalized existing user emails after a case-collision abort guard, and backfilled `emailVerifiedAt` per `P4`.
+**AI decisions / fixes:**
+- Kept `RefreshToken.replacedByTokenId` as a plain nullable `String?` scalar (rather than a self-relation FK) so future `AF12` cleanup deletes cannot hit FK restrict errors.
+- Committed `prisma/migrations/20261204163500_auth_fix_schema/migration.sql` running steps in order: (1) PL/pgSQL collision abort guard (`SELECT lower("email") ... HAVING count(*) > 1`), (2) `UPDATE "User" SET "email" = lower("email")`, (3) `ALTER TABLE` column additions, (4) `emailVerifiedAt = createdAt` for `oauthProvider = 'google'` (leaving existing email-provider users `NULL` so they verify once at next login).
+- Verified migration against both an empty test DB (`proctora_af1_test`, plus verified collision abort using `Case@Collision.edu` / `case@collision.edu`, then dropped test DB) and local DB (`proctora`), regenerated Prisma Client (`7.10.0`), and confirmed `pnpm typecheck` exits `0`.
+**Files:** `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261204163500_auth_fix_schema/migration.sql`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Deploy this additive migration to production Postgres before shipping `AF2+` backend code; next module is `AF2` (backend refresh-rotation race fix).
+
+### 2026-12-04 — AF0: Auth fix discovery, baseline, theme inventory & amendments
+
+**Type:** docs
+**What & why:** Completed `AF0` of [`auth_fix.md`](../workflows/ai/auth_fix.md), discovering exact auth/frontend/rate-limit symbols, documenting the existing `app/auth/page.tsx` theme inventory in §10, recording baseline typecheck/lint, and applying spec amendments `A1–A5`.
+**AI decisions / fixes:**
+- Audited every caller of `getValidToken` / `silentRefresh`: `lib/api.ts`, `RequireAuth.tsx`, `Navbar.tsx`, `app/auth/page.tsx`, `app/page.tsx`, and `app/dashboard/page.tsx` (`app/page.tsx` and `app/dashboard/page.tsx` must also tolerate `SessionCheckFailed` in AF3).
+- Recorded `rateLimit.ts` signature (`req.user!.id` hardcoded, 1-min fixed window) and `RateLimitedError` (`details.retryAfter` currently differs from A4 `details.retryAfterSeconds`, to be aligned in AF7).
+- Recorded full React theme inventory from `frontend/app/auth/page.tsx` (all required controls — standalone `VerifyCodeScreen` card, `AuthStatusBanner`, `PasswordInput`, OTP boxes, primary/link buttons, cooldown text — already exist cleanly).
+- Noted missing frontend test runner in `frontend/package.json` for `P10` confirmation.
+**Files:** `workflows/ai/auth_fix.md`, `workflows/ai/auth_working.md`, `workflows/ai/quiz_service.md`, `workflows/ai/PROCTOR_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User must confirm open decisions `P1–P11` (including test-runner choice for frontend tests) before `AF1`, `AF3`, `AF4`, `AF7`, or `AF10` starts.
 
 ### 2026-12-04 — BM4: Allowed emails/domains import + list manager (bulk import feature)
 

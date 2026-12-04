@@ -69,7 +69,7 @@ export async function deleteUser(id: string): Promise<void> {
 }
 
 /**
- * Updates the user's login code and tracking timestamps.
+ * Updates the user's login code and resets attempts to 0.
  */
 export async function updateLoginCode(
   userId: string,
@@ -81,12 +81,193 @@ export async function updateLoginCode(
       loginCode: params.codeHash,
       loginCodeExpiresAt: params.expiresAt,
       loginCodeLastSentAt: new Date(),
+      loginCodeAttempts: 0,
     },
   });
 }
 
 /**
- * Clears the user's login code (e.g., after successful verification).
+ * Atomically reserves a verification-code attempt BEFORE comparing digests
+ * so concurrent requests cannot bypass `MAX_CODE_ATTEMPTS`.
+ */
+export async function reserveLoginCodeAttempt(userId: string): Promise<number> {
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { loginCodeAttempts: { increment: 1 } },
+    select: { loginCodeAttempts: true },
+  });
+  return updated.loginCodeAttempts;
+}
+
+/**
+ * Invalidates the user's login code after too many failed attempts without
+ * resetting `loginCodeAttempts`, preventing concurrent guesses from re-entering.
+ */
+export async function invalidateLoginCode(userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      loginCode: null,
+      loginCodeExpiresAt: null,
+    },
+  });
+}
+
+/**
+ * Clears login-code fields and cooldown after a failed SMTP send so an
+ * existing user can retry immediately without waiting for the cooldown.
+ */
+export async function clearLoginCodeSendFailure(userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      loginCode: null,
+      loginCodeExpiresAt: null,
+      loginCodeLastSentAt: null,
+      loginCodeAttempts: 0,
+    },
+  });
+}
+
+/**
+ * Stores a hashed password-reset code and resets attempts to 0.
+ */
+export async function updateResetCode(
+  userId: string,
+  params: { codeHash: string; expiresAt: Date },
+): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      resetCodeHash: params.codeHash,
+      resetCodeExpiresAt: params.expiresAt,
+      resetCodeLastSentAt: new Date(),
+      resetCodeAttempts: 0,
+    },
+  });
+}
+
+/**
+ * Atomically reserves a password-reset attempt BEFORE comparing digests.
+ */
+export async function reserveResetCodeAttempt(userId: string): Promise<number> {
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { resetCodeAttempts: { increment: 1 } },
+    select: { resetCodeAttempts: true },
+  });
+  return updated.resetCodeAttempts;
+}
+
+/**
+ * Invalidates the reset code after too many failed guesses without clearing
+ * `resetCodeAttempts`, preventing concurrent requests from re-entering.
+ */
+export async function invalidateResetCode(userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      resetCodeHash: null,
+      resetCodeExpiresAt: null,
+    },
+  });
+}
+
+/**
+ * Clears password-reset fields and cooldown after a failed SMTP send.
+ */
+export async function clearResetCodeSendFailure(userId: string): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      resetCodeHash: null,
+      resetCodeExpiresAt: null,
+      resetCodeLastSentAt: null,
+      resetCodeAttempts: 0,
+    },
+  });
+}
+
+/**
+ * Atomically resets the user's password, clears both login & reset code fields,
+ * sets emailVerifiedAt if null, and revokes all active refresh tokens.
+ */
+export async function completePasswordResetTx(params: {
+  userId: string;
+  passwordHash: string;
+  existingVerifiedAt: Date | null;
+}): Promise<void> {
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: params.userId },
+      data: {
+        passwordHash: params.passwordHash,
+        resetCodeHash: null,
+        resetCodeExpiresAt: null,
+        resetCodeLastSentAt: null,
+        resetCodeAttempts: 0,
+        loginCode: null,
+        loginCodeExpiresAt: null,
+        loginCodeLastSentAt: null,
+        loginCodeAttempts: 0,
+        ...(params.existingVerifiedAt ? {} : { emailVerifiedAt: now }),
+      },
+    });
+
+    await tx.refreshToken.updateMany({
+      where: { userId: params.userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+  });
+}
+
+/**
+ * Marks the user's email verified (preserving an existing timestamp) and clears
+ * any pending login verification code state.
+ */
+export async function completeEmailVerification(
+  userId: string,
+  existingVerifiedAt: Date | null,
+): Promise<void> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      loginCode: null,
+      loginCodeExpiresAt: null,
+      loginCodeAttempts: 0,
+      ...(existingVerifiedAt ? {} : { emailVerifiedAt: new Date() }),
+    },
+  });
+}
+
+/**
+ * Overwrites credentials and profile fields for an existing unverified
+ * email-provider account during re-signup and revokes any refresh tokens.
+ */
+export async function updateUnverifiedSignup(
+  userId: string,
+  params: { passwordHash: string; username: string; occupation: string },
+): Promise<User> {
+  return prisma.$transaction(async (tx) => {
+    await tx.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    return tx.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash: params.passwordHash,
+        username: params.username,
+        occupation: params.occupation,
+      },
+    });
+  });
+}
+
+/**
+ * Clears the user's login code and resets attempts after successful verification.
  */
 export async function clearLoginCode(userId: string): Promise<void> {
   await prisma.user.update({
@@ -94,6 +275,7 @@ export async function clearLoginCode(userId: string): Promise<void> {
     data: {
       loginCode: null,
       loginCodeExpiresAt: null,
+      loginCodeAttempts: 0,
       // We do NOT clear loginCodeLastSentAt so the 2-minute cooldown
       // still applies if they try to log in again immediately.
     },
@@ -109,6 +291,7 @@ export async function clearLoginCode(userId: string): Promise<void> {
 export async function upsertGoogleUser(
   params: CreateOAuthUserParams,
 ): Promise<User> {
+  const now = new Date();
   return prisma.user.upsert({
     where: { email: params.email },
     create: {
@@ -116,12 +299,51 @@ export async function upsertGoogleUser(
       username: params.username,
       pictureUrl: params.pictureUrl,
       oauthProvider: params.oauthProvider,
+      emailVerifiedAt: now,
     },
     update: {
       // On subsequent Google logins, keep the display name + picture current.
       username: params.username,
       pictureUrl: params.pictureUrl,
     },
+  });
+}
+
+/**
+ * Claims an existing unverified email-provider account for Google OAuth
+ * inside one transaction (P8): clears credentials & pending OTPs, converts
+ * provider to "google", sets emailVerifiedAt, and revokes all refresh tokens.
+ */
+export async function claimUnverifiedEmailAsGoogleTx(params: {
+  userId: string;
+  displayName: string;
+  pictureUrl: string | null;
+}): Promise<User> {
+  const now = new Date();
+  return prisma.$transaction(async (tx) => {
+    await tx.refreshToken.updateMany({
+      where: { userId: params.userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+
+    return tx.user.update({
+      where: { id: params.userId },
+      data: {
+        oauthProvider: "google",
+        passwordHash: null,
+        emailVerifiedAt: now,
+        loginCode: null,
+        loginCodeExpiresAt: null,
+        loginCodeLastSentAt: null,
+        loginCodeAttempts: 0,
+        resetCodeHash: null,
+        resetCodeExpiresAt: null,
+        resetCodeLastSentAt: null,
+        resetCodeAttempts: 0,
+        username: params.displayName,
+        pictureUrl: params.pictureUrl,
+      },
+    });
   });
 }
 
@@ -173,20 +395,14 @@ export async function createRefreshToken(params: {
 }
 
 /**
- * Look up a refresh token by its hash. Returns null if not found, expired,
- * or already revoked.
+ * Look up a refresh token row by its SHA-256 hash, including revoked rows
+ * so rotation-grace checks can inspect `revokedAt` and `replacedByTokenId`.
  */
-export async function findValidRefreshToken(
+export async function findRefreshTokenByRaw(
   rawToken: string,
 ): Promise<RefreshToken | null> {
   const tokenHash = hashToken(rawToken);
-  const record = await prisma.refreshToken.findUnique({ where: { tokenHash } });
-
-  if (!record) return null;
-  if (record.revokedAt !== null) return null;
-  if (record.expiresAt < new Date()) return null;
-
-  return record;
+  return prisma.refreshToken.findUnique({ where: { tokenHash } });
 }
 
 /**
@@ -214,31 +430,36 @@ export async function revokeAllUserRefreshTokens(
 }
 
 /**
- * Rotate a refresh token: revoke the old one and issue a new one atomically
- * inside a transaction.
+ * Race-safe refresh token rotation: atomically revokes `oldTokenId` only when
+ * `revokedAt IS NULL`, creates the replacement token, and links `replacedByTokenId`.
+ * Returns `false` if a concurrent request already rotated `oldTokenId`.
  */
 export async function rotateRefreshToken(params: {
-  oldRawToken: string;
+  oldTokenId: string;
   newRawToken: string;
   userId: string;
   expiresAt: Date;
-}): Promise<RefreshToken> {
-  const oldHash = hashToken(params.oldRawToken);
-  const newHash = hashToken(params.newRawToken);
-
-  const [, newToken] = await prisma.$transaction([
-    prisma.refreshToken.updateMany({
-      where: { tokenHash: oldHash, revokedAt: null },
+}): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.refreshToken.updateMany({
+      where: { id: params.oldTokenId, revokedAt: null },
       data: { revokedAt: new Date() },
-    }),
-    prisma.refreshToken.create({
+    });
+    if (count === 0) return false;
+
+    const next = await tx.refreshToken.create({
       data: {
-        tokenHash: newHash,
+        tokenHash: hashToken(params.newRawToken),
         userId: params.userId,
         expiresAt: params.expiresAt,
       },
-    }),
-  ]);
+    });
 
-  return newToken;
+    await tx.refreshToken.update({
+      where: { id: params.oldTokenId },
+      data: { replacedByTokenId: next.id },
+    });
+
+    return true;
+  });
 }

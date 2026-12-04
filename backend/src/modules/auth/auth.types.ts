@@ -44,6 +44,7 @@ export interface RefreshTokenPayload {
 export interface GoogleProfile {
   googleId: string;
   email: string;
+  emailVerified: boolean;
   displayName: string;
   pictureUrl: string | null;
 }

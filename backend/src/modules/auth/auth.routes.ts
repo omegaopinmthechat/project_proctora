@@ -6,6 +6,7 @@
  * the middleware chain clean and avoids importing passport everywhere.
  */
 
+import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
@@ -13,7 +14,20 @@ import type { RequestHandler } from "express";
 import { env } from "../../config/env.js";
 import { validateBody } from "../../middleware/validate.js";
 import { requireAuth } from "../../middleware/auth.middleware.js";
-import { signupSchema, loginSchema, verifyCodeSchema, resendCodeSchema } from "./auth.schema.js";
+import {
+  hashEmailBucketKey,
+  ipBucketKey,
+  rateLimitByKey,
+} from "../../middleware/rateLimit.js";
+import { safeEqualHex } from "./auth.crypto.js";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  resendCodeSchema,
+  resetPasswordSchema,
+  signupSchema,
+  verifyCodeSchema,
+} from "./auth.schema.js";
 import * as authController from "./auth.controller.js";
 import type { GoogleProfile } from "./auth.types.js";
 
@@ -40,15 +54,23 @@ passport.use(
       profile: import("passport-google-oauth20").Profile,
       done: any,
     ) => {
-      const email = profile.emails?.[0]?.value;
+      const primaryEmail = profile.emails?.[0] as
+        | { value?: string; verified?: boolean }
+        | undefined;
+      const email = primaryEmail?.value;
       if (!email) {
         return done(new Error("No email returned from Google"), undefined);
       }
+
+      const rawJson = (profile as { _json?: { email_verified?: unknown } })._json;
+      const emailVerified =
+        rawJson?.email_verified === true || primaryEmail?.verified === true;
 
       // Store the normalised profile as the Passport user for this flow.
       const googleProfile: GoogleProfile = {
         googleId: profile.id,
         email,
+        emailVerified,
         displayName: profile.displayName ?? email,
         pictureUrl: profile.photos?.[0]?.value ?? null,
       };
@@ -62,6 +84,25 @@ passport.use(
 passport.serializeUser((user, done) => done(null, user));
 passport.deserializeUser((obj, done) => done(null, obj as Express.User));
 
+// ── Rate limiters (auth_fix.md P6) ─────────────────────────────────────────
+
+const authIpLimit = (route: string, limit: number, windowSeconds: number): RequestHandler =>
+  rateLimitByKey({
+    limit,
+    windowSeconds,
+    bucketKey: (req) => ipBucketKey(req, route),
+  });
+
+const authEmailLimit = (route: string, limit: number, windowSeconds: number): RequestHandler =>
+  rateLimitByKey({
+    limit,
+    windowSeconds,
+    bucketKey: (req) => {
+      const email = (req.body as { email?: unknown } | undefined)?.email;
+      return typeof email === "string" ? hashEmailBucketKey(email, route) : null;
+    },
+  });
+
 // ── Router ─────────────────────────────────────────────────────────────────
 
 export const authRouter: Router = Router();
@@ -71,11 +112,11 @@ authRouter.use(passport.initialize());
 
 /**
  * POST /api/auth/signup
- * Creates a new email/password account. Returns user + access token (201).
- * Refresh token is set as an HttpOnly cookie.
+ * Creates a new email/password account (or re-registers an unverified one).
  */
 authRouter.post(
   "/signup",
+  authIpLimit("signup", 20, 3600),
   validateBody(signupSchema),
   authController.signup,
 );
@@ -87,7 +128,9 @@ authRouter.post(
  */
 authRouter.post(
   "/login",
+  authIpLimit("login", 300, 900),
   validateBody(loginSchema),
+  authEmailLimit("login", 8, 900),
   authController.login,
 );
 
@@ -97,6 +140,7 @@ authRouter.post(
  */
 authRouter.post(
   "/verify-code",
+  authIpLimit("verify_code", 300, 900),
   validateBody(verifyCodeSchema),
   authController.verifyCode,
 );
@@ -108,7 +152,32 @@ authRouter.post(
 authRouter.post(
   "/resend-code",
   validateBody(resendCodeSchema),
+  authEmailLimit("resend_code", 5, 3600),
   authController.resendCode,
+);
+
+/**
+ * POST /api/auth/forgot-password
+ * Always returns `{ data: { status: "code_sent" } }` without leaking email existence.
+ */
+authRouter.post(
+  "/forgot-password",
+  authIpLimit("forgot_password", 60, 3600),
+  validateBody(forgotPasswordSchema),
+  authEmailLimit("forgot_password", 3, 3600),
+  authController.forgotPassword,
+);
+
+/**
+ * POST /api/auth/reset-password
+ * Verifies the 6-digit reset OTP, resets password, revokes all sessions, issues no tokens.
+ */
+authRouter.post(
+  "/reset-password",
+  authIpLimit("reset_password", 100, 3600),
+  validateBody(resetPasswordSchema),
+  authEmailLimit("reset_password", 10, 3600),
+  authController.resetPassword,
 );
 
 /**
@@ -116,36 +185,55 @@ authRouter.post(
  * Redirects the browser to Google's OAuth consent screen.
  * Requested scopes: profile (display name + picture) + email.
  */
-authRouter.get(
-  "/google",
-  passport.authenticate("google", { scope: ["profile", "email"], session: false }),
-);
+authRouter.get("/google", (req, res, next) => {
+  const state = randomBytes(16).toString("hex");
+  authController.setOAuthStateCookie(res, state);
+  passport.authenticate("google", {
+    scope: ["profile", "email"],
+    session: false,
+    state,
+  })(req, res, next);
+});
 
 /**
  * GET /api/auth/google/callback
- * Google redirects here after the user consents.
- * Passport calls the verify callback and places the GoogleProfile on req.user
- * (temporarily, only during this OAuth exchange). The controller reads it,
- * looks up / creates the user in the DB, then overwrites req.user with the
- * real { id } shape via requireAuth on subsequent requests.
+ * Verifies OAuth state CSRF cookie, exchanges code via Passport, sets cookies,
+ * and redirects cleanly to `/dashboard` (or `/auth?tab=login&error=<code>`).
  */
 authRouter.get(
   "/google/callback",
-  passport.authenticate("google", {
-    session: false,
-    failureRedirect: "/api/auth/google/failure",
-  }),
+  (req, res, next) => {
+    const cookieState = req.cookies?.[authController.OAUTH_STATE_COOKIE] as
+      | string
+      | undefined;
+    const queryState = typeof req.query.state === "string" ? req.query.state : "";
+    authController.clearOAuthStateCookie(res);
+
+    if (!cookieState || !queryState || !safeEqualHex(cookieState, queryState)) {
+      return authController.googleErrorRedirect(res, "google_state");
+    }
+
+    passport.authenticate(
+      "google",
+      { session: false },
+      (err: unknown, user: Express.User | false) => {
+        if (err || !user) {
+          return authController.googleErrorRedirect(res, "google_failed");
+        }
+        req.user = user;
+        return next();
+      },
+    )(req, res, next);
+  },
   authController.googleCallback,
 );
 
 /**
  * GET /api/auth/google/failure
- * Redirect target when Google OAuth fails (user denied consent, etc.).
+ * Redirect target when Google OAuth fails — redirects to the frontend banner.
  */
 authRouter.get("/google/failure", ((_req, res) => {
-  res.status(401).json({
-    error: { code: "OAUTH_FAILED", message: "Google authentication was cancelled or failed" },
-  });
+  authController.googleErrorRedirect(res, "google_failed");
 }) as RequestHandler);
 
 /**
@@ -157,10 +245,10 @@ authRouter.post("/refresh", authController.refresh);
 
 /**
  * POST /api/auth/logout
- * Revokes the refresh token and clears the cookie.
- * Requires a valid access token via requireAuth.
+ * Revokes the refresh token (if present) and always clears both auth cookies.
+ * No access-token guard — works even when the session is already dead (§4.2).
  */
-authRouter.post("/logout", requireAuth, authController.logout);
+authRouter.post("/logout", authController.logout);
 
 /**
  * GET /api/auth/me

@@ -9,11 +9,31 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 
 import { requestLogger } from "./middleware/requestLogger.js";
+import { logger } from "./core/logger/logger.js";
 import { apiRouter } from "./routes/index.js";
 import { notFoundHandler } from "./middleware/notFoundHandler.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
+
+// Temporary preview diagnostic for P7: enable LOG_PROXY_HEADERS=true in a preview
+// deploy to measure exact proxy hops from req.ip / forwarded headers before setting `trust proxy`.
+if (process.env.LOG_PROXY_HEADERS === "true") {
+  app.use((req, _res, next) => {
+    logger.info(
+      {
+        ip: req.ip,
+        ips: req.ips,
+        xForwardedFor: req.headers["x-forwarded-for"],
+        xVercelForwardedFor: req.headers["x-vercel-forwarded-for"],
+        xRealIp: req.headers["x-real-ip"],
+        forwarded: req.headers["forwarded"],
+      },
+      "proxy header measurement (P7)",
+    );
+    next();
+  });
+}
 
 // Security headers.
 app.use(helmet());

@@ -114,9 +114,15 @@ model User {
   firstLoginBrowser String?
   firstLoginDevice  String?
 
+  emailVerifiedAt      DateTime?
   loginCode           String?
   loginCodeExpiresAt  DateTime?
   loginCodeLastSentAt DateTime?
+  loginCodeAttempts   Int           @default(0)
+  resetCodeHash       String?
+  resetCodeExpiresAt  DateTime?
+  resetCodeLastSentAt DateTime?
+  resetCodeAttempts   Int           @default(0)
 
   visitors      AnonymousVisitor[]
   consentRecord ConsentRecord?
@@ -132,12 +138,13 @@ model User {
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid())
-  tokenHash String    @unique
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
-  revokedAt DateTime?
+  id                String    @id @default(uuid())
+  tokenHash         String    @unique
+  userId            String
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  revokedAt         DateTime?
+  replacedByTokenId String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
