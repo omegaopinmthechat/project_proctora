@@ -808,10 +808,12 @@ function OtpInput({
 function VerifyCodeScreen({
   email,
   initialCooldownSeconds = 0,
+  loginHref = "/auth?tab=login",
   onSuccess,
 }: {
   email: string;
   initialCooldownSeconds?: number;
+  loginHref?: string;
   onSuccess: () => void;
 }) {
   const [code, setCode] = useState(["", "", "", "", "", ""]);
@@ -924,7 +926,7 @@ function VerifyCodeScreen({
         <div className="text-center">
           <Link
             className="font-label-sm text-label-sm text-on-surface-variant hover:text-secondary transition-colors"
-            href="/auth?tab=login"
+            href={loginHref}
           >
             ← Back to login
           </Link>
@@ -1272,9 +1274,13 @@ function AuthContent() {
   }, [router, safeNext]);
 
   const handleGoogleAuth = () => {
-    const target = API_BASE
+    const base = API_BASE
       ? `${API_BASE}/api/auth/google`
       : `${window.location.origin}/api/auth/google`;
+    const target =
+      safeNext !== "/dashboard"
+        ? `${base}?next=${encodeURIComponent(safeNext)}`
+        : base;
     window.location.assign(target);
   };
 
@@ -1293,6 +1299,7 @@ function AuthContent() {
       <VerifyCodeScreen
         email={verifyState.email}
         initialCooldownSeconds={verifyState.initialCooldownSeconds}
+        loginHref={loginHref}
         onSuccess={() => {
           router.replace(safeNext);
         }}

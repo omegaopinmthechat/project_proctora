@@ -187,7 +187,9 @@ authRouter.post(
  */
 authRouter.get("/google", (req, res, next) => {
   const state = randomBytes(16).toString("hex");
+  const safeNext = authController.sanitizeOAuthNextPath(req.query.next);
   authController.setOAuthStateCookie(res, state);
+  authController.setOAuthNextCookie(res, safeNext);
   passport.authenticate("google", {
     scope: ["profile", "email"],
     session: false,
@@ -198,7 +200,7 @@ authRouter.get("/google", (req, res, next) => {
 /**
  * GET /api/auth/google/callback
  * Verifies OAuth state CSRF cookie, exchanges code via Passport, sets cookies,
- * and redirects cleanly to `/dashboard` (or `/auth?tab=login&error=<code>`).
+ * and redirects cleanly to the validated `oauth_next` path or `/dashboard` (or `/auth?tab=login&error=<code>`).
  */
 authRouter.get(
   "/google/callback",
@@ -206,11 +208,16 @@ authRouter.get(
     const cookieState = req.cookies?.[authController.OAUTH_STATE_COOKIE] as
       | string
       | undefined;
+    const safeNext = authController.sanitizeOAuthNextPath(
+      req.cookies?.[authController.OAUTH_NEXT_COOKIE],
+    );
     const queryState = typeof req.query.state === "string" ? req.query.state : "";
     authController.clearOAuthStateCookie(res);
+    authController.clearOAuthNextCookie(res);
+    (res.locals as { oauthNext?: string }).oauthNext = safeNext;
 
     if (!cookieState || !queryState || !safeEqualHex(cookieState, queryState)) {
-      return authController.googleErrorRedirect(res, "google_state");
+      return authController.googleErrorRedirect(res, "google_state", safeNext);
     }
 
     passport.authenticate(
@@ -218,7 +225,7 @@ authRouter.get(
       { session: false },
       (err: unknown, user: Express.User | false) => {
         if (err || !user) {
-          return authController.googleErrorRedirect(res, "google_failed");
+          return authController.googleErrorRedirect(res, "google_failed", safeNext);
         }
         req.user = user;
         return next();

@@ -15,6 +15,7 @@ import type { GoogleProfile } from "./auth.types.js";
 const REFRESH_COOKIE = "refresh_token";
 const SESSION_COOKIE = "proctora_session";
 export const OAUTH_STATE_COOKIE = "oauth_state";
+export const OAUTH_NEXT_COOKIE = "oauth_next";
 const OAUTH_STATE_MAX_AGE_MS = 600_000;
 
 export type GoogleErrorCode =
@@ -23,6 +24,24 @@ export type GoogleErrorCode =
   | "google_deleted"
   | "google_email_unverified"
   | "google_state";
+
+/**
+ * Validates a relative post-auth redirect path (`?next=`).
+ * Rejects protocol-relative (`//`), backslashes, and control characters.
+ */
+export function sanitizeOAuthNextPath(rawNext: unknown): string {
+  if (typeof rawNext !== "string" || !rawNext) return "/dashboard";
+  if (
+    !rawNext.startsWith("/") ||
+    rawNext.startsWith("//") ||
+    rawNext.startsWith("/\\") ||
+    rawNext.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(rawNext)
+  ) {
+    return "/dashboard";
+  }
+  return rawNext;
+}
 
 function buildOAuthStateCookieOptions(): CookieOptions {
   const secure = env.COOKIE_SECURE || isProduction;
@@ -44,12 +63,25 @@ export function clearOAuthStateCookie(res: import("express").Response): void {
   res.clearCookie(OAUTH_STATE_COOKIE, rest);
 }
 
+export function setOAuthNextCookie(res: import("express").Response, nextPath: string): void {
+  res.cookie(OAUTH_NEXT_COOKIE, nextPath, buildOAuthStateCookieOptions());
+}
+
+export function clearOAuthNextCookie(res: import("express").Response): void {
+  const { maxAge: _maxAge, ...rest } = buildOAuthStateCookieOptions();
+  res.clearCookie(OAUTH_NEXT_COOKIE, rest);
+}
+
 export function googleErrorRedirect(
   res: import("express").Response,
   code: GoogleErrorCode,
+  nextPath?: string,
 ): void {
   const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
-  res.redirect(`${frontendUrl}/auth?tab=login&error=${code}`);
+  const safeNext = sanitizeOAuthNextPath(nextPath);
+  const nextQuery =
+    safeNext !== "/dashboard" ? `&next=${encodeURIComponent(safeNext)}` : "";
+  res.redirect(`${frontendUrl}/auth?tab=login&error=${code}${nextQuery}`);
 }
 
 function buildAuthCookieOptions(path: string): CookieOptions {
@@ -211,9 +243,12 @@ export const resetPassword: RequestHandler = async (req, res) => {
  */
 export const googleCallback: RequestHandler = async (req, res) => {
   const profile = req.user as unknown as GoogleProfile | undefined;
+  const safeNext = sanitizeOAuthNextPath(
+    (res.locals as { oauthNext?: string } | undefined)?.oauthNext,
+  );
 
   if (!profile?.email) {
-    return googleErrorRedirect(res, "google_failed");
+    return googleErrorRedirect(res, "google_failed", safeNext);
   }
 
   try {
@@ -230,21 +265,21 @@ export const googleCallback: RequestHandler = async (req, res) => {
     setRefreshCookie(res, tokens.refreshToken);
     setSessionCookie(res);
 
-    // Redirect cleanly to dashboard without putting tokens in the URL (§4.8).
+    // Redirect cleanly to the requested deep link (or /dashboard) without putting tokens in the URL (§4.8).
     const frontendUrl = env.FRONTEND_URL.replace(/\/+$/, "");
-    res.redirect(`${frontendUrl}/dashboard`);
+    res.redirect(`${frontendUrl}${safeNext}`);
   } catch (err) {
     if (err instanceof GoogleEmailUnverifiedError) {
-      return googleErrorRedirect(res, "google_email_unverified");
+      return googleErrorRedirect(res, "google_email_unverified", safeNext);
     }
     if (err instanceof ConflictError) {
-      return googleErrorRedirect(res, "google_conflict");
+      return googleErrorRedirect(res, "google_conflict", safeNext);
     }
     if (err instanceof GoogleAccountDeletedError) {
-      return googleErrorRedirect(res, "google_deleted");
+      return googleErrorRedirect(res, "google_deleted", safeNext);
     }
     logger.error({ err }, "auth: unexpected Google OAuth callback error");
-    return googleErrorRedirect(res, "google_failed");
+    return googleErrorRedirect(res, "google_failed", safeNext);
   }
 };
 
