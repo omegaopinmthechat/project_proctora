@@ -38,7 +38,7 @@ export function SessionSkeleton({
 
         {variant === "auth" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden border-2 border-on-surface/20 shadow-[6px_6px_0px_rgba(28,26,36,0.12)] bg-surface-container-lowest">
-            <div className="lg:col-span-5 bg-primary-container/40 p-8 sm:p-10 space-y-6 border-b-2 lg:border-b-0 lg:border-r-2 border-on-surface/15 animate-pulse">
+            <div className="hidden md:block lg:col-span-5 bg-primary-container/40 p-8 sm:p-10 space-y-6 border-b-2 lg:border-b-0 lg:border-r-2 border-on-surface/15 animate-pulse">
               <div className="h-6 w-36 rounded-full bg-on-surface/10" />
               <div className="h-10 w-4/5 rounded-xl bg-on-surface/10" />
               <div className="h-4 w-full rounded bg-on-surface/10" />

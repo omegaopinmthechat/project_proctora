@@ -227,7 +227,7 @@ function PasswordStrengthMeter({ password }: { password: string }) {
 
 function AuthPromoPanel() {
   return (
-    <div className="lg:col-span-5 bg-primary-container p-8 sm:p-10 flex flex-col justify-between relative border-b-2 lg:border-b-0 lg:border-r-2 border-on-surface">
+    <div className="hidden md:flex lg:col-span-5 bg-primary-container p-8 sm:p-10 flex-col justify-between relative border-b-2 lg:border-b-0 lg:border-r-2 border-on-surface">
       <div
         className="absolute inset-0 opacity-10 pointer-events-none"
         style={{
@@ -1329,7 +1329,7 @@ function AuthContent() {
   return (
     <main className="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]">
       <div className="flex flex-col w-full">
-        <section className="w-full py-8 lg:py-12 px-4 sm:px-6 lg:px-12 relative overflow-hidden">
+        <section className="w-full py-4 sm:py-8 lg:py-12 px-4 sm:px-6 lg:px-12 relative overflow-hidden">
           <div className="absolute -right-24 -top-24 w-96 h-96 bg-primary-container/20 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -left-20 bottom-10 w-80 h-80 bg-secondary-container/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -1339,7 +1339,7 @@ function AuthContent() {
 
               <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 bg-surface-container-lowest flex flex-col justify-between">
                 <div>
-                  <div className="bg-surface-container p-1.5 rounded-full border-2 border-on-surface flex items-center gap-2 max-w-md mx-auto mb-8 shadow-[2px_2px_0px_#1c1a24]">
+                  <div className="bg-surface-container p-1.5 rounded-full border-2 border-on-surface flex items-center gap-2 max-w-md mx-auto mb-6 sm:mb-8 shadow-[2px_2px_0px_#1c1a24]">
                     {AUTH_TABS.map((item) => {
                       const isActive = tab === item.id;
                       return (
