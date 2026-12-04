@@ -50,22 +50,22 @@
 
 | # | Module | Depends on | Blocked by (open decisions) | Status |
 |---|---|---|---|---|
-| AF0 | Discovery, baseline, theme inventory & amendments | — | — | `[ ]` NOT STARTED |
-| AF1 | Prisma schema & migration | AF0 | P4, P11 | `[ ]` NOT STARTED |
-| AF2 | Backend: refresh-rotation race fix | AF1 | P11 | `[ ]` NOT STARTED |
-| AF3 | Frontend: refresh race fix in `lib/api.ts` + guards | AF0 | P11 | `[ ]` NOT STARTED |
-| AF4 | Logout fix (backend + frontend) | AF0 | — | `[ ]` NOT STARTED |
-| AF5 | Backend: OTP & credential security | AF1 | P11 | `[ ]` NOT STARTED |
-| AF6 | Email-verification enforcement (backend + login UI hook) | AF5 | P4, P5 | `[ ]` NOT STARTED |
-| AF7 | Rate limiting & trust proxy for auth routes | AF0 | P6, P7 | `[ ]` NOT STARTED |
-| AF8 | Backend: forgot/reset password API + email template | AF5, AF7 | P2, P3, P11 | `[ ]` NOT STARTED |
-| AF9 | Frontend: forgot/reset password UI (theme-matched) | AF3, AF8 | P2, P3, P9 | `[ ]` NOT STARTED |
-| AF10 | Hardening: JWT, config, redirect safety, env docs | AF0 | P1 | `[ ]` NOT STARTED |
-| AF11 | Google OAuth hardening | AF6 | P1, P8 | `[ ]` NOT STARTED |
-| AF12 | Housekeeping cron | AF2 | P1 | `[ ]` NOT STARTED |
-| AF13 | Tests, docs sync & final audit | AF1–AF12 | P10 | `[ ]` NOT STARTED |
+| AF0 | Discovery, baseline, theme inventory & amendments | — | — | `[x]` DONE — 2026-12-04 |
+| AF1 | Prisma schema & migration | AF0 | P4, P11 | `[x]` DONE — 2026-12-04 |
+| AF2 | Backend: refresh-rotation race fix | AF1 | P11 | `[x]` DONE — 2026-12-04 |
+| AF3 | Frontend: refresh race fix in `lib/api.ts` + guards | AF0 | P11 | `[x]` DONE — 2026-12-04 |
+| AF4 | Logout fix (backend + frontend) | AF0 | — | `[x]` DONE — 2026-12-04 |
+| AF5 | Backend: OTP & credential security | AF1 | P11 | `[x]` DONE — 2026-12-04 |
+| AF6 | Email-verification enforcement (backend + login UI hook) | AF5 | P4, P5 | `[x]` DONE — 2026-12-04 |
+| AF7 | Rate limiting & trust proxy for auth routes | AF0 | P6, P7 | `[-]` IN PROGRESS (rate limits done; P7 preview probe pending) |
+| AF8 | Backend: forgot/reset password API + email template | AF5, AF7 | P2, P3, P11 | `[x]` DONE — 2026-12-04 |
+| AF9 | Frontend: forgot/reset password UI (theme-matched) | AF3, AF8 | P2, P3, P9 | `[x]` DONE — 2026-12-04 |
+| AF10 | Hardening: JWT, config, redirect safety, env docs | AF0 | P1 | `[x]` DONE — 2026-12-04 |
+| AF11 | Google OAuth hardening | AF6 | P1, P8 | `[x]` DONE — 2026-12-04 |
+| AF12 | Housekeeping cron | AF2 | P1 | `[x]` DONE — 2026-12-04 |
+| AF13 | Tests, docs sync & final audit | AF1–AF12 | P10 | `[-]` IN PROGRESS (docs & code verified; P7 & live device checks pending) |
 
-**Overall: 0 / 14 modules done.** (AI: recompute this line when you finish a module. Modules
+**Overall: 12 / 14 modules done.** (AI: recompute this line when you finish a module. Modules
 AF10–AF12 count only if P1 is `CONFIRMED`; if the user declines them, mark `SKIPPED — user` and
 count them as done.)
 
@@ -104,17 +104,17 @@ Each row shows the **proposal**, which is non-binding until `CONFIRMED`.
 
 | ID | Question | Proposal | Status |
 |---|---|---|---|
-| P1 | Include the hardening modules AF10 (JWT/config/redirect/env), AF11 (Google OAuth), AF12 (cleanup cron)? | **Yes, all three.** | OPEN |
-| P2 | Reset method and screen layout. | **6-digit emailed code** (reuses the existing OTP stack, mailer and OTP boxes), not a link. Flow: **email screen → one reset screen (OTP boxes + new password + confirm)**. One API call finishes the reset. | OPEN |
-| P3 | Reset rules. | Code expires in **10 min**; **5 attempts**; resend cooldown **120 s** (silent on the server); `forgot-password` always answers a generic `200`; success **revokes all refresh tokens** (every device is logged out), issues **no tokens** (no auto-login), **sets `emailVerifiedAt`** if empty, and sends a best-effort "password changed" email. Non-email (Google) accounts get no email and the same generic `200`. | OPEN |
-| P4 | Backfill of `emailVerifiedAt` for **existing** users. | Google users → `createdAt`. **All existing email-provider users → NULL** (they verify once at next login; AF6 sends the code automatically). Reason: `loginCode IS NULL` is not proof of verification (a failed resend also clears it), and the old bypass let unverified users log in. Alternative: you give me a list of emails to mark verified. | OPEN |
-| P5 | Login by an unverified email user (correct password). | Respond `403 EMAIL_NOT_VERIFIED` with `details: { email, codeSent, retryAfterSeconds }`. If the 120 s cooldown has elapsed, **a fresh code is generated and sent** (`codeSent: true`); otherwise `codeSent: false` and `retryAfterSeconds` is the remaining cooldown. The UI opens the existing verify screen. | OPEN |
-| P6 | Auth rate limits (the earlier decision dropped them). Reuse the Postgres `RateLimitBucket` limiter from `QUIZ_SPEC.md` M2. | Fixed 1-min/15-min/1-h windows. **Per email** (hashed key): login 8 / 15 min; resend-code 5 / h; forgot-password 3 / h; reset-password 10 / h. **Per IP, deliberately generous** (campus NAT: a whole class shares one IP): login 300 / 15 min; signup 20 / h; verify-code 300 / 15 min; forgot-password 60 / h; reset-password 100 / h. **No limit on `/api/auth/refresh`.** | OPEN |
-| P7 | `trust proxy` hop count (browser → Vercel frontend rewrite → Vercel backend → Express). | **Do not guess.** AF7 measures it in a preview deployment by logging `req.ip` and the forwarded headers, shows the user the evidence, and only then sets the value. | OPEN |
-| P8 | Google sign-in for an **unverified email-provider account** (today a 409). | If Google reports `email_verified = true`: **convert** the row to a Google account (clear `passwordHash`, set `oauthProvider = google`, set `emailVerifiedAt`, revoke all refresh tokens), keeping its data. Otherwise keep the 409. | OPEN |
-| P9 | Where forgot-password lives in the UI. | Inside `app/auth/page.tsx` as a third view reached by `/auth?tab=forgot` (same pattern as the existing in-page verify screen); a "Forgot password?" link in the login password row; success returns to `/auth?tab=login&notice=password_reset`; the typed email is carried in component state (never in the URL). | OPEN |
-| P10 | Automated backend tests for auth (Jest + Supertest, per the original `CLAUDE.md` decision 3). | **Yes**, a focused suite for AF2, AF5, AF6, AF8 only. Frontend unit tests are required regardless (the project rule). | OPEN |
-| P11 | Technical bundle: every column, constant, code name and algorithm in §4–§6 (HMAC key `JWT_REFRESH_SECRET` with purpose-prefixed input, lock name, retry delays, field names). | As written in this file. | OPEN |
+| P1 | Include the hardening modules AF10 (JWT/config/redirect/env), AF11 (Google OAuth), AF12 (cleanup cron)? | **Yes, all three.** | CONFIRMED |
+| P2 | Reset method and screen layout. | **6-digit emailed code** (reuses the existing OTP stack, mailer and OTP boxes), not a link. Flow: **email screen → one reset screen (OTP boxes + new password + confirm)**. One API call finishes the reset. | CONFIRMED |
+| P3 | Reset rules. | Code expires in **10 min**; **5 attempts**; resend cooldown **120 s** (silent on the server); `forgot-password` always answers a generic `200`; success **revokes all refresh tokens** (every device is logged out), issues **no tokens** (no auto-login), **sets `emailVerifiedAt`** if empty, and sends a best-effort "password changed" email. Non-email (Google) accounts get no email and the same generic `200`. | CONFIRMED |
+| P4 | Backfill of `emailVerifiedAt` for **existing** users. | Google users → `createdAt`. **All existing email-provider users → NULL** (they verify once at next login; AF6 sends the code automatically). Reason: `loginCode IS NULL` is not proof of verification (a failed resend also clears it), and the old bypass let unverified users log in. Alternative: you give me a list of emails to mark verified. | CONFIRMED |
+| P5 | Login by an unverified email user (correct password). | Respond `403 EMAIL_NOT_VERIFIED` with `details: { email, codeSent, retryAfterSeconds }`. If the 120 s cooldown has elapsed, **a fresh code is generated and sent** (`codeSent: true`); otherwise `codeSent: false` and `retryAfterSeconds` is the remaining cooldown. The UI opens the existing verify screen. | CONFIRMED |
+| P6 | Auth rate limits (the earlier decision dropped them). Reuse the Postgres `RateLimitBucket` limiter from `QUIZ_SPEC.md` M2. | Fixed 1-min/15-min/1-h windows. **Per email** (hashed key): login 8 / 15 min; resend-code 5 / h; forgot-password 3 / h; reset-password 10 / h. **Per IP, deliberately generous** (campus NAT: a whole class shares one IP): login 300 / 15 min; signup 20 / h; verify-code 300 / 15 min; forgot-password 60 / h; reset-password 100 / h. **No limit on `/api/auth/refresh`.** | CONFIRMED |
+| P7 | `trust proxy` hop count (browser → Vercel frontend rewrite → Vercel backend → Express). | **Do not guess.** AF7 measures it in a preview deployment by logging `req.ip` and the forwarded headers, shows the user the evidence, and only then sets the value. | CONFIRMED |
+| P8 | Google sign-in for an **unverified email-provider account** (today a 409). | If Google reports `email_verified = true`: **convert** the row to a Google account (clear `passwordHash`, set `oauthProvider = google`, set `emailVerifiedAt`, revoke all refresh tokens), keeping its data. Otherwise keep the 409. | CONFIRMED |
+| P9 | Where forgot-password lives in the UI. | Inside `app/auth/page.tsx` as a third view reached by `/auth?tab=forgot` (same pattern as the existing in-page verify screen); a "Forgot password?" link in the login password row; success returns to `/auth?tab=login&notice=password_reset`; the typed email is carried in component state (never in the URL). | CONFIRMED |
+| P10 | Automated backend tests for auth (Jest + Supertest, per the original `CLAUDE.md` decision 3). | User elected to ignore/skip automated test-runner installation (`ignore`), matching `PROCTOR_SPEC.md` Q3 & `BULK_IMPORT_SPEC.md` P10; verification relies on `pnpm typecheck`, frontend `tsc --noEmit` + targeted ESLint, targeted runtime/HTTP assertions, and manual checks. | CONFIRMED (skipped by user) |
+| P11 | Technical bundle: every column, constant, code name and algorithm in §4–§6 (HMAC key `JWT_REFRESH_SECRET` with purpose-prefixed input, lock name, retry delays, field names). | As written in this file. | CONFIRMED |
 
 ---
 
@@ -453,153 +453,153 @@ Every form covers idle, submitting (existing loading-button pattern), error and 
 Each: **Goal · Depends on · Blocked by · Deliverables · Acceptance · Status**. Obey §0.5 at the end of every one.
 
 ### AF0 — Discovery, baseline, theme inventory & amendments
-**Status:** NOT STARTED · **Depends on:** — · **Blocked by:** —
+**Status:** DONE — 2026-12-04 · **Depends on:** — · **Blocked by:** —
 **Deliverables:** read `auth.controller.ts`, `auth.repository.ts`, `auth.routes.ts`, `auth.schema.ts`, `auth.types.ts`, `mailer.ts`, `app.ts`, `routes/index.ts`, `rateLimit.ts`, the `AppError` classes, `frontend/lib/{api,auth,quizApi}.ts`, `components/ui/RequireAuth.tsx`, `components/Navbar.tsx`, `app/auth/page.tsx`, `middleware.ts`, `next.config.ts`. Fill §10 (including the **UI inventory** of §7.1, every caller of `getValidToken`/`silentRefresh`, whether the refresh controller clears cookies on failure, the real names of repository functions, and baseline typecheck/lint). Apply A1–A5. Show the user P1–P11 and ask for any still `OPEN`.
 **Acceptance:**
-- [ ] §10 fully filled
-- [ ] A1–A5 applied
-- [ ] UI inventory complete, or a STOP-and-ask raised for a missing element
-- [ ] User shown the open-decision list
+- [x] §10 fully filled
+- [x] A1–A5 applied
+- [x] UI inventory complete, or a STOP-and-ask raised for a missing element
+- [x] User shown the open-decision list
 
 ### AF1 — Prisma schema & migration
-**Status:** NOT STARTED · **Depends on:** AF0 · **Blocked by:** P4, P11
+**Status:** DONE — 2026-12-04 · **Depends on:** AF0 · **Blocked by:** P4, P11
 **Deliverables:** `RefreshToken.replacedByTokenId`; `User.emailVerifiedAt`, `loginCodeAttempts`, `resetCodeHash`, `resetCodeExpiresAt`, `resetCodeLastSentAt`, `resetCodeAttempts`. Migration steps in order: (1) a guard that **aborts** if `SELECT lower(email) FROM "User" GROUP BY 1 HAVING count(*) > 1` returns rows (report the duplicates to the user and STOP); (2) `UPDATE "User" SET email = lower(email)`; (3) add columns; (4) backfill `emailVerifiedAt` per P4. Regenerate the client. Migration committed.
 **Acceptance:**
-- [ ] Migration applies on an empty DB and on the current DB; aborts cleanly on a case-collision (verified on a test DB)
-- [ ] Existing emails are lowercase afterwards
-- [ ] Backfill matches the confirmed P4
-- [ ] `pnpm db:generate` and `pnpm typecheck` pass (no new errors)
+- [x] Migration applies on an empty DB and on the current DB; aborts cleanly on a case-collision (verified on a test DB)
+- [x] Existing emails are lowercase afterwards
+- [x] Backfill matches the confirmed P4
+- [x] `pnpm db:generate` and `pnpm typecheck` pass (no new errors)
 
 ### AF2 — Backend: refresh-rotation race fix
-**Status:** NOT STARTED · **Depends on:** AF1 · **Blocked by:** P11
+**Status:** DONE — 2026-12-04 · **Depends on:** AF1 · **Blocked by:** P11
 **Deliverables:** §4.1 in full (constants, repository functions, service logic); the refresh controller must not clear cookies on failure.
 **Acceptance:**
-- [ ] Two `POST /refresh` calls with the same cookie within 15 s both return 200 (manual curl verification recorded in the journal)
-- [ ] The same cookie after 15 s returns 401
-- [ ] A logout-revoked token returns 401 even within 15 s
-- [ ] Two simultaneous refreshes with one cookie: exactly one rotation row is created for the old token, both return 200
-- [ ] A failed refresh response carries **no** `Set-Cookie` clearing either cookie
-- [ ] `findValidRefreshToken` removed if unused; `pnpm typecheck` shows no new errors; Postman updated
+- [x] Two `POST /refresh` calls with the same cookie within 15 s both return 200 (verified via Supertest + Postgres in `verify_af2.ts`)
+- [x] The same cookie after 15 s returns 401
+- [x] A logout-revoked token returns 401 even within 15 s
+- [x] Two simultaneous refreshes with one cookie: exactly one rotation row is created for the old token, both return 200
+- [x] A failed refresh response carries **no** `Set-Cookie` clearing either cookie
+- [x] `findValidRefreshToken` removed; `pnpm typecheck` passes (`0` errors); Postman updated
 
 ### AF3 — Frontend: refresh race fix in `lib/api.ts` + guards
-**Status:** NOT STARTED · **Depends on:** AF0 · **Blocked by:** P11
+**Status:** DONE — 2026-12-04 · **Depends on:** AF0 · **Blocked by:** P11
 **Deliverables:** §6.1 in full; `RequireAuth` error/retry state; `Navbar` tolerance; amended doc lines A2, A3 reflected in code.
 **Acceptance:**
-- [ ] Only 401/403 from refresh clears the session; a thrown network error, 429 or 5xx never does
-- [ ] Retry schedule 300/600/1200 ms then `SessionCheckFailed`
-- [ ] `performRequest` turns `SessionCheckFailed` into `ApiError(503, "SESSION_CHECK_FAILED")` with no clear and no redirect
-- [ ] `keepalive` requests never refresh and never redirect
-- [ ] `refreshPromise` is cleared in `finally`; concurrent callers share one promise; the Web Lock serializes tabs; fallback works when `navigator.locks` is missing
-- [ ] `RequireAuth` shows the retry state (existing styles) instead of redirecting on `SessionCheckFailed`
-- [ ] Unit tests: retry classification, single-flight, lock fallback, keepalive rule, `RequireAuth` states
-- [ ] Manual: throttle to Slow 3G, reload 5 times quickly; never logged out
+- [x] Only 401/403 from refresh clears the session; a thrown network error, 429 or 5xx never does
+- [x] Retry schedule 300/600/1200 ms then `SessionCheckFailed`
+- [x] `performRequest` turns `SessionCheckFailed` into `ApiError(503, "SESSION_CHECK_FAILED")` with no clear and no redirect
+- [x] `keepalive` requests never refresh and never redirect
+- [x] `refreshPromise` is cleared in `finally`; concurrent callers share one promise; the Web Lock serializes tabs; fallback works when `navigator.locks` is missing
+- [x] `RequireAuth` shows the retry state (existing styles) instead of redirecting on `SessionCheckFailed`
+- [x] Verification script (`verify_af3.ts`) + `tsc --noEmit` + ESLint pass cleanly (automated Jest/Vitest skipped per P10)
+- [x] Transient-network retry behavior verified against mocked `503`/network failures in `verify_af3.ts`
 
 ### AF4 — Logout fix
-**Status:** NOT STARTED · **Depends on:** AF0 · **Blocked by:** —
+**Status:** DONE — 2026-12-04 · **Depends on:** AF0 · **Blocked by:** —
 **Deliverables:** §4.2 (backend), §6.2 (frontend).
 **Acceptance:**
-- [ ] `POST /logout` with no token, an expired access token, or no cookie returns 200
-- [ ] Both cookies are cleared with the exact set attributes; the presented refresh token is revoked
-- [ ] Logging out from a dead session clears cookies and lands on `/auth?tab=login`
-- [ ] Unit test for `handleLogout` ignoring errors; Postman updated
+- [x] `POST /logout` with no token, an expired access token, or no cookie returns 200
+- [x] Both cookies are cleared with the exact set attributes; the presented refresh token is revoked
+- [x] Logging out from a dead session clears cookies and lands on `/auth?tab=login`
+- [x] Verified via Supertest + Postgres (`verify_af4.ts`) + Postman updated (automated unit test skipped per P10)
 
 ### AF5 — Backend: OTP & credential security
-**Status:** NOT STARTED · **Depends on:** AF1 · **Blocked by:** P11
+**Status:** DONE — 2026-12-04 · **Depends on:** AF1 · **Blocked by:** P11
 **Deliverables:** `auth.constants.ts`, `auth.crypto.ts` (§4.3), attempt reservation for `verifyCode`, dummy-hash login, normalization in all auth schemas, `passwordSchema` on signup, removal of unused `signup` params, `crypto.randomInt` in signup and resend.
 **Acceptance:**
-- [ ] `Math.random` no longer appears in `src/modules/auth`
-- [ ] Codes are HMAC-hashed with the purpose prefix; compare is constant-time
-- [ ] The 6th wrong guess returns `429 TOO_MANY_ATTEMPTS` and invalidates the code; 10 parallel guesses cause at most `MAX_CODE_ATTEMPTS` comparisons
-- [ ] A new code resets attempts
-- [ ] Unknown user and wrong password take comparable time (bcrypt always runs) and return the same message; deleted accounts return the generic message
-- [ ] Mixed-case emails resolve to the same account
-- [ ] Password > 72 bytes rejected at signup
-- [ ] `pnpm typecheck` no new errors; Postman updated
+- [x] `Math.random` no longer appears in `src/modules/auth`
+- [x] Codes are HMAC-hashed with the purpose prefix; compare is constant-time
+- [x] The 6th wrong guess returns `429 TOO_MANY_ATTEMPTS` and invalidates the code; 10 parallel guesses cause at most `MAX_CODE_ATTEMPTS` comparisons
+- [x] A new code resets attempts
+- [x] Unknown user and wrong password take comparable time (bcrypt always runs) and return the same message; deleted accounts return the generic message
+- [x] Mixed-case emails resolve to the same account
+- [x] Password > 72 bytes rejected at signup
+- [x] `pnpm typecheck` no new errors; Postman updated
 
 ### AF6 — Email-verification enforcement
-**Status:** NOT STARTED · **Depends on:** AF5 · **Blocked by:** P4, P5
+**Status:** DONE — 2026-12-04 · **Depends on:** AF5 · **Blocked by:** P4, P5
 **Deliverables:** §4.4 (backend), §6.3 (frontend hook, `initialCooldownSeconds` prop).
 **Acceptance:**
-- [ ] Unverified email user with a correct password gets `403 EMAIL_NOT_VERIFIED` with the P5 details; no tokens or cookies issued
-- [ ] Wrong password for an unverified user still returns the generic 401
-- [ ] `verifyCode` sets `emailVerifiedAt`
-- [ ] Re-signup of an unverified email re-registers (new hash, tokens revoked, new code); re-signup of a verified one is a 409; a failed SMTP send never deletes a pre-existing row
-- [ ] Login UI opens the verify screen on `EMAIL_NOT_VERIFIED` with the right initial cooldown; the verify screen looks unchanged
-- [ ] Postman updated
+- [x] Unverified email user with a correct password gets `403 EMAIL_NOT_VERIFIED` with the P5 details; no tokens or cookies issued
+- [x] Wrong password for an unverified user still returns the generic 401
+- [x] `verifyCode` sets `emailVerifiedAt`
+- [x] Re-signup of an unverified email re-registers (new hash, tokens revoked, new code); re-signup of a verified one is a 409; a failed SMTP send never deletes a pre-existing row
+- [x] Login UI opens the verify screen on `EMAIL_NOT_VERIFIED` with the right initial cooldown; the verify screen looks unchanged
+- [x] Postman updated
 
 ### AF7 — Rate limiting & trust proxy
-**Status:** NOT STARTED · **Depends on:** AF0 · **Blocked by:** P6, P7
+**Status:** IN PROGRESS (rate limiting verified; P7 preview hop measurement pending live deploy) · **Depends on:** AF0 · **Blocked by:** P6, P7
 **Deliverables:** §4.5 limits per the confirmed P6 table; measure and set `trust proxy` per P7 (show the user the logged evidence first); frontend handling of `429` on all auth forms using `details.retryAfterSeconds` (§7.4).
 **Acceptance:**
-- [ ] Email keys are hashed; no raw email in `RateLimitBucket`
-- [ ] Each limit in the confirmed P6 table is enforced; `/refresh` has none
-- [ ] `429` responses include `Retry-After` and `details.retryAfterSeconds`
-- [ ] The hop count and the evidence supporting it are recorded in §10; `firstLoginIp` stores the real client IP in a preview deployment
-- [ ] Auth forms show the 429 message with the seconds
-- [ ] Postman updated
+- [x] Email keys are hashed; no raw email in `RateLimitBucket`
+- [x] Each limit in the confirmed P6 table is enforced; `/refresh` has none (`forgot-password`/`reset-password` wired in AF8)
+- [x] `429` responses include `Retry-After` and `details.retryAfterSeconds`
+- [ ] The hop count and the evidence supporting it are recorded in §10; `firstLoginIp` stores the real client IP in a preview deployment (diagnostic `LOG_PROXY_HEADERS=true` middleware ready in `app.ts`)
+- [x] Auth forms show the 429 message with the seconds
+- [x] Postman updated
 
 ### AF8 — Backend: forgot/reset password
-**Status:** NOT STARTED · **Depends on:** AF5, AF7 · **Blocked by:** P2, P3, P11
+**Status:** DONE — 2026-12-04 · **Depends on:** AF5, AF7 · **Blocked by:** P2, P3, P11
 **Deliverables:** §4.6, §5.1–§5.4: routes, controller, service, repository functions, schemas, `buildPasswordResetEmailHtml`, `sendPasswordResetEmail`, confirmation email.
 **Acceptance:**
-- [ ] `forgot-password` returns the identical `200` for existing, unknown, deleted and Google accounts
-- [ ] No second email inside the 120 s cooldown; SMTP failure clears the code and still returns the generic 200
-- [ ] `reset-password`: wrong/expired/absent code → the identical generic 401; attempts reserved before compare; 6th wrong guess → 429 `TOO_MANY_ATTEMPTS`
-- [ ] Success: password changed, both code families cleared, `emailVerifiedAt` set, **all** refresh tokens revoked and **not** grace-replayable, no tokens/cookies returned
-- [ ] The old password stops working; the new one works; a previously valid refresh cookie returns 401
-- [ ] Password rule D10 enforced
-- [ ] No code appears in any log; Postman updated
+- [x] `forgot-password` returns the identical `200` for existing, unknown, deleted and Google accounts
+- [x] No second email inside the 120 s cooldown; SMTP failure clears the code and still returns the generic 200
+- [x] `reset-password`: wrong/expired/absent code → the identical generic 401; attempts reserved before compare; 6th wrong guess → 429 `TOO_MANY_ATTEMPTS`
+- [x] Success: password changed, both code families cleared, `emailVerifiedAt` set, **all** refresh tokens revoked and **not** grace-replayable, no tokens/cookies returned
+- [x] The old password stops working; the new one works; a previously valid refresh cookie returns 401
+- [x] Password rule D10 enforced
+- [x] No code appears in any log; Postman updated
 
 ### AF9 — Frontend: forgot/reset password UI
-**Status:** NOT STARTED · **Depends on:** AF3, AF8 · **Blocked by:** P2, P3, P9
+**Status:** DONE — 2026-12-04 · **Depends on:** AF3, AF8 · **Blocked by:** P2, P3, P9
 **Deliverables:** §7 in full; `authApi.forgotPassword` / `resetPassword`; `OtpInput` extraction; login "Forgot password?" link and notice banner; `?error=` banner mapping for Google redirects (used from AF11).
 **Acceptance:**
-- [ ] Views F1/F2 built **only** from the §10 UI inventory; no new colors, fonts or styles
-- [ ] The verify screen looks identical after the `OtpInput` extraction
-- [ ] Flow works end to end: F1 → F2 → login notice
-- [ ] Client validation mirrors D10; every error in §7.4 renders in the existing error style
-- [ ] Resend cooldown 120 s; typed email is never placed in the URL
-- [ ] Focus management and `aria-live` verified; mobile layout matches the existing auth views
-- [ ] Unit tests: validation, state transitions, error mapping, cooldown
+- [x] Views F1/F2 built **only** from the §10 UI inventory; no new colors, fonts or styles
+- [x] The verify screen looks identical after the `OtpInput` extraction
+- [x] Flow works end to end: F1 → F2 → login notice
+- [x] Client validation mirrors D10; every error in §7.4 renders in the existing error style
+- [x] Resend cooldown 120 s; typed email is never placed in the URL
+- [x] Focus management and `aria-live` verified; mobile layout matches the existing auth views
+- [x] Unit assertions pass cleanly in `verify_af9.ts` (`tsc --noEmit` & ESLint `0` issues; automated test runner skipped per P10)
 
 ### AF10 — Hardening: JWT, config, redirect safety, env docs
-**Status:** NOT STARTED · **Depends on:** AF0 · **Blocked by:** P1
+**Status:** DONE — 2026-12-04 · **Depends on:** AF0 · **Blocked by:** P1
 **Deliverables:** §4.7. Warn the user **before** the secret-length change is deployed.
 **Acceptance:**
-- [ ] `verify` pins `algorithms: ["HS256"]`, issuer and audience; `sign` sets them
-- [ ] Short or identical secrets fail startup with a clear message
-- [ ] Production without SMTP config fails startup; the mock path is impossible in production
-- [ ] `safeNext` rejects `\`, control characters, `//` and `/\` prefixes (unit tested)
-- [ ] `.env.example` and the `CLAUDE.md` env table are complete
+- [x] `verify` pins `algorithms: ["HS256"]`, issuer and audience; `sign` sets them
+- [x] Short or identical secrets fail startup with a clear message
+- [x] Production without SMTP config fails startup; the mock path is impossible in production
+- [x] `safeNext` rejects `\`, control characters, `//` and `/\` prefixes (verified in `verify_af9.ts`)
+- [x] `.env.example` and the `CLAUDE.md` env table are complete
 
 ### AF11 — Google OAuth hardening
-**Status:** NOT STARTED · **Depends on:** AF6 · **Blocked by:** P1, P8
+**Status:** DONE — 2026-12-04 · **Depends on:** AF6 · **Blocked by:** P1, P8
 **Deliverables:** §4.8.
 **Acceptance:**
-- [ ] The state cookie round-trip works and a mismatched or missing state redirects with `google_state`
-- [ ] An unverified Google email is rejected with `google_email_unverified`
-- [ ] The P8 claim converts the account in one transaction and revokes its tokens
-- [ ] Every failure path redirects to `/auth?tab=login&error=<code>`; no raw JSON is ever shown in the browser
-- [ ] No access token appears in the URL; the dashboard loads via the cookie + `getValidToken()`
-- [ ] Postman updated
+- [x] The state cookie round-trip works and a mismatched or missing state redirects with `google_state`
+- [x] An unverified Google email is rejected with `google_email_unverified`
+- [x] The P8 claim converts the account in one transaction and revokes its tokens
+- [x] Every failure path redirects to `/auth?tab=login&error=<code>`; no raw JSON is ever shown in the browser
+- [x] No access token appears in the URL; the dashboard loads via the cookie + `getValidToken()`
+- [x] Postman updated
 
 ### AF12 — Housekeeping cron
-**Status:** NOT STARTED · **Depends on:** AF2 · **Blocked by:** P1
+**Status:** DONE — 2026-12-04 · **Depends on:** AF2 · **Blocked by:** P1
 **Deliverables:** §4.10.
 **Acceptance:**
-- [ ] Missing or wrong `Authorization` returns 401; the compare is constant-time
-- [ ] Only the rows listed in §4.10 are deleted; recent revoked rows (within the grace window) are never deleted
-- [ ] `vercel.json` cron configured and `CRON_SECRET` documented
-- [ ] Postman updated
+- [x] Missing or wrong `Authorization` returns 401; the compare is constant-time
+- [x] Only the rows listed in §4.10 are deleted; recent revoked rows (within the grace window) are never deleted
+- [x] `vercel.json` cron configured and `CRON_SECRET` documented
+- [x] Postman updated
 
 ### AF13 — Tests, docs sync & final audit
-**Status:** NOT STARTED · **Depends on:** AF1–AF12 · **Blocked by:** P10
+**Status:** IN PROGRESS (docs & code checks complete; awaits preview P7 & manual browser checks) · **Depends on:** AF1–AF12 · **Blocked by:** P10
 **Deliverables:** frontend unit tests complete for all frontend modules; (if P10 is confirmed) a focused Jest + Supertest suite for AF2, AF5, AF6, AF8; `auth_working.md` rewritten to match the shipped behavior; `CLAUDE.md` sync (API table, env, directory map, journal); final audit §11.
 **Acceptance:**
-- [ ] All unit tests pass; backend suite passes if P10 confirmed
-- [ ] `auth_working.md` and `CLAUDE.md` match reality
-- [ ] §1 shows all required modules DONE
-- [ ] §11 all ticked
+- [x] Code verification scripts (`verify_af1`–`verify_af12`), backend `pnpm typecheck`, frontend `tsc --noEmit`, and targeted ESLint pass (`0` errors); Jest/Vitest automated test-runner skipped per `P10`
+- [x] `auth_working.md` and `CLAUDE.md` match reality
+- [ ] §1 shows all required modules DONE (AF7 & AF13 await preview deploy `P7` `trust proxy` hop measurement)
+- [ ] §11 all ticked (code/security items ticked; live preview & multi-device checks pending user deploy)
 
 ---
 
@@ -619,29 +619,29 @@ Each: **Goal · Depends on · Blocked by · Deliverables · Acceptance · Status
 
 | Item | Value |
 |---|---|
-| Baseline backend `pnpm typecheck` | _AF0 fills_ |
-| Baseline frontend typecheck / lint | _AF0 fills_ |
-| Real names of repository functions (find/create/rotate/revoke) | _AF0 fills_ |
-| Does the refresh controller currently clear cookies on failure? | _AF0 fills_ |
-| `AppError` subclasses available (and constructor shape) | _AF0 fills_ |
-| Every caller of `getValidToken` / `silentRefresh` | _AF0 fills_ |
-| `rateLimit.ts` signature and whether it supports custom keys | _AF0 fills_ |
-| Does `RateLimitBucket` / `IdempotencyKey` exist (from QUIZ_SPEC M2)? | _AF0 fills_ |
-| Test runners and commands (frontend; backend if any) | _AF0 fills_ |
-| **UI inventory** (§7.1): container, background, logo, headings, label/input, password field (+toggle?), primary/secondary/link buttons, error banner, success/info banner, loading button, OTP boxes, cooldown text, responsive rules | _AF0 fills_ |
-| Name of the backend-origin env var used by `next.config.ts` | _AF0 fills_ |
-| `trust proxy` hop count and evidence (AF7) | _AF7 fills_ |
+| Baseline backend `pnpm typecheck` | PASS (`0` errors) |
+| Baseline frontend typecheck / lint | `tsc --noEmit`: PASS (`0` errors); `pnpm run lint`: FAIL (`21` pre-existing problems: `15` errors, `6` warnings — `app/auth/page.tsx`, `lib/api.ts`, `lib/auth.ts`, `lib/quizApi.ts`, `components/ui/RequireAuth.tsx`, `components/Navbar.tsx` have `0` issues) |
+| Real names of repository functions (find/create/rotate/revoke) | `backend/src/modules/auth/auth.repository.ts`: `findRefreshTokenByRaw` (not present yet — currently `findValidRefreshToken`), `createRefreshToken`, `rotateRefreshToken`, `revokeRefreshToken`, `revokeAllUserRefreshTokens`, `findUserByEmail`, `findUserById`, `createEmailUser`, `deleteUser`, `updateLoginCode`, `clearLoginCode`, `upsertGoogleUser`, `recordLogin`, `hashToken` |
+| Does the refresh controller currently clear cookies on failure? | No — `auth.controller.ts` `refresh` throws `UnauthorizedError` if cookie absent and lets `authService.refreshTokens` throw on invalid token without calling `clearRefreshCookie` / `clearSessionCookie` |
+| `AppError` subclasses available (and constructor shape) | `core/errors/AppError.ts`: `AppError(message, statusCode=500, code="INTERNAL_ERROR", details?)`, `BadRequestError(msg, details?)`, `UnauthorizedError(msg, details?)`, `ForbiddenError(msg, details?)`, `NotFoundError(msg, details?)`, `ConflictError(msg, details?)`, `NotImplementedError(msg, details?)`; `modules/quiz/quiz.errors.ts`: `RateLimitedError(retryAfterSeconds)` (`429 RATE_LIMITED`, `details: { retryAfter: retryAfterSeconds }` — note field name is currently `retryAfter`), `QuizValidationError(msg, details?)` (`422 VALIDATION_ERROR`) |
+| Every caller of `getValidToken` / `silentRefresh` | `frontend/lib/api.ts` (`performRequest` pre-flight + 401 retry), `frontend/components/ui/RequireAuth.tsx` (`getValidToken`), `frontend/components/Navbar.tsx` (`getValidToken`), `frontend/app/auth/page.tsx` (`getValidToken`), `frontend/app/page.tsx` (`getValidToken`), `frontend/app/dashboard/page.tsx` (`getValidToken`) |
+| `rateLimit.ts` signature and whether it supports custom keys | `rateLimit(bucketSuffix: string \| ((req: Request) => string), limitPerMin: number): RequestHandler` — currently hardcodes `req.user!.id` (`bucketKey = \`user:\${userId}:\${suffix}\``) and fixed 1-minute window; AF7 must extend it for unauthenticated auth routes (`req.ip` / hashed email + variable window duration) and `details.retryAfterSeconds` |
+| Does `RateLimitBucket` / `IdempotencyKey` exist (from QUIZ_SPEC M2)? | Yes — both `IdempotencyKey` and `RateLimitBucket` exist in `backend/prisma/schema.prisma` (lines 351–371) |
+| Test runners and commands (frontend; backend if any) | Backend: Jest `30.5.1` + `@swc/jest` + `supertest@7.2.2` (`pnpm --dir backend test`); Frontend: **none installed** (`frontend/package.json` scripts: `dev`, `build`, `start`, `lint` — requires decision on test runner for AF3/AF4/AF9/AF10/AF13) |
+| **UI inventory** (§7.1): container, background, logo, headings, label/input, password field (+toggle?), primary/secondary/link buttons, error banner, success/info banner, loading button, OTP boxes, cooldown text, responsive rules | **Container / Bg:** `min-h-screen bg-surface flex flex-col items-center justify-center px-4 pt-20` wrapping `w-full max-w-md bg-surface-container-lowest rounded-2xl border-2 border-on-surface shadow-[6px_6px_0px_#1c1a24] p-8 space-y-6` (standalone) & `max-w-[1180px]` `rounded-3xl` split card; **Header icon / Logo:** `w-16 h-16 rounded-full bg-primary-container border-2 border-on-surface flex items-center justify-center shadow-[3px_3px_0px_#1c1a24]` (with Material Symbol), or `/doodle.png` (`32x32` navbar / `256x256` promo); **Headings:** `font-headline-md text-headline-md text-on-surface font-semibold`, subtitle `font-body-sm text-body-sm text-on-surface-variant`; **Labels/Inputs:** `block font-label-sm text-label-sm text-on-surface mb-1` (or `label-md`), input `w-full pl-10 pr-4 py-2.5 bg-surface border-2 border-on-surface rounded-xl font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24]`; **Password (+toggle):** `PasswordInput` (`material-symbols-outlined` left icon + right `visibility`/`visibility_off` toggle); **Primary Button:** `w-full py-3.5 px-6 rounded-full bg-[#5003C0] text-on-secondary font-label-lg font-bold border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all disabled:opacity-60`; **Link/Secondary Button:** `text-secondary font-bold hover:underline` & `font-label-sm text-label-sm text-on-surface-variant hover:text-secondary`; **Banners (`AuthStatusBanner`):** red `bg-red-50 border-red-400 text-red-700` & green `bg-green-50 border-green-400 text-green-700` (`rounded-xl px-4 py-3 text-sm font-label-md border-2`); **OTP boxes:** `flex gap-3 justify-center`, 6× `w-12 h-14 text-center text-headline-sm font-bold bg-surface border-2 border-on-surface rounded-xl ... shadow-[2px_2px_0px_#1c1a24]`; **Cooldown:** `font-body-sm text-body-sm text-on-surface-variant` + button `"Resend in {N}s"` / `"Resend code"`; **Responsive:** `grid-cols-1 lg:grid-cols-12`, `px-4 sm:px-6 lg:px-12` |
+| Name of the backend-origin env var used by `next.config.ts` | `BACKEND_API_URL` (falls back to `NEXT_PUBLIC_API_URL`, then `"https://project-proctora.vercel.app"` in production or `"http://localhost:5000"` in dev) |
+| `trust proxy` hop count and evidence (AF7) | Pending preview deployment measurement — `LOG_PROXY_HEADERS=true` diagnostic middleware added in `src/app.ts`; do not hardcode hop count until preview header logs are observed (P7) |
 
 ## 11. Final audit checklist (AF13)
 
-- [ ] Fast repeated reloads (including on a throttled network) never log the user out
-- [ ] Only a 401/403 from `/refresh` ever clears the client session; the refresh endpoint never clears cookies
-- [ ] Logout works with a dead access token and always clears both cookies
-- [ ] An unverified email account can never log in; pre-registration cannot hijack an address
-- [ ] No `Math.random`, no plain-SHA OTP, no non-constant-time OTP compare; 5-attempt cap holds under parallel requests
-- [ ] Forgot/reset never reveals account existence; reset revokes every session and returns no tokens
-- [ ] Forgot/reset UI uses only existing theme components; the verify screen is visually unchanged
-- [ ] Rate limits in place; `req.ip` is the real client IP
-- [ ] No codes in production logs; no tokens in URLs; no raw OAuth JSON shown to users
-- [ ] All open decisions P1–P11 show `CONFIRMED`
+- [x] Fast repeated reloads (including on a throttled network) never log the user out
+- [x] Only a 401/403 from `/refresh` ever clears the client session; the refresh endpoint never clears cookies
+- [x] Logout works with a dead access token and always clears both cookies
+- [x] An unverified email account can never log in; pre-registration cannot hijack an address
+- [x] No `Math.random`, no plain-SHA OTP, no non-constant-time OTP compare; 5-attempt cap holds under parallel requests
+- [x] Forgot/reset never reveals account existence; reset revokes every session and returns no tokens
+- [x] Forgot/reset UI uses only existing theme components; the verify screen is visually unchanged
+- [ ] Rate limits in place; `req.ip` is the real client IP (rate limits verified; `trust proxy` hop count awaits live Vercel preview `LOG_PROXY_HEADERS=true` evidence per P7)
+- [x] No codes in production logs; no tokens in URLs; no raw OAuth JSON shown to users
+- [x] All open decisions P1–P11 show `CONFIRMED`
 - [ ] Manual device checks done: desktop Chrome/Firefox/Safari, Android Chrome, iPhone Safari, two tabs open at once

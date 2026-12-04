@@ -6,6 +6,9 @@
  * All HTTP calls (including POST /api/auth/refresh) live exclusively in lib/api.ts.
  */
 
+export const REFRESH_RETRY_DELAYS_MS = [300, 600, 1200] as const;
+export const REFRESH_LOCK_NAME = "proctora-refresh";
+
 let inMemoryAccessToken: string | null = null;
 
 /** Retrieve the in-memory access token, or null if absent. */

@@ -4,10 +4,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { API_BASE, ApiError, apiRequest, getValidToken } from "../../lib/api";
+import { API_BASE, apiRequest, getValidToken } from "../../lib/api";
 import { setAccessToken } from "../../lib/auth";
+import { authApi } from "../../lib/quizApi";
+import {
+  formatAuthApiError,
+  formatCooldownMmSs,
+  mapGoogleErrorCode,
+  RESET_RESEND_COOLDOWN_SECONDS,
+  safeNextRedirect,
+  validatePasswordD10,
+} from "../../lib/authFormUtils";
 
 type AuthTab = "login" | "signup";
+type AuthView = AuthTab | "forgot";
 type AcademicRole = "educator" | "student";
 
 const AUTH_TABS: ReadonlyArray<{ id: AuthTab; label: string }> = [
@@ -29,7 +39,13 @@ const MASCOT_IMAGE_SRC = "/doodle.png";
 async function apiFetch(
   path: string,
   body: Record<string, string>,
-): Promise<{ ok: boolean; data?: Record<string, unknown>; message?: string }> {
+): Promise<{
+  ok: boolean;
+  data?: Record<string, unknown>;
+  message?: string;
+  code?: string;
+  details?: unknown;
+}> {
   try {
     const data = await apiRequest<Record<string, unknown>>(path, {
       method: "POST",
@@ -38,10 +54,13 @@ async function apiFetch(
     });
     return { ok: true, data };
   } catch (err) {
-    if (err instanceof ApiError) {
-      return { ok: false, message: err.message };
-    }
-    return { ok: false, message: "Something went wrong" };
+    const formatted = formatAuthApiError(err);
+    return {
+      ok: false,
+      message: formatted.message,
+      code: formatted.code,
+      details: formatted.details,
+    };
   }
 }
 
@@ -78,11 +97,13 @@ function AuthStatusBanner({
 
   return (
     <div
+      aria-live="polite"
       className={`rounded-xl px-4 py-3 text-sm font-label-md border-2 ${
         error
           ? "bg-red-50 border-red-400 text-red-700"
           : "bg-green-50 border-green-400 text-green-700"
       } ${className}`.trim()}
+      role={error ? "alert" : "status"}
     >
       {error || success}
     </div>
@@ -245,10 +266,22 @@ function LoginFormPanel({
   onGoogleAuth,
   onSwitchToSignup,
   onAuthenticated,
+  onVerificationRequired,
+  onStartForgotPassword,
+  forgotHref,
+  externalError = "",
+  externalSuccess = "",
+  onClearExternalBanners,
 }: {
   onGoogleAuth: () => void;
   onSwitchToSignup: () => void;
   onAuthenticated: () => void;
+  onVerificationRequired: (email: string, initialCooldownSeconds?: number) => void;
+  onStartForgotPassword: (email: string) => void;
+  forgotHref: string;
+  externalError?: string;
+  externalSuccess?: string;
+  onClearExternalBanners?: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -259,6 +292,7 @@ function LoginFormPanel({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    onClearExternalBanners?.();
     setFormError("");
     setFormSuccess("");
     setIsLoading(true);
@@ -267,6 +301,22 @@ function LoginFormPanel({
     setIsLoading(false);
 
     if (!result.ok) {
+      if (result.code === "EMAIL_NOT_VERIFIED") {
+        const details = (result.details ?? {}) as {
+          email?: string;
+          codeSent?: boolean;
+          retryAfterSeconds?: number;
+        };
+        const cooldown =
+          details.codeSent === false
+            ? Math.max(0, Number(details.retryAfterSeconds ?? 120))
+            : 120;
+        onVerificationRequired(
+          details.email ?? email.trim().toLowerCase(),
+          cooldown,
+        );
+        return;
+      }
       setFormError(result.message ?? "Login failed. Please try again.");
       return;
     }
@@ -281,7 +331,10 @@ function LoginFormPanel({
 
   return (
     <div className="space-y-6" id="panel-login">
-      <AuthStatusBanner error={formError} success={formSuccess} />
+      <AuthStatusBanner
+        error={formError || externalError}
+        success={formSuccess || externalSuccess}
+      />
 
       <div className="text-center sm:text-left space-y-1 mb-2">
         <h2 className="font-headline-md text-headline-md text-on-surface font-semibold">
@@ -333,7 +386,8 @@ function LoginFormPanel({
             </label>
             <Link
               className="font-label-sm text-label-sm text-secondary hover:underline"
-              href="/"
+              href={forgotHref}
+              onClick={() => onStartForgotPassword(email)}
             >
               Forgot password?
             </Link>
@@ -427,8 +481,9 @@ function SignupFormPanel({
       return;
     }
 
-    if (password.length < 8) {
-      setFormError("Password must be at least 8 characters.");
+    const passwordError = validatePasswordD10(password);
+    if (passwordError) {
+      setFormError(passwordError);
       return;
     }
 
@@ -658,31 +713,47 @@ function SignupFormPanel({
   );
 }
 
-function VerifyCodeScreen({
-  email,
-  onSuccess,
+function useResendCooldown(initialSeconds = 0) {
+  const [secondsRemaining, setSecondsRemaining] = useState(initialSeconds);
+
+  useEffect(() => {
+    if (secondsRemaining <= 0) return;
+    const timer = setTimeout(() => setSecondsRemaining((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [secondsRemaining]);
+
+  return {
+    secondsRemaining,
+    startCooldown: (seconds: number) => setSecondsRemaining(seconds),
+  };
+}
+
+function OtpInput({
+  value,
+  onChange,
+  disabled = false,
+  autoFocus = false,
+  ariaLabelPrefix = "Digit",
 }: {
-  email: string;
-  onSuccess: () => void;
+  value: string[];
+  onChange: (next: string[]) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  ariaLabelPrefix?: string;
 }) {
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [resendCooldown]);
+    if (autoFocus) {
+      inputRefs.current[0]?.focus();
+    }
+  }, [autoFocus]);
 
-  const handleDigit = (index: number, val: string) => {
-    const digit = val.replace(/\D/g, "").slice(-1);
-    const next = [...code];
+  const handleDigit = (index: number, raw: string) => {
+    const digit = raw.replace(/\D/g, "").slice(-1);
+    const next = [...value];
     next[index] = digit;
-    setCode(next);
+    onChange(next);
     if (digit && index < 5) inputRefs.current[index + 1]?.focus();
   };
 
@@ -690,7 +761,7 @@ function VerifyCodeScreen({
     index: number,
     e: React.KeyboardEvent<HTMLInputElement>,
   ) => {
-    if (e.key === "Backspace" && !code[index] && index > 0) {
+    if (e.key === "Backspace" && !value[index] && index > 0) {
       inputRefs.current[index - 1]?.focus();
     }
   };
@@ -701,13 +772,53 @@ function VerifyCodeScreen({
       .replace(/\D/g, "")
       .slice(0, 6);
     if (!pasted) return;
-    const next = [...code];
+    const next = [...value];
     pasted.split("").forEach((ch, index) => {
       next[index] = ch;
     });
-    setCode(next);
+    onChange(next);
     inputRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
+
+  return (
+    <div className="flex gap-3 justify-center">
+      {value.map((digit, index) => (
+        <input
+          key={index}
+          ref={(el) => {
+            inputRefs.current[index] = el;
+          }}
+          aria-label={`${ariaLabelPrefix} ${index + 1} of 6`}
+          className="w-12 h-14 text-center text-headline-sm font-bold bg-surface border-2 border-on-surface rounded-xl focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24] transition-all disabled:opacity-60"
+          disabled={disabled}
+          inputMode="numeric"
+          maxLength={1}
+          onChange={(e) => handleDigit(index, e.target.value)}
+          onKeyDown={(e) => handleKeyDown(index, e)}
+          onPaste={handlePaste}
+          type="text"
+          value={digit}
+        />
+      ))}
+    </div>
+  );
+}
+
+function VerifyCodeScreen({
+  email,
+  initialCooldownSeconds = 0,
+  onSuccess,
+}: {
+  email: string;
+  initialCooldownSeconds?: number;
+  onSuccess: () => void;
+}) {
+  const [code, setCode] = useState(["", "", "", "", "", ""]);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const { secondsRemaining: resendCooldown, startCooldown } =
+    useResendCooldown(initialCooldownSeconds);
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -745,7 +856,7 @@ function VerifyCodeScreen({
       setError(result.message ?? "Could not resend code");
       return;
     }
-    setResendCooldown(120);
+    startCooldown(120);
     setSuccess("A new code has been sent to your email.");
   };
 
@@ -773,24 +884,13 @@ function VerifyCodeScreen({
         <AuthStatusBanner error={error} success={success} />
 
         <form className="space-y-5" onSubmit={handleVerify}>
-          <div className="flex gap-3 justify-center">
-            {code.map((digit, index) => (
-              <input
-                key={index}
-                ref={(el) => {
-                  inputRefs.current[index] = el;
-                }}
-                className="w-12 h-14 text-center text-headline-sm font-bold bg-surface border-2 border-on-surface rounded-xl focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24] transition-all"
-                inputMode="numeric"
-                maxLength={1}
-                onChange={(e) => handleDigit(index, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(index, e)}
-                onPaste={handlePaste}
-                type="text"
-                value={digit}
-              />
-            ))}
-          </div>
+          <OtpInput
+            ariaLabelPrefix="Digit"
+            autoFocus
+            disabled={isLoading}
+            onChange={setCode}
+            value={code}
+          />
 
           <button
             className="w-full py-3.5 px-6 rounded-full bg-[#5003C0] text-on-secondary font-label-lg font-bold border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-[4px_4px_0px_#1c1a24]"
@@ -833,26 +933,330 @@ function VerifyCodeScreen({
   );
 }
 
+function ForgotPasswordScreen({
+  initialEmail,
+  loginHref,
+  onResetSuccess,
+}: {
+  initialEmail: string;
+  loginHref: string;
+  onResetSuccess: () => void;
+}) {
+  const [step, setStep] = useState<"email" | "reset">("email");
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState(["", "", "", "", "", ""]);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const { secondsRemaining: resendCooldown, startCooldown } =
+    useResendCooldown(0);
+
+  useEffect(() => {
+    if (step === "email") {
+      emailInputRef.current?.focus();
+    }
+  }, [step]);
+
+  const handleSendCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) {
+      setError("Please enter your email address.");
+      return;
+    }
+    setError("");
+    setSuccess("");
+    setIsLoading(true);
+    try {
+      await authApi.forgotPassword({ email: normalized });
+      setEmail(normalized);
+      setCode(["", "", "", "", "", ""]);
+      setNewPassword("");
+      setConfirmPassword("");
+      startCooldown(RESET_RESEND_COOLDOWN_SECONDS);
+      setStep("reset");
+    } catch (err) {
+      setError(formatAuthApiError(err).message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
+    const fullCode = code.join("");
+    if (fullCode.length !== 6) {
+      setError("Please enter the full 6-digit code.");
+      return;
+    }
+    const passwordErr = validatePasswordD10(newPassword);
+    if (passwordErr) {
+      setError(passwordErr);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await authApi.resetPassword({
+        email,
+        code: fullCode,
+        newPassword,
+        confirmPassword,
+      });
+      onResetSuccess();
+    } catch (err) {
+      setError(formatAuthApiError(err, { resetContext: true }).message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (resendCooldown > 0 || isLoading) return;
+    setError("");
+    setSuccess("");
+    try {
+      await authApi.forgotPassword({ email });
+      startCooldown(RESET_RESEND_COOLDOWN_SECONDS);
+      setSuccess("A new code has been sent to your email.");
+    } catch (err) {
+      setError(formatAuthApiError(err).message);
+    }
+  };
+
+  const handleUseDifferentEmail = () => {
+    setError("");
+    setSuccess("");
+    setCode(["", "", "", "", "", ""]);
+    setNewPassword("");
+    setConfirmPassword("");
+    setStep("email");
+  };
+
+  return (
+    <div className="min-h-screen bg-surface flex flex-col items-center justify-center px-4 pt-20">
+      <div className="w-full max-w-md bg-surface-container-lowest rounded-2xl border-2 border-on-surface shadow-[6px_6px_0px_#1c1a24] p-8 space-y-6">
+        <div className="flex justify-center">
+          <div className="w-16 h-16 rounded-full bg-primary-container border-2 border-on-surface flex items-center justify-center shadow-[3px_3px_0px_#1c1a24]">
+            <span className="material-symbols-outlined text-on-surface text-3xl">
+              lock_reset
+            </span>
+          </div>
+        </div>
+
+        <div className="text-center space-y-1">
+          <h2 className="font-headline-md text-headline-md text-on-surface font-semibold">
+            {step === "email" ? "Forgot your password?" : "Reset your password"}
+          </h2>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">
+            {step === "email" ? (
+              "Enter your email and we'll send you a 6-digit code to reset it."
+            ) : (
+              <>
+                Enter the 6-digit code we sent to{" "}
+                <span className="text-secondary font-semibold">{email}</span>{" "}
+                and choose a new password.
+              </>
+            )}
+          </p>
+        </div>
+
+        <AuthStatusBanner error={error} success={success} />
+
+        {step === "email" ? (
+          <>
+            <form className="space-y-4" onSubmit={handleSendCode}>
+              <div>
+                <label
+                  className="block font-label-md text-label-md text-on-surface mb-1.5"
+                  htmlFor="forgot-email"
+                >
+                  Email
+                </label>
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-body-md">
+                    alternate_email
+                  </span>
+                  <input
+                    ref={emailInputRef}
+                    className="w-full pl-11 pr-4 py-3 bg-surface border-2 border-on-surface rounded-xl font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24] transition-all"
+                    id="forgot-email"
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="alex.vance@stanford.edu"
+                    required
+                    type="email"
+                    value={email}
+                  />
+                </div>
+              </div>
+
+              <button
+                className="w-full py-3.5 px-6 rounded-full bg-[#5003C0] text-on-secondary font-label-lg font-bold border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-[4px_4px_0px_#1c1a24]"
+                disabled={isLoading}
+                type="submit"
+              >
+                <span>{isLoading ? "Sending code…" : "Send code"}</span>
+              </button>
+            </form>
+
+            <div className="text-center">
+              <Link
+                className="font-label-sm text-label-sm text-on-surface-variant hover:text-secondary transition-colors"
+                href={loginHref}
+              >
+                ← Back to sign in
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <form className="space-y-5" onSubmit={handleReset}>
+              <OtpInput
+                ariaLabelPrefix="Digit"
+                autoFocus
+                disabled={isLoading}
+                onChange={setCode}
+                value={code}
+              />
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    className="block font-label-sm text-label-sm text-on-surface"
+                    htmlFor="reset-new-password"
+                  >
+                    New password
+                  </label>
+                  <span className="font-body-sm text-label-sm text-on-surface-variant">
+                    Min. 8 characters
+                  </span>
+                </div>
+                <PasswordInput
+                  className="w-full pl-10 pr-10 py-2.5 bg-surface border-2 border-on-surface rounded-xl font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24]"
+                  icon="lock"
+                  id="reset-new-password"
+                  minLength={8}
+                  onChange={setNewPassword}
+                  placeholder="Create a strong passphrase"
+                  value={newPassword}
+                />
+                <PasswordStrengthMeter password={newPassword} />
+              </div>
+
+              <div>
+                <label
+                  className="block font-label-sm text-label-sm text-on-surface mb-1"
+                  htmlFor="reset-confirm-password"
+                >
+                  Confirm password
+                </label>
+                <PasswordInput
+                  className="w-full pl-10 pr-10 py-2.5 bg-surface border-2 border-on-surface rounded-xl font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-[#5003C0] focus:ring-2 focus:ring-primary-container shadow-[2px_2px_0px_#1c1a24]"
+                  icon="lock_clock"
+                  id="reset-confirm-password"
+                  minLength={8}
+                  onChange={setConfirmPassword}
+                  placeholder="Repeat your passphrase"
+                  value={confirmPassword}
+                />
+              </div>
+
+              <button
+                className="w-full py-3.5 px-6 rounded-full bg-[#5003C0] text-on-secondary font-label-lg font-bold border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-[4px_4px_0px_#1c1a24]"
+                disabled={isLoading || code.join("").length !== 6}
+                type="submit"
+              >
+                <span>{isLoading ? "Resetting…" : "Reset password"}</span>
+              </button>
+            </form>
+
+            <div className="text-center space-y-2">
+              <p className="font-body-sm text-body-sm text-on-surface-variant">
+                Didn&apos;t receive it?{" "}
+                <button
+                  className="text-secondary font-bold hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={resendCooldown > 0 || isLoading}
+                  onClick={handleResend}
+                  type="button"
+                >
+                  {resendCooldown > 0
+                    ? `Resend code (${formatCooldownMmSs(resendCooldown)})`
+                    : "Resend code"}
+                </button>
+              </p>
+              <div>
+                <button
+                  className="font-label-sm text-label-sm text-on-surface-variant hover:text-secondary transition-colors"
+                  onClick={handleUseDifferentEmail}
+                  type="button"
+                >
+                  Use a different email
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AuthContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const rawNext = searchParams.get("next");
-  const safeNext =
-    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
-      ? rawNext
-      : "/dashboard";
+  const safeNext = safeNextRedirect(rawNext);
+  const noticeParam = searchParams.get("notice");
+  const errorParam = searchParams.get("error");
 
   const [selectedTab, setSelectedTab] = useState<AuthTab | null>(null);
-  const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
+  const [forgotPrefillEmail, setForgotPrefillEmail] = useState("");
+  const [loginBannerError, setLoginBannerError] = useState(() =>
+    mapGoogleErrorCode(errorParam),
+  );
+  const [loginBannerSuccess, setLoginBannerSuccess] = useState(() =>
+    noticeParam === "password_reset"
+      ? "Your password has been updated. Please sign in."
+      : "",
+  );
+  const [verifyState, setVerifyState] = useState<{
+    email: string;
+    initialCooldownSeconds?: number;
+  } | null>(null);
 
-  const tab: AuthTab =
-    selectedTab ?? (tabParam === "login" ? "login" : "signup");
+  const view: AuthView =
+    tabParam === "forgot"
+      ? "forgot"
+      : (selectedTab ?? (tabParam === "login" ? "login" : "signup"));
 
   useEffect(() => {
-    getValidToken().then((token) => {
-      if (token) router.replace(safeNext);
-    });
+    if (!errorParam && noticeParam !== "password_reset") return;
+
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete("notice");
+    nextParams.delete("error");
+    const qs = nextParams.toString();
+    router.replace(qs ? `/auth?${qs}` : "/auth");
+  }, [errorParam, noticeParam, router, searchParams]);
+
+  useEffect(() => {
+    getValidToken()
+      .then((token) => {
+        if (token) router.replace(safeNext);
+      })
+      .catch(() => {
+        // Transient network error checking session: stay on auth form without redirecting
+      });
   }, [router, safeNext]);
 
   const handleGoogleAuth = () => {
@@ -862,16 +1266,42 @@ function AuthContent() {
     window.location.assign(target);
   };
 
-  if (verifyEmail) {
+  const nextQuerySuffix = rawNext
+    ? `&next=${encodeURIComponent(rawNext)}`
+    : "";
+  const loginHref = `/auth?tab=login${nextQuerySuffix}`;
+  const forgotHref = `/auth?tab=forgot${nextQuerySuffix}`;
+
+  if (verifyState) {
     return (
       <VerifyCodeScreen
-        email={verifyEmail}
+        email={verifyState.email}
+        initialCooldownSeconds={verifyState.initialCooldownSeconds}
         onSuccess={() => {
           router.replace(safeNext);
         }}
       />
     );
   }
+
+  if (view === "forgot") {
+    return (
+      <ForgotPasswordScreen
+        initialEmail={forgotPrefillEmail}
+        loginHref={loginHref}
+        onResetSuccess={() => {
+          setLoginBannerError("");
+          setLoginBannerSuccess(
+            "Your password has been updated. Please sign in.",
+          );
+          setSelectedTab("login");
+          router.replace(`/auth?tab=login${nextQuerySuffix}&notice=password_reset`);
+        }}
+      />
+    );
+  }
+
+  const tab: AuthTab = view;
 
   return (
     <main className="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]">
@@ -909,15 +1339,31 @@ function AuthContent() {
 
                   {tab === "login" ? (
                     <LoginFormPanel
+                      externalError={loginBannerError}
+                      externalSuccess={loginBannerSuccess}
+                      forgotHref={forgotHref}
                       onAuthenticated={() => router.replace(safeNext)}
+                      onClearExternalBanners={() => {
+                        setLoginBannerError("");
+                        setLoginBannerSuccess("");
+                      }}
                       onGoogleAuth={handleGoogleAuth}
+                      onStartForgotPassword={(typedEmail) => {
+                        setSelectedTab(null);
+                        setForgotPrefillEmail(typedEmail);
+                      }}
                       onSwitchToSignup={() => setSelectedTab("signup")}
+                      onVerificationRequired={(email, initialCooldownSeconds) =>
+                        setVerifyState({ email, initialCooldownSeconds })
+                      }
                     />
                   ) : (
                     <SignupFormPanel
                       onGoogleAuth={handleGoogleAuth}
                       onSwitchToLogin={() => setSelectedTab("login")}
-                      onVerificationRequired={setVerifyEmail}
+                      onVerificationRequired={(email) =>
+                        setVerifyState({ email })
+                      }
                     />
                   )}
                 </div>

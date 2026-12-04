@@ -429,8 +429,8 @@ stats reads. **No cron, no `setTimeout`, no in-memory scheduler.**
 
 ### 4.13 Rate limiting ⟦D29, O12⟧
 
-Per authenticated user, Postgres-backed fixed window (1 minute). Exceeded → 429
-`RATE_LIMITED` with `Retry-After` seconds. Applied by route group (numbers in O12).
+Per authenticated user (and per email/IP on auth routes — see [`auth_fix.md`](auth_fix.md) §4.5), Postgres-backed fixed window. Exceeded → 429
+`RATE_LIMITED` with `Retry-After` seconds and `details: { retryAfterSeconds }` (see [`auth_fix.md`](auth_fix.md)). Applied by route group (numbers in O12).
 
 ### 4.14 Pagination ⟦D27⟧
 
@@ -524,7 +524,7 @@ type AttemptResult = {
 | 409 | `PROCTOR_REVIEW_NOT_APPLICABLE` / `PROCTOR_REVIEW_ALREADY_DONE` | see `PROCTOR_SPEC.md` §5.6 |
 | 422 | `VALIDATION_ERROR` (existing Zod mapping) | any schema/business-rule failure |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | same key, different body |
-| 429 | `RATE_LIMITED` | §4.13 |
+| 429 | `RATE_LIMITED` | §4.13; carries `details: { retryAfterSeconds }` in addition to `Retry-After` header (see [`auth_fix.md`](auth_fix.md)) |
 
 ---
 
@@ -605,8 +605,7 @@ module-level mutable state.
   attaches `Authorization: Bearer <accessToken>`, unwraps `{ data }`, throws a typed
   `ApiError { status, code, message, details }` from `{ error }`.
 - Access token lives **in memory only** (never `localStorage`/`sessionStorage`/cookies JS-set).
-- On 401: call `POST /api/auth/refresh` once, retry the original request once; if refresh
-  fails → clear session and redirect to login. Concurrent 401s share one refresh promise.
+- On 401: refresh uses single-flight + cross-tab Web Locks with retries (300/600/1200 ms) on transient failures; only 401/403 from `/api/auth/refresh` clears session and redirects to login, while exhausted transient errors throw `SESSION_CHECK_FAILED` (503) without redirecting (see [`auth_fix.md`](auth_fix.md) D2 / §6.1). Concurrent 401s share one refresh promise.
 - Mutations send `revision`; on `REVISION_CONFLICT` show "This quiz changed elsewhere" with a
   reload action — never overwrite silently.
 - Create and publish generate a fresh `Idempotency-Key` (uuid v4) **per user action**, reused

@@ -57,9 +57,29 @@ export const authApi = {
       auth: false,
     });
   },
+  forgotPassword(body: { email: string }) {
+    return apiRequest<{ status: "code_sent" }>("/api/auth/forgot-password", {
+      method: "POST",
+      body,
+      auth: false,
+    });
+  },
+  resetPassword(body: {
+    email: string;
+    code: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) {
+    return apiRequest<{ status: "password_reset" }>("/api/auth/reset-password", {
+      method: "POST",
+      body,
+      auth: false,
+    });
+  },
   logout() {
     return apiRequest<{ ok: boolean }>("/api/auth/logout", {
       method: "POST",
+      auth: false,
       skipAuthRedirect: true,
     });
   },

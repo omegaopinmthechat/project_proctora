@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { clearAccessToken, consumeTokenFromHash } from "../lib/auth";
-import { getValidToken } from "../lib/api";
+import { ApiError, getValidToken } from "../lib/api";
 import { authApi } from "../lib/quizApi";
 import type { AuthUser } from "../lib/types";
 
@@ -21,26 +21,32 @@ export default function Navbar() {
     let active = true;
     consumeTokenFromHash();
 
-    getValidToken().then(async (token) => {
-      if (!active) return;
-      if (!token) {
-        setIsLoggedIn(false);
-        setUser(null);
-        return;
-      }
-      setIsLoggedIn(true);
-      try {
-        const res = await authApi.me(true);
-        if (active && res?.user) {
-          setUser(res.user);
+    getValidToken()
+      .then(async (token) => {
+        if (!active) return;
+        if (!token) {
+          setIsLoggedIn(false);
+          setUser(null);
+          return;
         }
-      } catch {
-        if (active) {
+        setIsLoggedIn(true);
+        try {
+          const res = await authApi.me(true);
+          if (active && res?.user) {
+            setUser(res.user);
+          }
+        } catch (err) {
+          if (!active) return;
+          if (err instanceof ApiError && err.code === "SESSION_CHECK_FAILED") {
+            return;
+          }
           setIsLoggedIn(false);
           setUser(null);
         }
-      }
-    });
+      })
+      .catch(() => {
+        // Passive check: keep last known user/session state on SessionCheckFailed
+      });
 
     return () => {
       active = false;

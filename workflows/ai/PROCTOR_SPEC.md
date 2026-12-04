@@ -365,7 +365,7 @@ Proposed layout (names final once PM0 confirms they fit the repo): `lib/proctor/
 - `report(type, detail?)` creates `eventId = crypto.randomUUID()` and appends to an in-memory FIFO queue; one request in flight at a time, via the shared API client.
 - Retry on network error, 5xx and 429 with backoff 1 s, 2 s, 4 s, 8 s, then 10 s, **indefinitely** while the attempt is active. The same `eventId` is reused on every retry.
 - On 409 `ATTEMPT_NOT_ACTIVE`/`ATTEMPT_EXPIRED`: stop, drop the queue, fetch `GET /api/attempts/:id` and show its state.
-- On `pagehide` and when the page becomes hidden, flush using `fetch` with `keepalive: true` (the API client must expose this option; PM7 adds it without breaking the "only `fetch` caller" rule).
+- On `pagehide` and when the page becomes hidden, flush using `fetch` with `keepalive: true` using the current in-memory token only (the API client exposes `keepalive` without breaking the "only `fetch` caller" rule). On 401 it leaves the event queued for the normal retry loop and never refreshes or redirects (see [`auth_fix.md`](auth_fix.md) A3 / §6.1).
 - Every response updates the local `{ violationCount, maxViolations, terminated }` from `proctor`.
 - The queue is memory-only; a reload loses unsent events (known limitation §8).
 

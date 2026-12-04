@@ -8,7 +8,11 @@ export default function Home() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
-    getValidToken().then((token) => setIsLoggedIn(!!token));
+    getValidToken()
+      .then((token) => setIsLoggedIn(!!token))
+      .catch(() => {
+        // Ignore transient session-check failure on public landing page
+      });
   }, []);
 
   return (

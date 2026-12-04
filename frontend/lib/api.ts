@@ -10,6 +10,8 @@
  */
 
 import {
+  REFRESH_LOCK_NAME,
+  REFRESH_RETRY_DELAYS_MS,
   clearAccessToken,
   getAccessToken,
   isTokenExpiredOrMissing,
@@ -53,6 +55,15 @@ export interface ApiRequestOptions {
 
 let refreshPromise: Promise<string | null> | null = null;
 
+export class SessionCheckFailed extends Error {
+  constructor(message = "Couldn't verify your session.") {
+    super(message);
+    this.name = "SessionCheckFailed";
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function redirectToLogin(): void {
   if (typeof window === "undefined") return;
   if (window.location.pathname === "/auth") return;
@@ -60,42 +71,51 @@ function redirectToLogin(): void {
   window.location.replace(`/auth?tab=login&next=${next}`);
 }
 
-/**
- * Exchange the HttpOnly refresh cookie for a fresh in-memory access token.
- * Concurrent callers share one in-flight promise (§8.2).
- */
-export async function silentRefresh(): Promise<string | null> {
-  if (refreshPromise) return refreshPromise;
-
-  refreshPromise = (async () => {
+async function refreshOnce(): Promise<string | null> {
+  for (let i = 0; i <= REFRESH_RETRY_DELAYS_MS.length; i++) {
     try {
       const res = await fetch(`${API_BASE}/api/auth/refresh`, {
         method: "POST",
         credentials: "include",
       });
-
-      if (!res.ok) {
+      if (res.ok) {
+        const json = (await res.json()) as { data?: { accessToken?: string } };
+        const newToken = json?.data?.accessToken;
+        if (newToken) {
+          setAccessToken(newToken);
+          return newToken;
+        }
+      } else if (res.status === 401 || res.status === 403) {
         clearAccessToken();
         return null;
       }
-
-      const json = (await res.json()) as { data?: { accessToken?: string } };
-      const newToken = json?.data?.accessToken;
-      if (!newToken) {
-        clearAccessToken();
-        return null;
-      }
-
-      setAccessToken(newToken);
-      return newToken;
     } catch {
-      clearAccessToken();
-      return null;
-    } finally {
-      refreshPromise = null;
+      // Network error or aborted fetch -> retry before treating as transient failure
     }
-  })();
+    if (i < REFRESH_RETRY_DELAYS_MS.length) {
+      await sleep(REFRESH_RETRY_DELAYS_MS[i]);
+    }
+  }
 
+  throw new SessionCheckFailed("Couldn't verify your session.");
+}
+
+/**
+ * Exchange the HttpOnly refresh cookie for a fresh in-memory access token.
+ * Concurrent callers share one promise, and cross-tab refreshes serialize via Web Locks.
+ */
+export function silentRefresh(): Promise<string | null> {
+  if (!refreshPromise) {
+    const run = async (): Promise<string | null> => {
+      if (typeof navigator !== "undefined" && navigator.locks) {
+        return await navigator.locks.request(REFRESH_LOCK_NAME, refreshOnce);
+      }
+      return refreshOnce();
+    };
+    refreshPromise = run().finally(() => {
+      refreshPromise = null;
+    });
+  }
   return refreshPromise;
 }
 
@@ -137,10 +157,29 @@ async function performRequest<T>(
 
   let token: string | null = null;
   if (auth) {
-    token = await getValidToken();
-    if (!token) {
-      if (!skipAuthRedirect) redirectToLogin();
-      throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+    if (keepalive) {
+      // A3 (§6.1): keepalive flushes use in-memory token only; never refresh or redirect.
+      token = getAccessToken();
+      if (!token) {
+        throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      }
+    } else {
+      try {
+        token = await getValidToken();
+      } catch (err) {
+        if (err instanceof SessionCheckFailed) {
+          throw new ApiError(
+            503,
+            "SESSION_CHECK_FAILED",
+            "Couldn't verify your session. Check your connection and retry.",
+          );
+        }
+        throw err;
+      }
+      if (!token) {
+        if (!skipAuthRedirect) redirectToLogin();
+        throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      }
     }
   }
 
@@ -163,8 +202,20 @@ async function performRequest<T>(
 
   let res = await fetch(`${API_BASE}${path}`, buildInit(token));
 
-  if (res.status === 401 && auth) {
-    const refreshed = await silentRefresh();
+  if (res.status === 401 && auth && !keepalive) {
+    let refreshed: string | null = null;
+    try {
+      refreshed = await silentRefresh();
+    } catch (err) {
+      if (err instanceof SessionCheckFailed) {
+        throw new ApiError(
+          503,
+          "SESSION_CHECK_FAILED",
+          "Couldn't verify your session. Check your connection and retry.",
+        );
+      }
+      throw err;
+    }
     if (!refreshed) {
       clearAccessToken();
       if (!skipAuthRedirect) redirectToLogin();

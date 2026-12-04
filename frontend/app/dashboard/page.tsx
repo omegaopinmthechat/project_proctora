@@ -4,14 +4,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearAccessToken, consumeTokenFromHash } from "../../lib/auth";
-import { getValidToken } from "../../lib/api";
+import { ApiError, SessionCheckFailed, getValidToken } from "../../lib/api";
 import { authApi, notificationApi } from "../../lib/quizApi";
 import type { AuthUser } from "../../lib/types";
+import { ErrorState } from "../../components/ui/StateViews";
 
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "success" | "already" | "error">("idle");
 
   const handleNotifyMe = async () => {
@@ -29,10 +32,25 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    let active = true;
     consumeTokenFromHash();
 
     (async () => {
-      const accessToken = await getValidToken();
+      let accessToken: string | null = null;
+      try {
+        accessToken = await getValidToken();
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof SessionCheckFailed) {
+          setSessionError(true);
+          setLoading(false);
+          return;
+        }
+        router.replace("/auth?tab=login");
+        return;
+      }
+
+      if (!active) return;
       if (!accessToken) {
         router.replace("/auth?tab=login");
         return;
@@ -40,20 +58,30 @@ export default function DashboardPage() {
 
       try {
         const res = await authApi.me();
+        if (!active) return;
         if (res?.user) {
           setUser(res.user);
         } else {
           clearAccessToken();
           router.replace("/auth?tab=login");
         }
-      } catch {
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && err.code === "SESSION_CHECK_FAILED") {
+          setSessionError(true);
+          return;
+        }
         clearAccessToken();
         router.replace("/auth?tab=login");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, [router]);
+
+    return () => {
+      active = false;
+    };
+  }, [router, retryCount]);
 
   const handleLogout = async () => {
     try {
@@ -64,6 +92,23 @@ export default function DashboardPage() {
     clearAccessToken();
     router.replace("/auth?tab=login");
   };
+
+  if (sessionError) {
+    return (
+      <div className="min-h-screen bg-surface pt-24 px-4 flex items-center justify-center">
+        <div className="max-w-md w-full">
+          <ErrorState
+            message="Couldn't verify your session. Check your connection and retry."
+            onRetry={() => {
+              setSessionError(false);
+              setLoading(true);
+              setRetryCount((c) => c + 1);
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
