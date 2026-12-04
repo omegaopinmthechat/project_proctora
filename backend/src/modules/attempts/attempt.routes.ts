@@ -11,6 +11,7 @@ import {
   getAttemptHandler,
   autosaveAnswerHandler,
   submitAttemptHandler,
+  autoSubmitWithAnswersHandler,
   listUserAttemptsHandler,
   addProctorEventHandler,
   getResultHandler,
@@ -47,6 +48,9 @@ attemptRouter.put(
 
 // POST /api/attempts/:attemptId/submit — submit attempt
 attemptRouter.post("/:attemptId/submit", submitAttemptHandler);
+
+// POST /api/attempts/:attemptId/auto-submit — atomically save final answers and auto-submit
+attemptRouter.post("/:attemptId/auto-submit", autoSubmitWithAnswersHandler);
 
 // POST /api/attempts/:attemptId/events — record proctor event (120/min per attempt)
 attemptRouter.post(

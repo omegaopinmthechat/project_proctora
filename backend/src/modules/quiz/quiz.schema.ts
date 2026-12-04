@@ -261,6 +261,10 @@ export const AutosaveAnswerBodySchema = z
   .object({ selectedOptionIds: z.array(z.string().uuid()) })
   .strict();
 
+export const AutoSubmitAnswersBodySchema = z
+  .object({ answers: z.record(z.string().uuid(), z.array(z.string().uuid())) })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Proctor event
 // ---------------------------------------------------------------------------

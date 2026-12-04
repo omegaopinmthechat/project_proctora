@@ -360,6 +360,42 @@ export class AttemptRepository {
     });
   }
 
+  async saveAnswersAndFinalizeExpired(
+    attemptId: string,
+    userId: string,
+    selectedAnswers: Record<string, string[]>,
+    data: {
+      score: number;
+      maxScore: number;
+      answers: Array<{ questionId: string; isCorrect: boolean; pointsAwarded: number }>;
+    },
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
+      `;
+      if (locked.length === 0) throw new NotFoundError("Attempt not found");
+
+      const attempt = await tx.attempt.findUnique({ where: { id: attemptId } });
+      if (!attempt) throw new NotFoundError("Attempt not found");
+      if (attempt.status !== "in_progress") return false;
+
+      for (const [questionId, selectedOptionIds] of Object.entries(selectedAnswers)) {
+        await tx.attemptAnswer.upsert({
+          where: { attemptId_questionId: { attemptId, questionId } },
+          update: { selectedOptionIds, updatedAt: new Date() },
+          create: { attemptId, questionId, selectedOptionIds },
+        });
+      }
+
+      return finalizeAttemptInTx(tx, attemptId, {
+        status: "auto_submitted",
+        submittedAt: attempt.expiresAt ?? new Date(),
+        ...data,
+      });
+    });
+  }
+
   async finalizeAttemptIfInProgress(
     attemptId: string,
     data: {

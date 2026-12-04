@@ -3,6 +3,7 @@ import { AttemptService } from "./attempt.service.js";
 import { validateBody } from "../../middleware/validate.js";
 import { buildMeta } from "../../core/utils/pagination.js";
 import {
+  AutoSubmitAnswersBodySchema,
   AutosaveAnswerBodySchema,
   PaginationSchema,
 } from "../quiz/quiz.schema.js";
@@ -56,6 +57,19 @@ export class AttemptController {
     const result = await this.service.submitAttempt(
       req.params.attemptId as string,
       req.user!.id,
+    );
+    res.json({ data: result });
+  };
+
+  autoSubmitWithAnswers: RequestHandler = async (req, res) => {
+    const parsed = AutoSubmitAnswersBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid auto-submit answers", parsed.error.issues);
+    }
+    const result = await this.service.autoSubmitWithFinalAnswers(
+      req.params.attemptId as string,
+      req.user!.id,
+      parsed.data.answers,
     );
     res.json({ data: result });
   };
@@ -131,6 +145,7 @@ export const autosaveAnswerHandler = [
   attemptController.autosaveAnswer,
 ];
 export const submitAttemptHandler = attemptController.submitAttempt;
+export const autoSubmitWithAnswersHandler = attemptController.autoSubmitWithAnswers;
 export const listUserAttemptsHandler = attemptController.listUserAttempts;
 export const addProctorEventHandler = [attemptController.addProctorEvent];
 export const getResultHandler = attemptController.getResult;

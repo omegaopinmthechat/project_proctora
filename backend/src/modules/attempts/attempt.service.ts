@@ -14,6 +14,7 @@ type LoadedAttempt = NonNullable<Awaited<ReturnType<AttemptRepository["findByIdF
 
 export class AttemptService {
   private attemptRepo = new AttemptRepository();
+  private readonly timeoutSaveGraceMs = 5_000;
 
   async startAttempt(
     quizId: string,
@@ -81,8 +82,12 @@ export class AttemptService {
     if (!attempt) throw new NotFoundError("Attempt not found");
 
     const now = new Date();
-    const expiredNow = await this.finalizeIfExpired(attempt, now);
-    if (expiredNow) {
+    if (
+      attempt.status === "in_progress" &&
+      attempt.expiresAt &&
+      now.getTime() > attempt.expiresAt.getTime() + this.timeoutSaveGraceMs
+    ) {
+      await this.finalizeIfExpired(attempt, now);
       throw new AttemptExpiredError();
     }
     if (attempt.status !== "in_progress") {
@@ -110,6 +115,46 @@ export class AttemptService {
 
     await this.attemptRepo.updateAnswer(attemptId, questionId, selectedOptionIds);
     return { questionId, selectedOptionIds, serverNow: new Date().toISOString() };
+  }
+
+  async autoSubmitWithFinalAnswers(
+    attemptId: string,
+    userId: string,
+    selectedAnswers: Record<string, string[]>,
+  ) {
+    const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
+    if (!attempt) throw new NotFoundError("Attempt not found");
+    if (attempt.status !== "in_progress") return this.buildResult(attempt);
+    if (!attempt.expiresAt || Date.now() < attempt.expiresAt.getTime() - 2_000) {
+      throw new QuizValidationError("Attempt has not reached its time limit");
+    }
+
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const questionById = new Map(snapshot.questions.map((question) => [question.id, question]));
+    for (const [questionId, selectedOptionIds] of Object.entries(selectedAnswers)) {
+      const question = questionById.get(questionId);
+      if (!question) throw new QuizValidationError("Question not found in this attempt");
+      if (new Set(selectedOptionIds).size !== selectedOptionIds.length) {
+        throw new QuizValidationError("Duplicate option ids are not allowed");
+      }
+      const validOptionIds = new Set(question.options.map((option) => option.id));
+      if (selectedOptionIds.some((id) => !validOptionIds.has(id))) {
+        throw new QuizValidationError("Selected option does not belong to this question");
+      }
+      if (question.type === "single_choice" && selectedOptionIds.length > 1) {
+        throw new QuizValidationError("single_choice allows at most one selected option");
+      }
+    }
+
+    const savedAnswers = Object.fromEntries(
+      snapshot.questions.map((question) => [question.id, selectedAnswers[question.id] ?? []]),
+    );
+    const scored = scoreAttempt(snapshot.questions, savedAnswers);
+    await this.attemptRepo.saveAnswersAndFinalizeExpired(attemptId, userId, selectedAnswers, scored);
+
+    const updated = await this.attemptRepo.findByIdForUser(attemptId, userId);
+    if (!updated) throw new NotFoundError("Attempt not found");
+    return this.buildResult(updated);
   }
 
   async submitAttempt(attemptId: string, userId: string) {

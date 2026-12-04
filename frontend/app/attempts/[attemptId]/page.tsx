@@ -29,6 +29,7 @@ export default function TakeAttemptPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [submitSaveError, setSubmitSaveError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [timeoutPending, setTimeoutPending] = useState(false);
 
   const loadAttempt = useCallback(async () => {
     setState("loading");
@@ -67,29 +68,6 @@ export default function TakeAttemptPage() {
     }, [attemptId, router]),
   });
 
-  // At timer 0, ask the server (never auto-submit from client alone §8.6)
-  const handleTimerExpire = useCallback(async () => {
-    try {
-      const data = await quizTakerApi.getAttempt(attemptId);
-      if (!isTakerAttempt(data)) {
-        await proctor.releaseForFinish();
-        router.replace(`/attempts/${attemptId}/result`);
-      } else {
-        setAttempt(data);
-      }
-    } catch {
-      // ignore transient poll failure
-    }
-  }, [attemptId, proctor, router]);
-
-  const { remainingSeconds } = useServerTimer(
-    attempt?.expiresAt ?? null,
-    attempt?.serverNow ?? null,
-    () => {
-      void handleTimerExpire();
-    },
-  );
-
   // Debounced autosave (<= 300ms)
   const {
     statusByQuestion,
@@ -113,6 +91,29 @@ export default function TakeAttemptPage() {
       }
     },
     250,
+  );
+
+  // At timer 0, freeze the workspace and let the server save and finalize atomically.
+  const handleTimerExpire = useCallback(async () => {
+    if (submitting) return;
+    setTimeoutPending(true);
+    setSubmitting(true);
+    setSubmitSaveError("");
+    try {
+      await flushAllPending();
+      await quizTakerApi.autoSubmitAttempt(attemptId, attempt?.answers ?? {});
+      await proctor.releaseForFinish();
+      router.replace(`/attempts/${attemptId}/result`);
+    } catch (err) {
+      setSubmitSaveError(err instanceof ApiError ? err.message : "Failed to save answers and submit.");
+      setSubmitting(false);
+    }
+  }, [attempt?.answers, attemptId, flushAllPending, proctor, router, submitting]);
+
+  const { remainingSeconds } = useServerTimer(
+    attempt?.expiresAt ?? null,
+    attempt?.serverNow ?? null,
+    () => void handleTimerExpire(),
   );
 
   // Silent fire-and-forget proctor event listeners ONLY on non-proctored M11 attempts (§8.6);
@@ -209,6 +210,8 @@ export default function TakeAttemptPage() {
           remainingSeconds={remainingSeconds}
           submitting={submitting}
           submitSaveError={submitSaveError}
+          timedOut={timeoutPending}
+          timeoutSaveError={timeoutPending ? submitSaveError : ""}
           flushQuestion={flushQuestion}
           proctor={
             attempt.proctor
@@ -232,7 +235,9 @@ export default function TakeAttemptPage() {
           }
           onSelectOptions={handleSelectOptions}
           onRetrySave={retrySave}
-          onSubmitExam={() => void handleSubmitExam()}
+          onSubmitExam={() =>
+            void (timeoutPending ? handleTimerExpire() : handleSubmitExam())
+          }
         />
       )}
     </RequireAuth>

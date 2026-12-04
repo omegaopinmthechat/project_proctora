@@ -30,6 +30,8 @@ interface QuizTakingWorkspaceProps {
   remainingSeconds: number | null;
   submitting?: boolean;
   submitSaveError?: string;
+  timedOut?: boolean;
+  timeoutSaveError?: string;
   proctor?: ProctorWorkspaceProps;
   onSelectOptions: (questionId: string, selectedOptionIds: string[]) => void;
   flushQuestion: (questionId: string) => Promise<boolean>;
@@ -57,6 +59,8 @@ export default function QuizTakingWorkspace({
   remainingSeconds,
   submitting = false,
   submitSaveError = "",
+  timedOut = false,
+  timeoutSaveError = "",
   proctor,
   onSelectOptions,
   flushQuestion,
@@ -202,6 +206,33 @@ export default function QuizTakingWorkspace({
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {timerAnnouncement}
       </div>
+
+      {timedOut && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-surface/90 backdrop-blur-sm p-6">
+          <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl bg-surface p-8 text-center shadow-xl">
+            {submitting && (
+              <span className="material-symbols-outlined animate-spin text-4xl text-primary">
+                progress_activity
+              </span>
+            )}
+            <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface">
+              {submitting ? "Time is up. Saving your answers..." : "Time is up"}
+            </h2>
+            <p className="font-body-md text-on-surface-variant">
+              {timeoutSaveError || "Your exam is frozen while we save your final answers and submit."}
+            </p>
+            {!submitting && (
+              <button
+                type="button"
+                onClick={onSubmitExam}
+                className="rounded-full bg-primary-container px-6 py-3 font-label-md font-bold text-on-primary-container"
+              >
+                Retry save &amp; submit
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Persistent Blocking Overlay when in gate or warning (§6.4 / §6.5) */}
       {isContentBlocked && proctor?.overlayVariant && proctor.mode && (
