@@ -7,7 +7,7 @@ import { clearAccessToken, consumeTokenFromHash } from "../../lib/auth";
 import { ApiError, SessionCheckFailed, getValidToken } from "../../lib/api";
 import { authApi, notificationApi } from "../../lib/quizApi";
 import type { AuthUser } from "../../lib/types";
-import { ErrorState } from "../../components/ui/StateViews";
+import { ErrorState, SessionSkeleton } from "../../components/ui/StateViews";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -111,16 +111,7 @@ export default function DashboardPage() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 rounded-full border-4 border-[#5003C0] border-t-transparent animate-spin"></div>
-          <p className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-            Loading session…
-          </p>
-        </div>
-      </div>
-    );
+    return <SessionSkeleton label="Verifying session…" variant="dashboard" />;
   }
 
   const isEducator = user?.occupation === "educator" || user?.oauthProvider === "google";

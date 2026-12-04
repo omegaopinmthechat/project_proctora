@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clearAccessToken, consumeTokenFromHash } from "../lib/auth";
 import { ApiError, getValidToken } from "../lib/api";
 import { authApi } from "../lib/quizApi";
@@ -14,6 +14,8 @@ export default function Navbar() {
   const router = useRouter();
   const isAuthPage = pathname === "/auth";
   const isTakingAttempt = /^\/attempts\/[^/]+$/.test(pathname ?? "");
+  const [checkingSession, setCheckingSession] = useState(true);
+  const hasCheckedOnceRef = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
 
@@ -46,6 +48,13 @@ export default function Navbar() {
       })
       .catch(() => {
         // Passive check: keep last known user/session state on SessionCheckFailed
+      })
+      .finally(() => {
+        if (!active) return;
+        if (!hasCheckedOnceRef.current) {
+          hasCheckedOnceRef.current = true;
+          setCheckingSession(false);
+        }
       });
 
     return () => {
@@ -85,12 +94,18 @@ export default function Navbar() {
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24]">
+    <header
+      className={`fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24] ${
+        checkingSession ? "pointer-events-none select-none" : ""
+      }`}
+    >
       <div className="h-20 max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link
+            aria-disabled={checkingSession}
             href="/"
             className="flex items-center gap-3 bg-surface-container-lowest/10 px-3 py-1.5 rounded-full border-2 border-surface-container-lowest/20 hover:opacity-80 transition-opacity"
+            tabIndex={checkingSession ? -1 : undefined}
           >
             <Image
               alt="Profile"
@@ -104,7 +119,7 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {!isAuthPage && isLoggedIn && (
+          {!checkingSession && !isAuthPage && isLoggedIn && (
             <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
               <Link href="/dashboard/quizzes" className={navLinkClass("/dashboard/quizzes")}>
                 My Quizzes
@@ -120,7 +135,12 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-4">
-          {isAuthPage ? (
+          {checkingSession ? (
+            <div aria-hidden="true" className="flex items-center gap-3 animate-pulse">
+              <div className="hidden sm:block h-9 w-24 rounded-full bg-white/15" />
+              <div className="h-10 w-32 rounded-full bg-primary-container/50 border-2 border-on-background/30" />
+            </div>
+          ) : isAuthPage ? (
             <Link
               className="font-label-lg text-label-lg bg-primary-container text-on-background px-6 py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
               href="/"

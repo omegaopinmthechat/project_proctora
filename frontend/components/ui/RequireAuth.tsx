@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { consumeTokenFromHash } from "../../lib/auth";
 import { SessionCheckFailed, getValidToken } from "../../lib/api";
-import { ErrorState, LoadingState } from "./StateViews";
+import { ErrorState, SessionSkeleton } from "./StateViews";
 
 export default function RequireAuth({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -58,11 +58,7 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   }
 
   if (status !== "ready") {
-    return (
-      <div className="min-h-screen bg-surface pt-24 flex items-center justify-center">
-        <LoadingState label="Verifying session..." />
-      </div>
-    );
+    return <SessionSkeleton label="Verifying session…" variant="page" />;
   }
 
   return <>{children}</>;

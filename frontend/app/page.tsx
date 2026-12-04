@@ -3,17 +3,32 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getValidToken } from "../lib/api";
+import { SessionSkeleton } from "../components/ui/StateViews";
 
 export default function Home() {
+  const [checkingSession, setCheckingSession] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
+    let active = true;
     getValidToken()
-      .then((token) => setIsLoggedIn(!!token))
+      .then((token) => {
+        if (active) setIsLoggedIn(!!token);
+      })
       .catch(() => {
         // Ignore transient session-check failure on public landing page
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
       });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  if (checkingSession) {
+    return <SessionSkeleton label="Checking session…" variant="landing" />;
+  }
 
   return (
     <main className="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]">

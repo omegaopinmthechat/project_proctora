@@ -7,6 +7,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { API_BASE, apiRequest, getValidToken } from "../../lib/api";
 import { setAccessToken } from "../../lib/auth";
 import { authApi } from "../../lib/quizApi";
+import { SessionSkeleton } from "../../components/ui/StateViews";
 import {
   formatAuthApiError,
   formatCooldownMmSs,
@@ -1219,6 +1220,7 @@ function AuthContent() {
   const noticeParam = searchParams.get("notice");
   const errorParam = searchParams.get("error");
 
+  const [checkingSession, setCheckingSession] = useState(true);
   const [selectedTab, setSelectedTab] = useState<AuthTab | null>(null);
   const [forgotPrefillEmail, setForgotPrefillEmail] = useState("");
   const [loginBannerError, setLoginBannerError] = useState(() =>
@@ -1250,13 +1252,23 @@ function AuthContent() {
   }, [errorParam, noticeParam, router, searchParams]);
 
   useEffect(() => {
+    let active = true;
     getValidToken()
       .then((token) => {
-        if (token) router.replace(safeNext);
+        if (!active) return;
+        if (token) {
+          router.replace(safeNext);
+          return;
+        }
+        setCheckingSession(false);
       })
       .catch(() => {
         // Transient network error checking session: stay on auth form without redirecting
+        if (active) setCheckingSession(false);
       });
+    return () => {
+      active = false;
+    };
   }, [router, safeNext]);
 
   const handleGoogleAuth = () => {
@@ -1271,6 +1283,10 @@ function AuthContent() {
     : "";
   const loginHref = `/auth?tab=login${nextQuerySuffix}`;
   const forgotHref = `/auth?tab=forgot${nextQuerySuffix}`;
+
+  if (checkingSession) {
+    return <SessionSkeleton label="Checking session…" variant="auth" />;
+  }
 
   if (verifyState) {
     return (
