@@ -17,13 +17,29 @@ function validateAllowedEmailDomains(domains: string[]): void {
   }
 }
 
+const ENFORCEMENT_TOGGLE_KEYS = [
+  "checkMultiScreen",
+  "checkVirtualMachine",
+  "requireNewTab",
+  "consoleLockdown",
+] as const;
+
+type EnforcementToggleKey = (typeof ENFORCEMENT_TOGGLE_KEYS)[number];
+type EnforcementToggles = Partial<Record<EnforcementToggleKey, boolean>>;
+
 function resolveProctorSettings(
   inputEnabled: boolean | undefined,
   inputMax: number | undefined,
+  inputToggles: EnforcementToggles,
   current: { proctoringEnabled: boolean; maxViolations: number | null } | null,
-): { proctoringEnabled?: boolean; maxViolations?: number | null } {
-  // On PATCH with neither field present, leave existing proctoring settings untouched.
-  if (current !== null && inputEnabled === undefined && inputMax === undefined) {
+): {
+  proctoringEnabled?: boolean;
+  maxViolations?: number | null;
+} & EnforcementToggles {
+  const hasToggleInput = ENFORCEMENT_TOGGLE_KEYS.some((key) => inputToggles[key] !== undefined);
+
+  // On PATCH with none of these fields present, leave existing proctoring settings untouched.
+  if (current !== null && inputEnabled === undefined && inputMax === undefined && !hasToggleInput) {
     return {};
   }
 
@@ -35,7 +51,20 @@ function resolveProctorSettings(
         { path: "maxViolations", message: "maxViolations must be absent when proctoringEnabled is false" },
       ]);
     }
-    return { proctoringEnabled: false, maxViolations: null };
+    for (const key of ENFORCEMENT_TOGGLE_KEYS) {
+      if (inputToggles[key] === true) {
+        const msg = `${key} cannot be true when proctoringEnabled is false`;
+        throw new QuizValidationError(msg, [{ path: key, message: msg }]);
+      }
+    }
+    return {
+      proctoringEnabled: false,
+      maxViolations: null,
+      checkMultiScreen: false,
+      checkVirtualMachine: false,
+      requireNewTab: false,
+      consoleLockdown: false,
+    };
   }
 
   const effectiveMax = inputMax !== undefined ? inputMax : (current?.maxViolations ?? null);
@@ -49,9 +78,19 @@ function resolveProctorSettings(
     throw new QuizValidationError(msg, [{ path: "maxViolations", message: msg }]);
   }
 
+  const resolvedToggles: EnforcementToggles = {};
+  for (const key of ENFORCEMENT_TOGGLE_KEYS) {
+    if (current === null) {
+      resolvedToggles[key] = inputToggles[key] ?? false;
+    } else if (inputToggles[key] !== undefined) {
+      resolvedToggles[key] = inputToggles[key];
+    }
+  }
+
   return {
     ...(current === null || inputEnabled !== undefined ? { proctoringEnabled: true } : {}),
     ...(current === null || inputMax !== undefined ? { maxViolations: effectiveMax } : {}),
+    ...resolvedToggles,
   };
 }
 
@@ -79,6 +118,10 @@ export class QuizService {
       allowedEmails?: string[];
       proctoringEnabled?: boolean;
       maxViolations?: number;
+      checkMultiScreen?: boolean;
+      checkVirtualMachine?: boolean;
+      requireNewTab?: boolean;
+      consoleLockdown?: boolean;
     },
     questions: Array<{
       type: "single_choice" | "multi_choice";
@@ -98,7 +141,17 @@ export class QuizService {
     const allowedEmailDomains = normalizeDomains(data.allowedEmailDomains ?? []);
     validateAllowedEmailDomains(allowedEmailDomains);
     const allowedEmails = normalizeEmails(data.allowedEmails ?? []);
-    const proctorSettings = resolveProctorSettings(data.proctoringEnabled, data.maxViolations, null);
+    const proctorSettings = resolveProctorSettings(
+      data.proctoringEnabled,
+      data.maxViolations,
+      {
+        checkMultiScreen: data.checkMultiScreen,
+        checkVirtualMachine: data.checkVirtualMachine,
+        requireNewTab: data.requireNewTab,
+        consoleLockdown: data.consoleLockdown,
+      },
+      null,
+    );
 
     const quizData = {
       ownerId,
@@ -119,6 +172,10 @@ export class QuizService {
       allowedEmails,
       proctoringEnabled: proctorSettings.proctoringEnabled ?? false,
       maxViolations: proctorSettings.maxViolations ?? null,
+      checkMultiScreen: proctorSettings.checkMultiScreen ?? false,
+      checkVirtualMachine: proctorSettings.checkVirtualMachine ?? false,
+      requireNewTab: proctorSettings.requireNewTab ?? false,
+      consoleLockdown: proctorSettings.consoleLockdown ?? false,
     };
 
     // Generate option ids
@@ -188,6 +245,10 @@ export class QuizService {
       allowedEmails?: string[];
       proctoringEnabled?: boolean;
       maxViolations?: number;
+      checkMultiScreen?: boolean;
+      checkVirtualMachine?: boolean;
+      requireNewTab?: boolean;
+      consoleLockdown?: boolean;
     },
   ) {
     const current = await this.repository.getUpdateState(id, ownerId);
@@ -197,6 +258,12 @@ export class QuizService {
     const proctorUpdate = resolveProctorSettings(
       data.proctoringEnabled,
       data.maxViolations,
+      {
+        checkMultiScreen: data.checkMultiScreen,
+        checkVirtualMachine: data.checkVirtualMachine,
+        requireNewTab: data.requireNewTab,
+        consoleLockdown: data.consoleLockdown,
+      },
       current,
     );
 

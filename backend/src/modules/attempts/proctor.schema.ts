@@ -5,6 +5,7 @@ import {
   PROCTOR_DETAIL_REGEX,
   PROCTOR_EVENT_TYPES,
 } from "./proctor.constants.js";
+import { DeviceReportSchema } from "./enforcement.schema.js";
 
 export const ProctorEventsBodySchema = z
   .object({
@@ -35,6 +36,7 @@ export const StartAttemptBodySchema = z
   .object({
     fullscreenSupported: z.boolean().optional(),
     proctoringAcknowledged: z.boolean().optional(),
+    device: DeviceReportSchema.optional(),
   })
   .strict();
 

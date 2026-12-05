@@ -1,4 +1,4 @@
-import { QuizAnalyticsRepository } from "./quiz.analytics.repository.js";
+import { QuizAnalyticsRepository, deriveAttemptFlags } from "./quiz.analytics.repository.js";
 import { AttemptService } from "../attempts/attempt.service.js";
 import type { Snapshot } from "./snapshot.js";
 import { NotFoundError } from "../../core/errors/index.js";
@@ -10,6 +10,9 @@ function formatCreatorProctorFields(a: {
   proctorFlagged: boolean;
   terminationReason: string | null;
   flagDismissedAt: Date | null;
+  vmVerdict: string | null;
+  flagsReviewedAt: Date | null;
+  events: Array<{ type: string }>;
 }) {
   return {
     proctorMode: a.proctorMode,
@@ -18,6 +21,9 @@ function formatCreatorProctorFields(a: {
     proctorFlagged: a.proctorFlagged,
     terminationReason: a.terminationReason,
     flagDismissedAt: a.flagDismissedAt?.toISOString() ?? null,
+    vmVerdict: a.vmVerdict,
+    flagsReviewedAt: a.flagsReviewedAt?.toISOString() ?? null,
+    flags: deriveAttemptFlags(a),
   };
 }
 
@@ -141,6 +147,7 @@ export class QuizAnalyticsService {
       expiresAt: attempt.expiresAt?.toISOString() ?? null,
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
       ...formatCreatorProctorFields(attempt),
+      deviceReport: attempt.deviceReport ?? null,
       resultDisplay: snapshot.settings.resultDisplay,
       questions,
       events: formattedEvents,
@@ -148,8 +155,17 @@ export class QuizAnalyticsService {
     };
   }
 
-  async reviewProctorAttempt(quizId: string, attemptId: string, ownerId: string) {
-    await this.repository.dismissFlagAndGrantAttempt(quizId, attemptId, ownerId);
+  async reviewProctorAttempt(
+    quizId: string,
+    attemptId: string,
+    ownerId: string,
+    action: "dismiss_and_grant_attempt" | "mark_reviewed" = "dismiss_and_grant_attempt",
+  ) {
+    if (action === "mark_reviewed") {
+      await this.repository.markAttemptFlagsReviewed(quizId, attemptId, ownerId);
+    } else {
+      await this.repository.dismissFlagAndGrantAttempt(quizId, attemptId, ownerId);
+    }
     return this.getQuizAttemptDetail(quizId, attemptId, ownerId);
   }
 

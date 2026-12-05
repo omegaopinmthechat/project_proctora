@@ -4,7 +4,18 @@ export type Difficulty = "easy" | "medium" | "hard";
 export type ResultDisplay = "score_and_answers" | "score_only";
 export type AttemptStatus = "in_progress" | "submitted" | "auto_submitted";
 export type ProctorMode = "fullscreen" | "monitor_only";
-export type TerminationReason = "proctor_violation_limit";
+export type TerminationReason =
+  | "proctor_violation_limit"
+  | "terminated_from_other_device";
+export type DeviceClass = "desktop" | "mobile_tablet";
+export type VmVerdict = "clear" | "weak" | "unknown";
+export type ScreenPermission = "granted" | "denied" | "prompt" | "unsupported";
+export type AttemptFlag =
+  | "vm_suspected"
+  | "multi_screen"
+  | "devtools"
+  | "terminated_other_device";
+export type ProctorReviewAction = "dismiss_and_grant_attempt" | "mark_reviewed";
 export type ProctorEventType =
   | "fullscreen_enter"
   | "fullscreen_exit"
@@ -17,7 +28,59 @@ export type ProctorEventType =
   | "window_focus"
   | "paste"
   | "copy"
-  | "key_blocked";
+  | "key_blocked"
+  | "multi_screen_detected"
+  | "devtools_detected";
+
+export interface ScreensReport {
+  isExtended: boolean | null;
+  screenCount: number | null;
+  apiAvailable: boolean;
+  permission: ScreenPermission;
+}
+
+export interface VmReport {
+  webglVendor: string | null;
+  webglRenderer: string | null;
+  hardwareConcurrency: number | null;
+  deviceMemory: number | null;
+}
+
+export interface DeviceReport {
+  deviceClass: DeviceClass;
+  maxTouchPoints: number;
+  screens?: ScreensReport;
+  vm?: VmReport;
+}
+
+export interface EnforcementChecks {
+  multiScreen: boolean;
+  virtualMachine: boolean;
+  newTab: boolean;
+  consoleLockdown: boolean;
+}
+
+export interface TakerEnforcement {
+  deviceClass: DeviceClass;
+  checkMultiScreen: boolean;
+  checkVirtualMachine: boolean;
+  requireNewTab: boolean;
+  consoleLockdown: boolean;
+}
+
+export interface ActiveExam {
+  attemptId: string;
+  quizId: string;
+  quizSlug: string;
+  title: string;
+  startedAt: string;
+  expiresAt: string | null;
+}
+
+export interface ActiveExamResponse {
+  active: ActiveExam | null;
+  serverNow: string;
+}
 
 export interface AuthUser {
   id: string;
@@ -72,6 +135,10 @@ export interface QuizSummary {
   listedPublicly: boolean;
   proctoringEnabled: boolean;
   maxViolations: number | null;
+  checkMultiScreen?: boolean;
+  checkVirtualMachine?: boolean;
+  requireNewTab?: boolean;
+  consoleLockdown?: boolean;
   revision: number;
   publishedRevision: number | null;
   currentVersionNumber: number | null;
@@ -127,6 +194,7 @@ export interface TakerQuizInfo {
   maxAttempts: number | null;
   proctored: boolean;
   maxViolations: number | null;
+  checks?: EnforcementChecks;
   questionCount: number;
   attemptsUsed: number;
   hasActiveAttempt: boolean;
@@ -175,6 +243,7 @@ export interface TakerAttempt {
   serverNow: string;
   resumed?: boolean;
   proctor: TakerProctorState | null;
+  enforcement: TakerEnforcement | null;
   questions: TakerAttemptQuestion[];
   answers: Record<string, string[]>;
 }
@@ -235,6 +304,9 @@ export interface CreatorAttemptSummary {
   proctorFlagged: boolean;
   terminationReason: TerminationReason | null;
   flagDismissedAt: string | null;
+  vmVerdict: VmVerdict | null;
+  flagsReviewedAt: string | null;
+  flags: AttemptFlag[];
 }
 
 export interface GrantAttemptResult {
@@ -280,6 +352,10 @@ export interface CreatorAttemptDetail {
   proctorFlagged: boolean;
   terminationReason: TerminationReason | null;
   flagDismissedAt: string | null;
+  vmVerdict: VmVerdict | null;
+  flagsReviewedAt: string | null;
+  flags: AttemptFlag[];
+  deviceReport: DeviceReport | null;
   resultDisplay: ResultDisplay;
   questions: Array<{
     id: string;

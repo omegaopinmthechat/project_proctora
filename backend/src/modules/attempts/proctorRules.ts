@@ -11,6 +11,11 @@ export type ProctorMode = (typeof PROCTOR_MODES)[number];
 export type ProctorEventType = (typeof PROCTOR_EVENT_TYPES)[number];
 export type KeyDetailClass = "function" | "ctrl_meta" | "alt" | "printscreen";
 
+export interface AttemptEnforcementFlags {
+  checkMultiScreen?: boolean;
+  consoleLockdown?: boolean;
+}
+
 const FULLSCREEN_COUNTED_TYPES = new Set<ProctorEventType>([
   "fullscreen_exit",
   "tab_hidden",
@@ -45,7 +50,16 @@ export function isCountable(
   mode: ProctorMode,
   type: ProctorEventType,
   detailClass?: KeyDetailClass | null,
+  flags?: AttemptEnforcementFlags,
 ): boolean {
+  if (type === "multi_screen_detected") {
+    return Boolean(flags?.checkMultiScreen);
+  }
+
+  if (type === "devtools_detected") {
+    return Boolean(flags?.consoleLockdown);
+  }
+
   if (mode === "monitor_only") {
     return type === "tab_hidden";
   }

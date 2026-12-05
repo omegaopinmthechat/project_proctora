@@ -9,6 +9,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 
 import { requestLogger } from "./middleware/requestLogger.js";
+import { EXAM_TAB_HEADER } from "./modules/attempts/enforcement.constants.js";
 import { logger } from "./core/logger/logger.js";
 import { apiRouter } from "./routes/index.js";
 import { notFoundHandler } from "./middleware/notFoundHandler.js";
@@ -53,7 +54,13 @@ const corsOrigin =
     : normalizedOrigins.length === 1
       ? normalizedOrigins[0]
       : normalizedOrigins;
-app.use(cors({ origin: corsOrigin, credentials: true }));
+app.use(
+  cors({
+    origin: corsOrigin,
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", EXAM_TAB_HEADER],
+  }),
+);
 
 // Body & cookie parsing (cookie-parser populates req.cookies).
 // Quiz routes get a larger 2 MB limit (O2); all other routes keep the default 100 kb.

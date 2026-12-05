@@ -48,7 +48,7 @@ export function requestAppFullscreen(): Promise<boolean> {
     if (typeof root.requestFullscreen === "function") {
       const promise = root.requestFullscreen({ navigationUI: "hide" });
       return Promise.resolve(promise)
-        .then(() => getFullscreenElement() !== null || true)
+        .then(() => getFullscreenElement() !== null)
         .catch(() => false);
     }
 

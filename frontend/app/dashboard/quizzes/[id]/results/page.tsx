@@ -10,12 +10,32 @@ import { EmptyState, ErrorState, LoadingState } from "../../../../../components/
 import { ApiError } from "../../../../../lib/api";
 import { quizCreatorApi } from "../../../../../lib/quizApi";
 import type {
+  AttemptFlag,
   CreatorAttemptDetail,
   CreatorAttemptSummary,
   PageMeta,
   QuizDetail,
   QuizStats,
 } from "../../../../../lib/types";
+
+const FLAG_BADGES: Record<AttemptFlag, { label: string; className: string }> = {
+  vm_suspected: {
+    label: "VM suspected",
+    className: "bg-primary-container text-on-primary-fixed",
+  },
+  multi_screen: {
+    label: "Multiple screens",
+    className: "bg-tertiary-container text-on-tertiary-container",
+  },
+  devtools: {
+    label: "DevTools",
+    className: "bg-tertiary-container text-on-tertiary-container",
+  },
+  terminated_other_device: {
+    label: "Other device",
+    className: "bg-error-container text-on-error-container",
+  },
+};
 
 export default function CreatorQuizResultsPage() {
   const params = useParams<{ id: string }>();
@@ -38,6 +58,8 @@ export default function CreatorQuizResultsPage() {
   const [reviewConfirmOpen, setReviewConfirmOpen] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
+  const [markReviewLoading, setMarkReviewLoading] = useState(false);
+  const [markReviewError, setMarkReviewError] = useState("");
 
   const [grantTarget, setGrantTarget] = useState<{
     attemptId: string;
@@ -83,6 +105,7 @@ export default function CreatorQuizResultsPage() {
     setDetailError("");
     setReviewError("");
     setReviewConfirmOpen(false);
+    setMarkReviewError("");
     setGrantError("");
     setGrantSuccess("");
     setAttemptDetail(null);
@@ -141,6 +164,47 @@ export default function CreatorQuizResultsPage() {
       }
     } finally {
       setReviewLoading(false);
+    }
+  };
+
+  const handleMarkFlagsReviewed = async () => {
+    if (!attemptDetail) return;
+    setMarkReviewLoading(true);
+    setMarkReviewError("");
+    try {
+      const updated = await quizCreatorApi.reviewProctorAttempt(
+        quizId,
+        attemptDetail.attemptId,
+        "mark_reviewed",
+      );
+      setAttemptDetail(updated);
+      setAttempts((prev) =>
+        prev.map((item) =>
+          item.attemptId === updated.attemptId
+            ? {
+                ...item,
+                flagsReviewedAt: updated.flagsReviewedAt,
+                flags: updated.flags,
+              }
+            : item,
+        ),
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === "PROCTOR_REVIEW_ALREADY_DONE") {
+          setMarkReviewError("These enforcement flags have already been marked as reviewed.");
+        } else if (err.code === "PROCTOR_REVIEW_NOT_APPLICABLE") {
+          setMarkReviewError("Mark as reviewed is only available for flagged attempts.");
+        } else if (err.status === 404) {
+          setMarkReviewError("Attempt not found, or you do not have permission to review it.");
+        } else {
+          setMarkReviewError(err.message);
+        }
+      } else {
+        setMarkReviewError("Failed to mark attempt as reviewed.");
+      }
+    } finally {
+      setMarkReviewLoading(false);
     }
   };
 
@@ -386,6 +450,24 @@ export default function CreatorQuizResultsPage() {
                                       Terminated by proctoring
                                     </span>
                                   )}
+                                  {a.terminationReason === "terminated_from_other_device" && (
+                                    <span className="px-2 py-0.5 rounded-full border border-on-surface bg-error-container text-on-error-container font-label-sm font-bold">
+                                      Ended on another device
+                                    </span>
+                                  )}
+                                  {(a.flags ?? []).map((flag) => (
+                                    <span
+                                      key={flag}
+                                      className={`px-2 py-0.5 rounded-full border border-on-surface font-label-sm font-bold ${FLAG_BADGES[flag].className}`}
+                                    >
+                                      {FLAG_BADGES[flag].label}
+                                    </span>
+                                  ))}
+                                  {a.flagsReviewedAt && (
+                                    <span className="px-2 py-0.5 rounded-full border border-on-surface bg-green-100 text-green-900 font-label-sm font-bold">
+                                      Reviewed
+                                    </span>
+                                  )}
                                   {a.flagDismissedAt && (
                                     <span className="px-2 py-0.5 rounded-full border border-on-surface bg-secondary-fixed text-on-secondary-fixed font-label-sm">
                                       Flag dismissed
@@ -536,9 +618,113 @@ export default function CreatorQuizResultsPage() {
                             </span>
                           </div>
                         )}
+                        {attemptDetail.terminationReason === "terminated_from_other_device" && (
+                          <div className="col-span-2">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full border border-on-surface bg-error-container text-on-error-container font-label-sm font-bold">
+                              Ended on another device
+                            </span>
+                          </div>
+                        )}
+                        {attemptDetail.vmVerdict !== null && (
+                          <div>
+                            <strong>VM Verdict:</strong>{" "}
+                            <span className="capitalize">{attemptDetail.vmVerdict}</span>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
+
+                  {/* Device Report & Flag Badges (creator-only §4.7 / EN13) */}
+                  {(attemptDetail.deviceReport !== null ||
+                    (attemptDetail.flags?.length ?? 0) > 0 ||
+                    attemptDetail.flagsReviewedAt !== null ||
+                    markReviewError) && (
+                    <div className="bg-surface-container-low border-2 border-on-surface rounded-xl p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <h4 className="font-headline-sm text-headline-sm text-on-surface">
+                            Environment &amp; Enforcement Flags
+                          </h4>
+                          {(attemptDetail.flags?.length ?? 0) > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {attemptDetail.flags.map((flag) => (
+                                <span
+                                  key={flag}
+                                  className={`px-2.5 py-0.5 rounded-full border border-on-surface font-label-sm font-bold ${FLAG_BADGES[flag].className}`}
+                                >
+                                  {FLAG_BADGES[flag].label}
+                                </span>
+                              ))}
+                              {attemptDetail.flagsReviewedAt && (
+                                <span className="px-2.5 py-0.5 rounded-full border border-on-surface bg-green-100 text-green-900 font-label-sm font-bold">
+                                  Reviewed {new Date(attemptDetail.flagsReviewedAt).toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {(attemptDetail.flags?.length ?? 0) > 0 && !attemptDetail.flagsReviewedAt && (
+                          <button
+                            type="button"
+                            disabled={markReviewLoading}
+                            onClick={() => void handleMarkFlagsReviewed()}
+                            className="min-h-[44px] px-5 py-2 rounded-full bg-secondary text-on-secondary border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {markReviewLoading ? "Saving..." : "Mark as reviewed"}
+                          </button>
+                        )}
+                      </div>
+
+                      {markReviewError && (
+                        <div
+                          role="alert"
+                          className="bg-error-container text-on-error-container border border-on-surface rounded-xl p-3 font-body-sm font-semibold"
+                        >
+                          {markReviewError}
+                        </div>
+                      )}
+
+                      {attemptDetail.deviceReport && (
+                        <div className="bg-surface-container border border-on-surface/30 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <strong>Device Class:</strong>{" "}
+                            {attemptDetail.deviceReport.deviceClass} (touch points:{" "}
+                            {attemptDetail.deviceReport.maxTouchPoints})
+                          </div>
+                          {attemptDetail.deviceReport.screens && (
+                            <div>
+                              <strong>Screens:</strong>{" "}
+                              {attemptDetail.deviceReport.screens.screenCount ?? "unknown"} · perm:{" "}
+                              {attemptDetail.deviceReport.screens.permission} · extended:{" "}
+                              {String(attemptDetail.deviceReport.screens.isExtended)}
+                            </div>
+                          )}
+                          {attemptDetail.deviceReport.vm && (
+                            <>
+                              <div>
+                                <strong>WebGL Vendor:</strong>{" "}
+                                {attemptDetail.deviceReport.vm.webglVendor ?? "—"}
+                              </div>
+                              <div>
+                                <strong>WebGL Renderer:</strong>{" "}
+                                {attemptDetail.deviceReport.vm.webglRenderer ?? "—"}
+                              </div>
+                              <div>
+                                <strong>CPU Cores:</strong>{" "}
+                                {attemptDetail.deviceReport.vm.hardwareConcurrency ?? "—"}
+                              </div>
+                              <div>
+                                <strong>Device Memory (GB):</strong>{" "}
+                                {attemptDetail.deviceReport.vm.deviceMemory ?? "—"}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Educator Proctor Flag Review & Grant Card (§5.7 / PM10) */}
                   {(attemptDetail.proctorFlagged || attemptDetail.flagDismissedAt || reviewError) && (

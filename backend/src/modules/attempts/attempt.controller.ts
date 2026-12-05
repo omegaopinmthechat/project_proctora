@@ -1,4 +1,5 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
+import { z } from "zod";
 import { AttemptService } from "./attempt.service.js";
 import { validateBody } from "../../middleware/validate.js";
 import { buildMeta } from "../../core/utils/pagination.js";
@@ -8,7 +9,24 @@ import {
   PaginationSchema,
 } from "../quiz/quiz.schema.js";
 import { ProctorEventsBodySchema, StartAttemptBodySchema } from "./proctor.schema.js";
+import { TerminateAttemptBodySchema } from "./enforcement.schema.js";
+import { EXAM_TAB_HEADER } from "./enforcement.constants.js";
 import { QuizValidationError } from "../quiz/quiz.errors.js";
+
+const examTabUuidSchema = z.string().uuid();
+
+function extractExamTabId(req: Request): string | undefined {
+  const raw = req.header(EXAM_TAB_HEADER)?.trim();
+  if (!raw) return undefined;
+  return examTabUuidSchema.safeParse(raw).success ? raw : undefined;
+}
+
+function extractDeviceHeaders(req: Request) {
+  return {
+    userAgent: req.header("user-agent") ?? undefined,
+    secChUaMobile: req.header("sec-ch-ua-mobile") ?? undefined,
+  };
+}
 
 export class AttemptController {
   private service = new AttemptService();
@@ -24,6 +42,11 @@ export class AttemptController {
       req.params.id as string,
       req.user!.id,
       parsed.data,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+        headers: extractDeviceHeaders(req),
+      },
     );
 
     const payload = this.service.buildTakerAttempt(attempt, resumed);
@@ -34,6 +57,10 @@ export class AttemptController {
     const attempt = await this.service.getAttempt(
       req.params.attemptId as string,
       req.user!.id,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
     );
 
     if (attempt.status === "in_progress") {
@@ -43,12 +70,39 @@ export class AttemptController {
     }
   };
 
+  getActiveExamAttempt: RequestHandler = async (req, res) => {
+    const data = await this.service.getActiveExamAttempt(
+      req.user!.id,
+      req.user!.sid,
+    );
+    res.json({ data });
+  };
+
+  terminateAttempt: RequestHandler = async (req, res) => {
+    const rawBody = req.body === undefined ? {} : req.body;
+    const parsed = TerminateAttemptBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid terminate attempt body", parsed.error.issues);
+    }
+
+    const result = await this.service.terminateAttempt(
+      req.params.attemptId as string,
+      req.user!.id,
+      req.user!.sid,
+    );
+    res.json({ data: result });
+  };
+
   autosaveAnswer: RequestHandler = async (req, res) => {
     const result = await this.service.autosaveAnswer(
       req.params.attemptId as string,
       req.params.questionId as string,
       req.user!.id,
       req.body.selectedOptionIds,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
     );
     res.json({ data: result });
   };
@@ -57,6 +111,10 @@ export class AttemptController {
     const result = await this.service.submitAttempt(
       req.params.attemptId as string,
       req.user!.id,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
     );
     res.json({ data: result });
   };
@@ -70,6 +128,10 @@ export class AttemptController {
       req.params.attemptId as string,
       req.user!.id,
       parsed.data.answers,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
     );
     res.json({ data: result });
   };
@@ -123,6 +185,10 @@ export class AttemptController {
           ? new Date(parsed.data.clientOccurredAt)
           : undefined,
       },
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
     );
     res.status(200).json({ data: result });
   };
@@ -139,7 +205,9 @@ export class AttemptController {
 export const attemptController = new AttemptController();
 
 export const startAttemptHandler = attemptController.startAttempt;
+export const getActiveExamAttemptHandler = attemptController.getActiveExamAttempt;
 export const getAttemptHandler = attemptController.getAttempt;
+export const terminateAttemptHandler = attemptController.terminateAttempt;
 export const autosaveAnswerHandler = [
   validateBody(AutosaveAnswerBodySchema),
   attemptController.autosaveAnswer,

@@ -83,7 +83,7 @@
                 "login"
               ]
             },
-            "description": "Normalizes email, always runs bcrypt (constant timing returning generic 401), and requires a verified email (unverified correct password returns 403 EMAIL_NOT_VERIFIED with { email, codeSent, retryAfterSeconds } and issues no cookies). Rate limits: 300/15m per IP and 8/15m per hashed email."
+            "description": "Normalizes email, always runs bcrypt (constant timing returning generic 401), and requires a verified email (unverified correct password returns 403 EMAIL_NOT_VERIFIED with { email, codeSent, retryAfterSeconds } and issues no cookies). Creates a new login sessionId (RefreshToken.sessionId) and includes claim sid in accessToken. Rate limits: 300/15m per IP and 8/15m per hashed email."
           },
           "event": [
             {
@@ -139,7 +139,7 @@
                 "verify-code"
               ]
             },
-            "description": "Constant-time HMAC verification with atomic 5-attempt limit; 6th wrong guess returns 429 TOO_MANY_ATTEMPTS and clears the code. Rate limit: 300/15m per IP."
+            "description": "Constant-time HMAC verification with atomic 5-attempt limit; 6th wrong guess returns 429 TOO_MANY_ATTEMPTS and clears the code. On success creates a new RefreshToken.sessionId and includes claim sid in accessToken. Rate limit: 300/15m per IP."
           }
         },
         {
@@ -256,7 +256,7 @@
                 "refresh"
               ]
             },
-            "description": "Reads the HttpOnly refresh cookie, rotates the token with a 15 s rotation-reuse grace window, and returns a new accessToken without clearing cookies on failure. Intentionally has no rate limit (P6)."
+            "description": "Reads the HttpOnly refresh cookie, rotates the token with a 15 s rotation-reuse grace window preserving the presented RefreshToken.sessionId across rotation and grace re-issue, and returns a new accessToken with the same sid claim without clearing cookies on failure. Intentionally has no rate limit (P6)."
           }
         },
         {
@@ -578,13 +578,14 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revision\": {{quizRevision}},\n  \"proctoringEnabled\": true,\n  \"maxViolations\": 3\n}"
+              "raw": "{\n  \"revision\": {{quizRevision}},\n  \"proctoringEnabled\": true,\n  \"maxViolations\": 3,\n  \"checkMultiScreen\": false,\n  \"checkVirtualMachine\": false,\n  \"requireNewTab\": false,\n  \"consoleLockdown\": false\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}"]
-            }
+            },
+            "description": "Enables proctoring and optional enforcement checks (checkMultiScreen, checkVirtualMachine, requireNewTab, consoleLockdown). Any toggle true while proctoringEnabled is false returns 422; turning proctoringEnabled off stores all four false."
           }
         },
         {
@@ -826,7 +827,8 @@
               "raw": "{{baseUrl}}/api/quizzes/s/{{quizSlug}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "s", "{{quizSlug}}"]
-            }
+            },
+            "description": "Returns TakerQuizInfo including checks: { multiScreen, virtualMachine, newTab, consoleLockdown } (all false when proctored is false)."
           }
         },
         {
@@ -889,17 +891,34 @@
             "method": "POST",
             "header": [
               { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Exam-Tab", "value": "{{examTabId}}", "disabled": true }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fullscreenSupported\": true,\n  \"proctoringAcknowledged\": true\n}"
+              "raw": "{\n  \"fullscreenSupported\": true,\n  \"proctoringAcknowledged\": true,\n  \"device\": {\n    \"deviceClass\": \"desktop\",\n    \"maxTouchPoints\": 0,\n    \"screens\": {\n      \"isExtended\": false,\n      \"screenCount\": 1,\n      \"apiAvailable\": true,\n      \"permission\": \"granted\"\n    },\n    \"vm\": {\n      \"webglVendor\": \"Google Inc. (NVIDIA)\",\n      \"webglRenderer\": \"ANGLE (NVIDIA)\",\n      \"hardwareConcurrency\": 8,\n      \"deviceMemory\": 8\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}", "attempts"]
-            }
+            },
+            "description": "Starts or resumes an attempt. Requires device when any enforcement toggle is active (else 422 if present). Returns 409 ATTEMPT_ON_ANOTHER_DEVICE when resumed from a different login session, EXAM_TAB_REQUIRED if requireNewTab without X-Exam-Tab, SCREEN_CHECK_UNAVAILABLE / MULTIPLE_SCREENS / VIRTUAL_MACHINE_DETECTED on failed device gates. Response includes enforcement object for proctored attempts (never includes deviceReport or vmVerdict)."
+          }
+        },
+        {
+          "name": "Get Active New-Tab Attempt",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "active"]
+            },
+            "description": "Returns the caller's in-progress requireNewTab attempt for the current login session (or active: null), lazily finalizing an expired attempt first. Exempt from X-Exam-Tab; rate limit: 60/min/user."
           }
         },
         {
@@ -907,13 +926,35 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "X-Exam-Tab", "value": "{{examTabId}}", "disabled": true }
             ],
             "url": {
               "raw": "{{baseUrl}}/api/attempts/{{attemptId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "attempts", "{{attemptId}}"]
-            }
+            },
+            "description": "Returns active TakerAttempt (+ enforcement) or finalized AttemptResult. Enforces session binding and X-Exam-Tab when in_progress."
+          }
+        },
+        {
+          "name": "Terminate Attempt from Other Device",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/terminate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "terminate"]
+            },
+            "description": "Terminates an in-progress proctored attempt from another login session (status = auto_submitted, terminationReason = terminated_from_other_device, proctorFlagged = true, scored from saved answers). Same session or non-proctored returns 409 TERMINATE_NOT_APPLICABLE. Rate limit: 10/min/user."
           }
         },
         {
@@ -922,7 +963,8 @@
             "method": "PUT",
             "header": [
               { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Exam-Tab", "value": "{{examTabId}}", "disabled": true }
             ],
             "body": {
               "mode": "raw",
@@ -940,7 +982,8 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "X-Exam-Tab", "value": "{{examTabId}}", "disabled": true }
             ],
             "url": {
               "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/submit",
@@ -987,7 +1030,8 @@
             "method": "POST",
             "header": [
               { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Exam-Tab", "value": "{{examTabId}}", "disabled": true }
             ],
             "body": {
               "mode": "raw",
@@ -997,7 +1041,8 @@
               "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/events",
               "host": ["{{baseUrl}}"],
               "path": ["api", "attempts", "{{attemptId}}", "events"]
-            }
+            },
+            "description": "Records proctor events including multi_screen_detected and devtools_detected (counted when the matching attempt enforcement flag is true, respecting 2s coalescing window)."
           }
         },
         {
@@ -1039,7 +1084,8 @@
                 { "key": "page", "value": "1" },
                 { "key": "pageSize", "value": "20" }
               ]
-            }
+            },
+            "description": "Lists attempts with derived flags[], vmVerdict, and flagsReviewedAt (deviceReport omitted from list)."
           }
         },
         {
@@ -1053,7 +1099,8 @@
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}"]
-            }
+            },
+            "description": "Owner-only attempt detail including derived flags[], vmVerdict, flagsReviewedAt, deviceReport, and full event timeline."
           }
         },
         {
@@ -1072,7 +1119,28 @@
               "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}/proctor-review",
               "host": ["{{baseUrl}}"],
               "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}", "proctor-review"]
-            }
+            },
+            "description": "Dismisses proctorFlagged (including terminated_from_other_device) and grants +1 extra attempt when maxAttempts is set."
+          }
+        },
+        {
+          "name": "Mark Attempt Flags Reviewed (Creator)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"mark_reviewed\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}/proctor-review",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "attempts", "{{attemptId}}", "proctor-review"]
+            },
+            "description": "Marks a flagged attempt's enforcement flags as reviewed (sets flagsReviewedAt). Returns 409 PROCTOR_REVIEW_NOT_APPLICABLE if unflagged or PROCTOR_REVIEW_ALREADY_DONE if already reviewed."
           }
         },
         {

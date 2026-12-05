@@ -147,7 +147,7 @@ Each row shows the **proposal**, which is non-binding until `CONFIRMED`.
 response from a stale request must not erase a newer cookie the browser has just stored.
 
 Schema: `RefreshToken.replacedByTokenId String?`, set **only** by rotation (never by logout or
-revoke-all).
+revoke-all). *(Amended: `RefreshToken.sessionId` is carried through every rotation and grace re-issue, and access tokens gain `sid` — see `PROCTOR_ENFORCEMENT_SPEC.md` §4.3.)*
 
 Repository functions (final names; AF0 maps them to existing ones and deletes
 `findValidRefreshToken` if it becomes unused):

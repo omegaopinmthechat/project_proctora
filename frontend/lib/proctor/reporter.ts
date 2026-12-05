@@ -13,23 +13,33 @@ interface QueuedEvent {
   clientOccurredAt: string;
 }
 
+export interface AttemptInactiveInfo {
+  code: string;
+  details?: unknown;
+}
+
 export interface ProctorReporter {
   report: (type: ProctorEventType, detail?: string) => void;
   flushKeepalive: () => void;
   stop: () => void;
 }
 
-function isFinalizedConflict(err: ApiError): boolean {
+function isTerminationOrSessionConflict(err: ApiError): boolean {
   return (
     err.status === 409 &&
-    (err.code === "ATTEMPT_NOT_ACTIVE" || err.code === "ATTEMPT_EXPIRED" || err.code === "CONFLICT")
+    (err.code === "ATTEMPT_NOT_ACTIVE" ||
+      err.code === "ATTEMPT_EXPIRED" ||
+      err.code === "CONFLICT" ||
+      err.code === "ATTEMPT_ON_ANOTHER_DEVICE" ||
+      err.code === "ATTEMPT_TAB_REPLACED" ||
+      err.code === "EXAM_TAB_REQUIRED")
   );
 }
 
 export function createProctorReporter(options: {
   attemptId: string;
   onProctorUpdate: (proctor: ProctorEventResponseProctor) => void;
-  onAttemptInactive: () => void;
+  onAttemptInactive: (info?: AttemptInactiveInfo) => void;
 }): ProctorReporter {
   const queue: QueuedEvent[] = [];
   let inFlight = false;
@@ -93,9 +103,9 @@ export function createProctorReporter(options: {
           handleResponseProctor(res.proctor);
         } catch (err) {
           if (err instanceof ApiError) {
-            if (isFinalizedConflict(err)) {
+            if (isTerminationOrSessionConflict(err)) {
               stop();
-              options.onAttemptInactive();
+              options.onAttemptInactive({ code: err.code, details: err.details });
               return;
             }
             // Retry on 429 and 5xx indefinitely while attempt is active; drop non-retryable 4xx.

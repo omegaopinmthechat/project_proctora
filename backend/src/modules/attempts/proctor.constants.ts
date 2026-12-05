@@ -21,6 +21,8 @@ export const PROCTOR_EVENT_TYPES = [
   "fullscreen_unsupported",
   "key_blocked",
   "attempt_resumed",
+  "multi_screen_detected",
+  "devtools_detected",
 ] as const;
 
 export const PROCTOR_MODES = ["fullscreen", "monitor_only"] as const;

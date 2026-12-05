@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 
 export default function Footer() {
   const pathname = usePathname();
-  const isTakingAttempt = /^\/attempts\/[^/]+$/.test(pathname ?? "");
+  const isExamSurface = /^\/(attempts|exam)\/[^/]+$/.test(pathname ?? "");
 
-  if (isTakingAttempt) {
+  if (isExamSurface) {
     return null;
   }
 

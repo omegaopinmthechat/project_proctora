@@ -49,9 +49,9 @@ function buildSettingsPayloadFrom(settings: BuilderSettingsInput): Record<string
       : {}),
     ...(settings.opensAt ? { opensAt: new Date(settings.opensAt).toISOString() } : {}),
     ...(settings.closesAt ? { closesAt: new Date(settings.closesAt).toISOString() } : {}),
-    ...(settings.maxAttempts.trim()
-      ? { maxAttempts: Number(settings.maxAttempts.trim()) }
-      : {}),
+    maxAttempts: settings.maxAttempts.trim()
+      ? Number(settings.maxAttempts.trim())
+      : null,
     shuffleQuestions: settings.shuffleQuestions,
     shuffleOptions: settings.shuffleOptions,
     resultDisplay: settings.resultDisplay,
@@ -60,8 +60,19 @@ function buildSettingsPayloadFrom(settings: BuilderSettingsInput): Record<string
     allowedEmails,
     proctoringEnabled: settings.proctoringEnabled,
     ...(settings.proctoringEnabled
-      ? { maxViolations: Number(settings.maxViolations.trim()) }
-      : {}),
+      ? {
+          maxViolations: Number(settings.maxViolations.trim()),
+          checkMultiScreen: settings.checkMultiScreen,
+          checkVirtualMachine: settings.checkVirtualMachine,
+          requireNewTab: settings.requireNewTab,
+          consoleLockdown: settings.consoleLockdown,
+        }
+      : {
+          checkMultiScreen: false,
+          checkVirtualMachine: false,
+          requireNewTab: false,
+          consoleLockdown: false,
+        }),
   };
 }
 
@@ -139,6 +150,10 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
       allowedEmailsText: "",
       proctoringEnabled: false,
       maxViolations: String(DEFAULT_MAX_VIOLATIONS),
+      checkMultiScreen: false,
+      checkVirtualMachine: false,
+      requireNewTab: false,
+      consoleLockdown: false,
     };
   }
 
@@ -165,7 +180,22 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
       quiz.maxViolations !== null
         ? String(quiz.maxViolations)
         : String(DEFAULT_MAX_VIOLATIONS),
+    checkMultiScreen: Boolean(quiz.proctoringEnabled && quiz.checkMultiScreen),
+    checkVirtualMachine: Boolean(quiz.proctoringEnabled && quiz.checkVirtualMachine),
+    requireNewTab: Boolean(quiz.proctoringEnabled && quiz.requireNewTab),
+    consoleLockdown: Boolean(quiz.proctoringEnabled && quiz.consoleLockdown),
   };
+}
+
+function hasSettingsChanged(a: BuilderSettingsInput, b: BuilderSettingsInput): boolean {
+  return (Object.keys(a) as Array<keyof BuilderSettingsInput>).some((key) => {
+    const valA = a[key];
+    const valB = b[key];
+    if (typeof valA === "string" && typeof valB === "string") {
+      return valA.trim() !== valB.trim();
+    }
+    return valA !== valB;
+  });
 }
 
 function initialQuestionsFromQuiz(quiz?: QuizDetail): BuilderQuestionInput[] {
@@ -194,6 +224,9 @@ export default function QuizBuilder({
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [settings, setSettings] = useState<BuilderSettingsInput>(() =>
+    initialSettingsFromQuiz(initialQuiz),
+  );
+  const [savedSettings, setSavedSettings] = useState<BuilderSettingsInput>(() =>
     initialSettingsFromQuiz(initialQuiz),
   );
   const [questions, setQuestions] = useState<BuilderQuestionInput[]>(() =>
@@ -423,8 +456,15 @@ export default function QuizBuilder({
         revision,
         ...buildSettingsPayload(),
       });
+      const syncedSettings = initialSettingsFromQuiz(updated);
       setRevision(updated.revision);
-      setStatusMessage("Settings saved.");
+      setSettings(syncedSettings);
+      setSavedSettings(syncedSettings);
+      setStatusMessage(
+        initialQuiz.status === "published"
+          ? "Settings saved. Republish from Preview & Publish for takers to receive updated Result Display Policy, timing, or questions."
+          : "Settings saved.",
+      );
     } catch (err) {
       if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
         setRevisionConflict(true);
@@ -565,6 +605,7 @@ export default function QuizBuilder({
   };
 
   const allCurrentIssues = validateQuizBuilder(settings, questions);
+  const settingsChanged = isEditMode && hasSettingsChanged(settings, savedSettings);
 
   return (
     <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
@@ -964,6 +1005,14 @@ export default function QuizBuilder({
                         nextEnabled && !prev.maxViolations.trim()
                           ? String(DEFAULT_MAX_VIOLATIONS)
                           : prev.maxViolations,
+                      ...(!nextEnabled
+                        ? {
+                            checkMultiScreen: false,
+                            checkVirtualMachine: false,
+                            requireNewTab: false,
+                            consoleLockdown: false,
+                          }
+                        : {}),
                     }));
                   }}
                   className="w-4 h-4 accent-[#5003C0]"
@@ -993,12 +1042,90 @@ export default function QuizBuilder({
                     automatically. Updating proctoring takes effect immediately without
                     re-publishing.
                   </p>
+
+                  <div className="pt-3 mt-3 border-t border-on-surface/20 space-y-3">
+                    <p className="font-label-sm uppercase tracking-wider text-on-surface-variant font-bold">
+                      Desktop Enforcement Checks
+                    </p>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        id="quiz-check-multi-screen"
+                        type="checkbox"
+                        checked={settings.checkMultiScreen}
+                        onChange={(e) => updateSettings("checkMultiScreen", e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#5003C0] shrink-0"
+                      />
+                      <span>
+                        <span className="block font-label-md font-semibold text-on-surface">
+                          Check for multiple screens
+                        </span>
+                        <span className="block font-body-sm text-on-surface-variant">
+                          Blocks the exam if a second display is connected. Students must use Chrome or Edge on a laptop or desktop and allow the multiple-screens permission. Not applied on phones or tablets.
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        id="quiz-check-vm"
+                        type="checkbox"
+                        checked={settings.checkVirtualMachine}
+                        onChange={(e) => updateSettings("checkVirtualMachine", e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#5003C0] shrink-0"
+                      />
+                      <span>
+                        <span className="block font-label-md font-semibold text-on-surface">
+                          Check for virtual machines
+                        </span>
+                        <span className="block font-body-sm text-on-surface-variant">
+                          Blocks known virtual machines and flags suspicious devices for you.
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        id="quiz-require-new-tab"
+                        type="checkbox"
+                        checked={settings.requireNewTab}
+                        onChange={(e) => updateSettings("requireNewTab", e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#5003C0] shrink-0"
+                      />
+                      <span>
+                        <span className="block font-label-md font-semibold text-on-surface">
+                          Open the exam in a new tab
+                        </span>
+                        <span className="block font-body-sm text-on-surface-variant">
+                          The exam runs in its own tab, which closes after the result.
+                        </span>
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        id="quiz-console-lockdown"
+                        type="checkbox"
+                        checked={settings.consoleLockdown}
+                        onChange={(e) => updateSettings("consoleLockdown", e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-[#5003C0] shrink-0"
+                      />
+                      <span>
+                        <span className="block font-label-md font-semibold text-on-surface">
+                          Lock down the browser console
+                        </span>
+                        <span className="block font-body-sm text-on-surface-variant">
+                          Makes developer tools hard to use and counts opening them as a violation.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
                 </div>
               )}
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-              {isEditMode && (
+              {isEditMode && settingsChanged && (
                 <button
                   type="button"
                   disabled={saving || settings.timed === null}

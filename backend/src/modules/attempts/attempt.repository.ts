@@ -14,6 +14,13 @@ import {
   QuizValidationError,
   AttemptExpiredError,
   AttemptNotActiveError,
+  AttemptOnAnotherDeviceError,
+  TerminateNotApplicableError,
+  ExamTabRequiredError,
+  AttemptTabReplacedError,
+  ScreenCheckUnavailableError,
+  MultipleScreensError,
+  VirtualMachineDetectedError,
 } from "../quiz/quiz.errors.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import {
@@ -23,6 +30,91 @@ import {
   shouldTerminate,
   type ProctorEventType,
 } from "./proctorRules.js";
+import {
+  classifyVm,
+  effectiveDeviceClass,
+  evaluateScreens,
+  type DeviceClass,
+  type DeviceClassHeadersInput,
+  type VmVerdict,
+} from "./enforcement.rules.js";
+import type { DeviceReportInput } from "./enforcement.schema.js";
+
+export function assertAttemptSession(
+  attempt: { id: string; sessionId: string | null; startedAt: Date; expiresAt: Date | null },
+  sid: string | undefined,
+): void {
+  if (attempt.sessionId !== null && attempt.sessionId !== sid) {
+    throw new AttemptOnAnotherDeviceError({
+      attemptId: attempt.id,
+      startedAt: attempt.startedAt.toISOString(),
+      expiresAt: attempt.expiresAt?.toISOString() ?? null,
+    });
+  }
+}
+
+export function assertExamTab(
+  attempt: { requireNewTab: boolean; activeTabId: string | null },
+  examTabId: string | undefined,
+): void {
+  if (!attempt.requireNewTab) return;
+  if (!examTabId) {
+    throw new ExamTabRequiredError();
+  }
+  if (attempt.activeTabId !== examTabId) {
+    throw new AttemptTabReplacedError();
+  }
+}
+
+export function assertActiveAttemptAccess(
+  attempt: {
+    id: string;
+    sessionId: string | null;
+    startedAt: Date;
+    expiresAt: Date | null;
+    requireNewTab: boolean;
+    activeTabId: string | null;
+  },
+  context: { sid?: string; examTabId?: string },
+): void {
+  if (attempt.sessionId !== null) {
+    if (!context.sid) {
+      throw new UnauthorizedError("Login session expired; please refresh your session");
+    }
+    assertAttemptSession(attempt, context.sid);
+  }
+  assertExamTab(attempt, context.examTabId);
+}
+
+function evaluateDeviceGates(params: {
+  checkMultiScreen: boolean;
+  checkVirtualMachine: boolean;
+  device: DeviceReportInput | undefined;
+}): { vmVerdict: VmVerdict | null; sanitizedReport: Prisma.InputJsonValue | undefined } {
+  if (params.checkMultiScreen) {
+    const screenOutcome = evaluateScreens(params.device?.screens);
+    if (screenOutcome === "multiple") {
+      throw new MultipleScreensError();
+    }
+    if (screenOutcome === "unavailable") {
+      throw new ScreenCheckUnavailableError();
+    }
+  }
+
+  let vmVerdict: VmVerdict | null = null;
+  if (params.checkVirtualMachine) {
+    const vmResult = classifyVm(params.device?.vm);
+    if (vmResult.verdict === "strong") {
+      throw new VirtualMachineDetectedError();
+    }
+    vmVerdict = vmResult.verdict;
+  }
+
+  return {
+    vmVerdict,
+    sanitizedReport: params.device as unknown as Prisma.InputJsonValue | undefined,
+  };
+}
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -41,7 +133,7 @@ async function finalizeAttemptInTx(
     submittedAt: Date;
     score: number;
     maxScore: number;
-    terminationReason?: "proctor_violation_limit" | null;
+    terminationReason?: "proctor_violation_limit" | "terminated_from_other_device" | null;
     proctorFlagged?: boolean;
     answers: Array<{
       questionId: string;
@@ -148,7 +240,16 @@ export class AttemptRepository {
   async startOrResumeAttempt(
     quizId: string,
     userId: string,
-    body: { fullscreenSupported?: boolean; proctoringAcknowledged?: boolean } = {},
+    body: {
+      fullscreenSupported?: boolean;
+      proctoringAcknowledged?: boolean;
+      device?: DeviceReportInput;
+    } = {},
+    context: {
+      sid?: string;
+      examTabId?: string;
+      headers?: DeviceClassHeadersInput;
+    } = {},
   ) {
     const now = new Date();
 
@@ -190,7 +291,14 @@ export class AttemptRepository {
           throw new NotEligibleError();
         }
 
-        // Validate start body against quiz proctoring setting (§5.3)
+        // Validate start body against quiz proctoring & enforcement toggles (§5.3, §4.4)
+        const anyToggleOn =
+          quiz.proctoringEnabled &&
+          (quiz.checkMultiScreen ||
+            quiz.checkVirtualMachine ||
+            quiz.requireNewTab ||
+            quiz.consoleLockdown);
+
         if (quiz.proctoringEnabled) {
           const issues: Array<{ path: string; message: string }> = [];
           if (body.fullscreenSupported === undefined) {
@@ -205,8 +313,24 @@ export class AttemptRepository {
               message: "proctoringAcknowledged must be true for proctored quizzes",
             });
           }
+          if (anyToggleOn && !body.device) {
+            issues.push({
+              path: "device",
+              message: "device is required when enforcement checks are enabled",
+            });
+          }
+          if (!anyToggleOn && body.device !== undefined) {
+            issues.push({
+              path: "device",
+              message: "device must be absent when no enforcement checks are enabled",
+            });
+          }
           if (issues.length > 0) {
             throw new QuizValidationError(issues[0].message, issues);
+          }
+
+          if (!context.sid) {
+            throw new UnauthorizedError("Login session expired; please refresh your session");
           }
         } else {
           const issues: Array<{ path: string; message: string }> = [];
@@ -222,8 +346,57 @@ export class AttemptRepository {
               message: "proctoringAcknowledged must be absent for non-proctored quizzes",
             });
           }
+          if (body.device !== undefined) {
+            issues.push({
+              path: "device",
+              message: "device must be absent for non-proctored quizzes",
+            });
+          }
           if (issues.length > 0) {
             throw new QuizValidationError(issues[0].message, issues);
+          }
+        }
+
+        const resolvedDeviceClass: DeviceClass | null = quiz.proctoringEnabled
+          ? body.device
+            ? effectiveDeviceClass(body.device, context.headers ?? {})
+            : "desktop"
+          : null;
+        const isDesktop = resolvedDeviceClass === "desktop";
+
+        const effCheckMultiScreen = quiz.proctoringEnabled && quiz.checkMultiScreen && isDesktop;
+        const effCheckVirtualMachine =
+          quiz.proctoringEnabled && quiz.checkVirtualMachine && isDesktop;
+        const effRequireNewTab = quiz.proctoringEnabled && quiz.requireNewTab && isDesktop;
+        const effConsoleLockdown = quiz.proctoringEnabled && quiz.consoleLockdown && isDesktop;
+
+        // Enforce nested `screens` / `vm` presence strictly on desktop when required (§5.2)
+        if (body.device) {
+          const nestedIssues: Array<{ path: string; message: string }> = [];
+          if (effCheckMultiScreen && body.device.screens === undefined) {
+            nestedIssues.push({
+              path: "device.screens",
+              message: "device.screens is required when checkMultiScreen is enabled",
+            });
+          } else if (!quiz.checkMultiScreen && body.device.screens !== undefined) {
+            nestedIssues.push({
+              path: "device.screens",
+              message: "device.screens must be absent when checkMultiScreen is disabled",
+            });
+          }
+          if (effCheckVirtualMachine && body.device.vm === undefined) {
+            nestedIssues.push({
+              path: "device.vm",
+              message: "device.vm is required when checkVirtualMachine is enabled",
+            });
+          } else if (!quiz.checkVirtualMachine && body.device.vm !== undefined) {
+            nestedIssues.push({
+              path: "device.vm",
+              message: "device.vm must be absent when checkVirtualMachine is disabled",
+            });
+          }
+          if (nestedIssues.length > 0) {
+            throw new QuizValidationError(nestedIssues[0].message, nestedIssues);
           }
         }
 
@@ -251,9 +424,46 @@ export class AttemptRepository {
               answers,
             });
           } else {
-            // 5. Active, non-expired attempt exists -> resume (HTTP 200)
+            // 5. Active, non-expired attempt exists -> session bind + re-run gates + claim tab
+            if (quiz.proctoringEnabled || activeAttempt.sessionId !== null) {
+              assertAttemptSession(activeAttempt, context.sid);
+            }
+
+            evaluateDeviceGates({
+              checkMultiScreen: activeAttempt.checkMultiScreen,
+              checkVirtualMachine: activeAttempt.checkVirtualMachine,
+              device: body.device,
+            });
+
+            if (activeAttempt.requireNewTab) {
+              if (!context.examTabId) {
+                throw new ExamTabRequiredError();
+              }
+              const updatedAttempt = await tx.attempt.update({
+                where: { id: activeAttempt.id },
+                data: { activeTabId: context.examTabId },
+                include: {
+                  quiz: true,
+                  quizVersion: true,
+                  answers: true,
+                },
+              });
+              return { attempt: updatedAttempt, resumed: true };
+            }
+
             return { attempt: activeAttempt, resumed: true };
           }
+        }
+
+        // 5b/6a. Run screen & VM checks BEFORE consuming any attempt or creating row (§4.4 steps 5-6)
+        const { vmVerdict, sanitizedReport } = evaluateDeviceGates({
+          checkMultiScreen: effCheckMultiScreen,
+          checkVirtualMachine: effCheckVirtualMachine,
+          device: body.device,
+        });
+
+        if (effRequireNewTab && !context.examTabId) {
+          throw new ExamTabRequiredError();
         }
 
         // 6. Check maxAttempts (all existing attempts are now non-in_progress), including AttemptGrant (§5.7)
@@ -323,6 +533,15 @@ export class AttemptRepository {
                 : "monitor_only"
               : null,
             maxViolations: quiz.proctoringEnabled ? quiz.maxViolations : null,
+            sessionId: quiz.proctoringEnabled ? context.sid ?? null : null,
+            deviceClass: resolvedDeviceClass,
+            checkMultiScreen: effCheckMultiScreen,
+            checkVirtualMachine: effCheckVirtualMachine,
+            requireNewTab: effRequireNewTab,
+            consoleLockdown: effConsoleLockdown,
+            vmVerdict,
+            ...(body.device !== undefined ? { deviceReport: sanitizedReport } : {}),
+            activeTabId: effRequireNewTab ? context.examTabId ?? null : null,
           },
           include: {
             quiz: true,
@@ -337,6 +556,18 @@ export class AttemptRepository {
       if (isUniqueViolation(error)) {
         const existing = await this.findActiveAttempt(quizId, userId);
         if (existing) {
+          if (existing.sessionId !== null) {
+            assertAttemptSession(existing, context.sid);
+          }
+          if (existing.requireNewTab) {
+            if (!context.examTabId) throw new ExamTabRequiredError();
+            const claimed = await prisma.attempt.update({
+              where: { id: existing.id },
+              data: { activeTabId: context.examTabId },
+              include: { quiz: true, quizVersion: true, answers: true },
+            });
+            return { attempt: claimed, resumed: true };
+          }
           return { attempt: existing, resumed: true };
         }
       }
@@ -403,7 +634,7 @@ export class AttemptRepository {
       submittedAt: Date;
       score: number;
       maxScore: number;
-      terminationReason?: "proctor_violation_limit" | null;
+      terminationReason?: "proctor_violation_limit" | "terminated_from_other_device" | null;
       proctorFlagged?: boolean;
       answers: Array<{
         questionId: string;
@@ -436,6 +667,87 @@ export class AttemptRepository {
     return { attempts, total };
   }
 
+  async findActiveNewTabAttemptForSession(userId: string, sid: string) {
+    return prisma.attempt.findFirst({
+      where: {
+        userId,
+        sessionId: sid,
+        status: "in_progress",
+        requireNewTab: true,
+      },
+      include: {
+        quiz: { select: { id: true, title: true, shareSlug: true } },
+        quizVersion: true,
+        answers: true,
+      },
+      orderBy: { startedAt: "desc" },
+    });
+  }
+
+  async terminateAttemptFromOtherDevice(attemptId: string, userId: string, sid: string) {
+    return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const now = new Date();
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          quizVersion: true,
+          answers: true,
+        },
+      });
+      if (!attempt) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      if (attempt.status === "in_progress" && attempt.expiresAt && now >= attempt.expiresAt) {
+        const { score, maxScore, answers } = scoreAttemptFromAnswers(
+          attempt.quizVersion,
+          attempt.answers,
+        );
+        await finalizeAttemptInTx(tx, attempt.id, {
+          status: "auto_submitted",
+          submittedAt: attempt.expiresAt,
+          score,
+          maxScore,
+          answers,
+        });
+        throw new AttemptExpiredError();
+      }
+
+      if (attempt.sessionId === null || attempt.sessionId === sid) {
+        throw new TerminateNotApplicableError();
+      }
+
+      if (attempt.status !== "in_progress") {
+        throw new AttemptNotActiveError(
+          attempt.terminationReason ? { terminationReason: attempt.terminationReason } : undefined,
+        );
+      }
+
+      const { score, maxScore, answers } = scoreAttemptFromAnswers(
+        attempt.quizVersion,
+        attempt.answers,
+      );
+      await finalizeAttemptInTx(tx, attempt.id, {
+        status: "auto_submitted",
+        submittedAt: now,
+        score,
+        maxScore,
+        terminationReason: "terminated_from_other_device",
+        proctorFlagged: true,
+        answers,
+      });
+
+      return { terminated: true as const };
+    });
+  }
+
   async recordProctorEvent(
     attemptId: string,
     userId: string,
@@ -445,6 +757,10 @@ export class AttemptRepository {
       detail?: string;
       clientOccurredAt?: Date;
     },
+    context: {
+      sid?: string;
+      examTabId?: string;
+    } = {},
   ) {
     const outcome = await prisma.$transaction(async (tx) => {
       // Lock the attempt row for this user so concurrent reports serialize cleanly (§5.2)
@@ -485,8 +801,10 @@ export class AttemptRepository {
       }
 
       if (attempt.status !== "in_progress") {
-        return { outcome: "not_active" as const };
+        return { outcome: "not_active" as const, terminationReason: attempt.terminationReason };
       }
+
+      assertActiveAttemptAccess(attempt, context);
 
       const isProctored = attempt.proctorMode !== null && attempt.maxViolations !== null;
       if (isProctored && !input.eventId) {
@@ -533,7 +851,11 @@ export class AttemptRepository {
       // 3 & 4. Counting matrix + coalescing window (§4.2, §5.2)
       const detailClass = input.detail ? classifyDetail(input.detail) : null;
       const countable =
-        isProctored && isCountable(attempt.proctorMode!, input.type, detailClass);
+        isProctored &&
+        isCountable(attempt.proctorMode!, input.type, detailClass, {
+          checkMultiScreen: attempt.checkMultiScreen,
+          consoleLockdown: attempt.consoleLockdown,
+        });
       const counted = countable && shouldCount(attempt.lastCountedViolationAt, now);
       const nextViolationCount = counted ? attempt.violationCount + 1 : attempt.violationCount;
 
@@ -604,7 +926,9 @@ export class AttemptRepository {
       throw new AttemptExpiredError();
     }
     if (outcome.outcome === "not_active") {
-      throw new AttemptNotActiveError();
+      throw new AttemptNotActiveError(
+        outcome.terminationReason ? { terminationReason: outcome.terminationReason } : undefined,
+      );
     }
     if (outcome.outcome === "missing_event_id") {
       throw new QuizValidationError("eventId is required for proctored attempts", [

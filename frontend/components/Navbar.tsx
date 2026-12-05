@@ -13,7 +13,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const isAuthPage = pathname === "/auth";
-  const isTakingAttempt = /^\/attempts\/[^/]+$/.test(pathname ?? "");
+  const isExamSurface = /^\/(attempts|exam)\/[^/]+$/.test(pathname ?? "");
   const [checkingSession, setCheckingSession] = useState(true);
   const hasCheckedOnceRef = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -89,7 +89,7 @@ export default function Navbar() {
         : "text-white/90 hover:text-primary-container"
     }`;
 
-  if (isTakingAttempt) {
+  if (isExamSurface) {
     return null;
   }
 

@@ -1,14 +1,17 @@
 import { apiRequest, apiRequestWithMeta, generateIdempotencyKey } from "./api";
 import type {
+  ActiveExamResponse,
   AttemptHistoryItem,
   AttemptResult,
   AuthUser,
   CreatorAttemptDetail,
   CreatorAttemptSummary,
+  DeviceReport,
   GrantAttemptResult,
   PageMeta,
   ProctorEventResponse,
   ProctorEventType,
+  ProctorReviewAction,
   QuizDetail,
   QuizStats,
   QuizStatus,
@@ -237,12 +240,16 @@ export const quizCreatorApi = {
     return apiRequest<CreatorAttemptDetail>(`/api/quizzes/${quizId}/attempts/${attemptId}`);
   },
 
-  reviewProctorAttempt(quizId: string, attemptId: string) {
+  reviewProctorAttempt(
+    quizId: string,
+    attemptId: string,
+    action: ProctorReviewAction = "dismiss_and_grant_attempt",
+  ) {
     return apiRequest<CreatorAttemptDetail>(
       `/api/quizzes/${quizId}/attempts/${attemptId}/proctor-review`,
       {
         method: "POST",
-        body: { action: "dismiss_and_grant_attempt" },
+        body: { action },
       },
     );
   },
@@ -275,11 +282,26 @@ export const quizTakerApi = {
   },
   startAttempt(
     quizId: string,
-    body?: { fullscreenSupported: boolean; proctoringAcknowledged: boolean },
+    body?: {
+      fullscreenSupported: boolean;
+      proctoringAcknowledged: boolean;
+      device?: DeviceReport;
+    },
   ) {
     return apiRequest<TakerAttempt>(`/api/quizzes/${quizId}/attempts`, {
       method: "POST",
       ...(body !== undefined ? { body } : {}),
+    });
+  },
+  getActiveAttempt(skipAuthRedirect = false) {
+    return apiRequest<ActiveExamResponse>("/api/attempts/active", {
+      skipAuthRedirect,
+    });
+  },
+  terminateAttempt(attemptId: string) {
+    return apiRequest<{ terminated: boolean }>(`/api/attempts/${attemptId}/terminate`, {
+      method: "POST",
+      body: {},
     });
   },
   getAttempt(attemptId: string) {

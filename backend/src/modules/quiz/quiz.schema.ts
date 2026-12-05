@@ -96,7 +96,7 @@ const SettingsBase = z
     durationSeconds: z.number().int().optional(),
     opensAt: z.iso.datetime().optional(),
     closesAt: z.iso.datetime().optional(),
-    maxAttempts: z.number().int().min(1).optional(),
+    maxAttempts: z.number().int().min(1).nullable().optional(),
     shuffleQuestions: z.boolean().optional(),
     shuffleOptions: z.boolean().optional(),
     resultDisplay: z.enum(["score_and_answers", "score_only"]).optional(),
@@ -105,6 +105,10 @@ const SettingsBase = z
     allowedEmails: z.array(z.email()).optional(),
     proctoringEnabled: z.boolean().optional(),
     maxViolations: z.number().int().optional(),
+    checkMultiScreen: z.boolean().optional(),
+    checkVirtualMachine: z.boolean().optional(),
+    requireNewTab: z.boolean().optional(),
+    consoleLockdown: z.boolean().optional(),
   })
   .strict();
 

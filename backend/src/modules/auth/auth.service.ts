@@ -106,9 +106,9 @@ function parseUserAgent(ua: string | undefined): {
   return { browser, device };
 }
 
-/** Sign a short-lived access JWT. */
-function signAccessToken(userId: string, email: string): string {
-  const payload: AccessTokenPayload = { sub: userId, email };
+/** Sign a short-lived access JWT bound to the owning login session (`sid`). */
+function signAccessToken(userId: string, email: string, sid: string): string {
+  const payload: AccessTokenPayload = { sub: userId, email, sid };
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
     expiresIn: env.JWT_ACCESS_EXPIRES_IN,
     algorithm: "HS256",
@@ -117,13 +117,21 @@ function signAccessToken(userId: string, email: string): string {
   } as jwt.SignOptions);
 }
 
-/** Sign a long-lived refresh JWT and persist the token hash to the DB. */
-async function issueRefreshToken(userId: string): Promise<string> {
+/** Issue a long-lived refresh token bound to `sessionId` and persist its hash to the DB. */
+async function issueRefreshToken(userId: string, sessionId: string): Promise<string> {
   const raw = randomUUID(); // cryptographically secure raw value
   const expiresAt = new Date(Date.now() + parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
 
-  await authRepo.createRefreshToken({ rawToken: raw, userId, expiresAt });
+  await authRepo.createRefreshToken({ rawToken: raw, userId, sessionId, expiresAt });
   return raw;
+}
+
+/** Mint a new login session (`sid`) + access/refresh token pair for interactive sign-ins. */
+async function issueSessionTokens(userId: string, email: string): Promise<AuthTokens> {
+  const sid = randomUUID();
+  const accessToken = signAccessToken(userId, email, sid);
+  const refreshToken = await issueRefreshToken(userId, sid);
+  return { accessToken, refreshToken };
 }
 
 /**
@@ -323,8 +331,7 @@ export async function login(params: {
     firstLoginDevice: device,
   });
 
-  const accessToken = signAccessToken(user.id, user.email);
-  const refreshToken = await issueRefreshToken(user.id);
+  const tokens = await issueSessionTokens(user.id, user.email);
 
   logger.info(
     { userId: redactId(user.id), provider: "email" },
@@ -332,7 +339,7 @@ export async function login(params: {
   );
 
   const fresh = await authRepo.findUserById(user.id);
-  return { user: toAuthUser(fresh ?? user), tokens: { accessToken, refreshToken } };
+  return { user: toAuthUser(fresh ?? user), tokens };
 }
 
 /**
@@ -381,8 +388,7 @@ export async function verifyCode(params: {
     firstLoginDevice: device,
   });
 
-  const accessToken = signAccessToken(user.id, user.email);
-  const refreshToken = await issueRefreshToken(user.id);
+  const tokens = await issueSessionTokens(user.id, user.email);
 
   logger.info(
     { userId: redactId(user.id), provider: "email" },
@@ -390,7 +396,7 @@ export async function verifyCode(params: {
   );
 
   const fresh = await authRepo.findUserById(user.id);
-  return { user: toAuthUser(fresh ?? user), tokens: { accessToken, refreshToken } };
+  return { user: toAuthUser(fresh ?? user), tokens };
 }
 
 /**
@@ -495,8 +501,7 @@ export async function googleOAuth(params: {
     firstLoginDevice: device,
   });
 
-  const accessToken = signAccessToken(user.id, user.email);
-  const refreshToken = await issueRefreshToken(user.id);
+  const tokens = await issueSessionTokens(user.id, user.email);
 
   logger.info(
     { userId: redactId(user.id), provider: "google" },
@@ -504,7 +509,7 @@ export async function googleOAuth(params: {
   );
 
   const fresh = await authRepo.findUserById(user.id);
-  return { user: toAuthUser(fresh ?? user), tokens: { accessToken, refreshToken } };
+  return { user: toAuthUser(fresh ?? user), tokens };
 }
 
 /**
@@ -531,7 +536,12 @@ export async function refreshTokens(params: {
   const newRaw = randomUUID();
   const expiresAt = new Date(Date.now() + parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
   const issueFresh = () =>
-    authRepo.createRefreshToken({ rawToken: newRaw, userId: user.id, expiresAt });
+    authRepo.createRefreshToken({
+      rawToken: newRaw,
+      userId: user.id,
+      sessionId: record.sessionId,
+      expiresAt,
+    });
 
   if (record.revokedAt) {
     const rotatedRecently =
@@ -546,13 +556,14 @@ export async function refreshTokens(params: {
       oldTokenId: record.id,
       newRawToken: newRaw,
       userId: user.id,
+      sessionId: record.sessionId,
       expiresAt,
     }))
   ) {
     await issueFresh();
   }
 
-  const accessToken = signAccessToken(user.id, user.email);
+  const accessToken = signAccessToken(user.id, user.email, record.sessionId);
 
   logger.info({ userId: redactId(user.id) }, "auth: tokens rotated");
   return { user: toAuthUser(user), tokens: { accessToken, refreshToken: newRaw } };

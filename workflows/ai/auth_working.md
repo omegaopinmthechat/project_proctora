@@ -10,13 +10,13 @@ Proctora uses a **hybrid stateful-refresh + stateless-access JWT architecture**:
 
 1. **Short-lived Access Token (JWT, stateless, in-memory only):**
    - Signed with pinned `algorithm: "HS256"`, `issuer: "proctora"` (`JWT_ISSUER`), and `audience: "proctora-web"` (`JWT_AUDIENCE`) using `env.JWT_ACCESS_SECRET` (default TTL `15m`). Verified with `algorithms: ["HS256"]` and matching issuer/audience.
-   - Payload holds `{ sub: userId, email }`.
+   - Payload holds `{ sub: userId, email }` *(amended: gains `sid: string` login-session claim — see `PROCTOR_ENFORCEMENT_SPEC.md` §4.3)*.
    - Held **strictly in JavaScript module memory** (`frontend/lib/auth.ts`) — never persisted to `localStorage`, `sessionStorage`, or JS-readable cookies.
 
 2. **Long-lived Refresh Token (opaque UUID v4, HttpOnly cookie + DB hash + rotation grace):**
    - Generated with `crypto.randomUUID()`, hashed with **SHA-256** (`hashToken`), and stored in Postgres (`RefreshToken` table, default TTL `7d`).
    - Sent to the browser as a host-only `HttpOnly` cookie named `refresh_token` (`path: "/api/auth"`).
-   - **Race-safe conditional rotation:** `POST /api/auth/refresh` atomically revokes the presented token (`revokedAt = now()`) via conditional `updateMany({ where: { id, revokedAt: null } })` inside `rotateRefreshToken` and records `replacedByTokenId` pointing to the replacement token.
+   - **Race-safe conditional rotation:** `POST /api/auth/refresh` atomically revokes the presented token (`revokedAt = now()`) via conditional `updateMany({ where: { id, revokedAt: null } })` inside `rotateRefreshToken` and records `replacedByTokenId` pointing to the replacement token. *(Amended: `RefreshToken.sessionId` is created on login/verify/Google and carried through every rotation and grace re-issue — see `PROCTOR_ENFORCEMENT_SPEC.md` §4.3.)*
    - **15 s Rotation-Reuse Grace Window (`REFRESH_REUSE_GRACE_MS = 15_000`):** A token revoked **by rotation** (`replacedByTokenId != null`) within 15 seconds (or a concurrent race loser) is re-answered once per request with fresh tokens. Expired rows, missing tokens, deleted users, and logout/reset-revoked tokens (`replacedByTokenId == null`) always return `401` immediately. `/api/auth/refresh` **never** clears cookies on failure.
 
 3. **Client-Side Single-Flight, Cross-Tab Serialized Refresh (`frontend/lib/api.ts`):**

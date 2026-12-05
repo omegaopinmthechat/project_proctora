@@ -25,6 +25,7 @@ export interface AuthUser {
 export interface AccessTokenPayload {
   sub: string; // user id
   email: string;
+  sid?: string; // login-session id (always set on new tokens; absent on pre-EN2 JWTs)
   iat?: number;
   exp?: number;
 }

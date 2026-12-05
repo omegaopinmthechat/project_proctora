@@ -82,6 +82,8 @@ enum ProctorEventType {
   fullscreen_unsupported
   key_blocked
   attempt_resumed
+  multi_screen_detected
+  devtools_detected
 }
 
 enum ProctorMode {
@@ -91,6 +93,18 @@ enum ProctorMode {
 
 enum TerminationReason {
   proctor_violation_limit
+  terminated_from_other_device
+}
+
+enum DeviceClass {
+  desktop
+  mobile_tablet
+}
+
+enum VmVerdict {
+  clear
+  weak
+  unknown
 }
 
 // ---------------------------------------------------------------------------
@@ -141,6 +155,7 @@ model RefreshToken {
   id                String    @id @default(uuid())
   tokenHash         String    @unique
   userId            String
+  sessionId         String
   expiresAt         DateTime
   createdAt         DateTime  @default(now())
   revokedAt         DateTime?
@@ -240,6 +255,10 @@ model Quiz {
   currentVersionNumber Int?
   proctoringEnabled    Boolean       @default(false)
   maxViolations        Int?
+  checkMultiScreen     Boolean       @default(false)
+  checkVirtualMachine  Boolean       @default(false)
+  requireNewTab        Boolean       @default(false)
+  consoleLockdown      Boolean       @default(false)
   deleted              Boolean       @default(false)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
@@ -305,6 +324,16 @@ model Attempt {
   terminationReason      TerminationReason?
   proctorFlagged         Boolean            @default(false)
   flagDismissedAt        DateTime?
+  sessionId              String?
+  deviceClass            DeviceClass?
+  checkMultiScreen       Boolean            @default(false)
+  checkVirtualMachine    Boolean            @default(false)
+  requireNewTab          Boolean            @default(false)
+  consoleLockdown        Boolean            @default(false)
+  vmVerdict              VmVerdict?
+  deviceReport           Json?
+  activeTabId            String?
+  flagsReviewedAt        DateTime?
 
   answers AttemptAnswer[]
   events  ProctorEvent[]

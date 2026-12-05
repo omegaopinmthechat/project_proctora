@@ -96,7 +96,7 @@
 | D21 | **Lazy** auto-submit on expiry (no cron, no timers). |
 | D22 | After submit the taker sees **score and correct answers immediately** (policy setting per O4). |
 | D23 | Creator analytics: **attempt list and scores** + **per-question stats**. |
-| D24 | An unsubmitted attempt **can be resumed** after refresh. |
+| D24 | An unsubmitted attempt **can be resumed** after refresh. *(Amended: a **proctored** attempt resumes only from the login session that started it; non-proctored attempts are unchanged — see `PROCTOR_ENFORCEMENT_SPEC.md` D28 / §4.3.)* |
 | D25 | Route paths are fixed by §5 of this file (user deferred to the AI/workspace). |
 | D26 | Future AI will use **separate AI endpoints**. **None are built now** (D36 wins for this release). |
 | D27 | Pagination: user said "assume" → **page-based, default `pageSize` 20, max 100**. |
@@ -660,7 +660,7 @@ the same color-shift pattern as the existing "Notify me" button.
 - Autosave on each option change (debounced ≤ 300 ms, last write wins per question), with a
   per-question "saved / saving / failed — retry" indicator.
 - Submit button → confirm dialog showing unanswered count → `submit`.
-- Proctor events: see `PROCTOR_SPEC.md` §6 (fullscreen enforcement, warning overlay, server-authoritative counting & termination; never auto-submit from the client alone).
+- Proctor events: see `PROCTOR_SPEC.md` §6 (fullscreen enforcement, warning overlay, server-authoritative counting & termination; never auto-submit from the client alone). *(Amended for new-tab proctored exams: the taking UI renders inside `/exam/[slug]`, not `/attempts/[id]` — see `PROCTOR_ENFORCEMENT_SPEC.md` §6.3.)*
 - Refresh/reopen while `in_progress` restores state from `GET /api/attempts/:id`.
 - Keyboard-operable options, `aria-live` timer announcements at 5 min / 1 min / 10 s (timed
   quizzes only).

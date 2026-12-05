@@ -383,12 +383,14 @@ export async function recordLogin(
 export async function createRefreshToken(params: {
   rawToken: string;
   userId: string;
+  sessionId: string;
   expiresAt: Date;
 }): Promise<RefreshToken> {
   return prisma.refreshToken.create({
     data: {
       tokenHash: hashToken(params.rawToken),
       userId: params.userId,
+      sessionId: params.sessionId,
       expiresAt: params.expiresAt,
     },
   });
@@ -438,6 +440,7 @@ export async function rotateRefreshToken(params: {
   oldTokenId: string;
   newRawToken: string;
   userId: string;
+  sessionId: string;
   expiresAt: Date;
 }): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
@@ -451,6 +454,7 @@ export async function rotateRefreshToken(params: {
       data: {
         tokenHash: hashToken(params.newRawToken),
         userId: params.userId,
+        sessionId: params.sessionId,
         expiresAt: params.expiresAt,
       },
     });

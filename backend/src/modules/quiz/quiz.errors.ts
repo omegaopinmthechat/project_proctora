@@ -55,8 +55,76 @@ export class MaxAttemptsReachedError extends AppError {
 }
 
 export class AttemptNotActiveError extends AppError {
+  constructor(details?: { terminationReason?: string | null }) {
+    super(
+      "Attempt is not in progress",
+      409,
+      "ATTEMPT_NOT_ACTIVE",
+      details && details.terminationReason !== undefined ? details : undefined,
+    );
+  }
+}
+
+export class AttemptOnAnotherDeviceError extends AppError {
+  constructor(details: {
+    attemptId: string;
+    startedAt: string;
+    expiresAt: string | null;
+  }) {
+    super(
+      "You have an ongoing attempt on another device",
+      409,
+      "ATTEMPT_ON_ANOTHER_DEVICE",
+      details,
+    );
+  }
+}
+
+export class TerminateNotApplicableError extends AppError {
   constructor() {
-    super("Attempt is not in progress", 409, "ATTEMPT_NOT_ACTIVE");
+    super(
+      "Terminate is only allowed from another login session",
+      409,
+      "TERMINATE_NOT_APPLICABLE",
+    );
+  }
+}
+
+export class ExamTabRequiredError extends AppError {
+  constructor() {
+    super("Open this exam from the quiz page", 409, "EXAM_TAB_REQUIRED");
+  }
+}
+
+export class AttemptTabReplacedError extends AppError {
+  constructor() {
+    super("This exam was opened in another tab", 409, "ATTEMPT_TAB_REPLACED");
+  }
+}
+
+export class ScreenCheckUnavailableError extends AppError {
+  constructor() {
+    super(
+      "We couldn't verify your screens",
+      409,
+      "SCREEN_CHECK_UNAVAILABLE",
+    );
+  }
+}
+
+export class MultipleScreensError extends AppError {
+  constructor() {
+    super("More than one screen is connected", 409, "MULTIPLE_SCREENS");
+  }
+}
+
+export class VirtualMachineDetectedError extends AppError {
+  constructor() {
+    super(
+      "This quiz can't be taken in a virtual machine",
+      409,
+      "VIRTUAL_MACHINE_DETECTED",
+    );
   }
 }
 

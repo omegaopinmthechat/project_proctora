@@ -1,11 +1,14 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { consentApi } from "../lib/quizApi";
 
 type ConsentStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "PARTIAL";
 
 export default function CookieBanner() {
+  const pathname = usePathname();
+  const isExamSurface = /^\/(attempts|exam)\/[^/]+$/.test(pathname ?? "");
   const [status, setStatus] = useState<ConsentStatus | null>(null);
   const [showCustomize, setShowCustomize] = useState(false);
   const [preferences, setPreferences] = useState({
@@ -50,8 +53,8 @@ export default function CookieBanner() {
   const handleRejectAll = () => saveConsent({ necessary: true, analytics: false, marketing: false });
   const handleSaveCustom = () => saveConsent(preferences);
 
-  // If status is not PENDING, we don't show the banner
-  if (status !== "PENDING") {
+  // Never show cookie consent banner on dedicated exam or attempt-taking surfaces, or if not PENDING
+  if (isExamSurface || status !== "PENDING") {
     return null;
   }
 

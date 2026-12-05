@@ -17,6 +17,8 @@ import {
   isTokenExpiredOrMissing,
   setAccessToken,
 } from "./auth";
+import { EXAM_TAB_HEADER } from "./enforcement/constants";
+import { getExamTabId } from "./enforcement/examTab";
 import type { PageMeta } from "./types";
 
 // In production, route API requests through the same-origin `/api/*` Next.js
@@ -185,6 +187,10 @@ async function performRequest<T>(
 
   const buildInit = (bearerToken: string | null): RequestInit => {
     const reqHeaders: Record<string, string> = { ...headers };
+    const examTabId = getExamTabId();
+    if (examTabId && !reqHeaders[EXAM_TAB_HEADER]) {
+      reqHeaders[EXAM_TAB_HEADER] = examTabId;
+    }
     if (body !== undefined && !reqHeaders["Content-Type"]) {
       reqHeaders["Content-Type"] = "application/json";
     }

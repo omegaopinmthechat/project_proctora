@@ -9,7 +9,7 @@
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
 >
-> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), and [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes).
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`](../workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md) (proctor enforcement addendum: multi-screen, VM, new-tab, console lockdown, single-device sessions), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), and [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes).
 
 ---
 
@@ -72,11 +72,11 @@ backend/
 ├─ CLAUDE.md                      ← this file (living)
 ├─ .claude/rules/                 ← authoritative ruleset (01–16 + README)
 ├─ prisma/
-│  ├─ schema.prisma               ← models: User, AnonymousVisitor, ConsentRecord, ConsentEvent
+│  ├─ schema.prisma               ← auth/visitor/consent/notifications + quiz & proctor enforcement models
 │  └─ migrations/                 ← COMMITTED (source of truth)
 ├─ prisma.config.ts               ← Prisma 7 config; datasource URL; import "dotenv/config"
 ├─ src/
-│  ├─ app.ts                      ← middleware chain + /api mount + handlers (exports app)
+│  ├─ app.ts                      ← middleware chain (CORS allows X-Exam-Tab) + /api mount + handlers
 │  ├─ server.ts                   ← listen(env.PORT) + graceful shutdown
 │  ├─ config/
 │  │  ├─ env.ts                   ← zod-validated env (fail fast); env, isProduction, isTest
@@ -94,12 +94,17 @@ backend/
 │  ├─ modules/
 │  │  ├─ visitors/                ← routes, controller, service, repository
 │  │  ├─ auth/                    ← routes, controller, service, repository, schema, types,
-│  │  │                             constants, crypto, errors (JWT, OTP HMAC, OAuth CSRF)
+│  │  │                             constants, crypto, errors (JWT + sid, OTP HMAC, OAuth CSRF)
 │  │  ├─ internal/                ← routes, controller, service, repository (daily cron cleanup)
-│  │  └─ consent/                 ← routes, controller, service, repository, schema,
-│  │                                constants, types, reconcile (pure)
+│  │  ├─ consent/                 ← routes, controller, service, repository, schema,
+│  │  │                             constants, types, reconcile (pure)
+│  │  ├─ notifications/           ← launch waitlist email signup
+│  │  ├─ quiz/                    ← routes, controller, service, repository, schema, constants, errors,
+│  │  │                             lifecycle, discovery, analytics, access, order, scoring, snapshot
+│  │  └─ attempts/                ← attempt.{routes,controller,service,repository},
+│  │                                enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
 │  ├─ routes/index.ts             ← /api aggregator (/auth & /internal before visitorMiddleware)
-│  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user)
+│  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user with sid)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
 └─ tests/
    ├─ postman/
@@ -120,7 +125,7 @@ and [`07-consent.md`](.claude/rules/07-consent.md).
   `loginCodeExpiresAt?`, `loginCodeLastSentAt?`, `loginCodeAttempts`, `resetCodeHash?`,
   `resetCodeExpiresAt?`, `resetCodeLastSentAt?`, `resetCodeAttempts`, `deleted`, timestamps.
   Relations: `visitors[]`, `consentRecord?`, `consentEvents[]`, `refreshTokens[]`.
-- **`RefreshToken`** — `id` (uuid PK, `jti`), `tokenHash` `@unique`, `userId` FK, `expiresAt`, `revokedAt?`, `replacedByTokenId?`, `createdAt`.
+- **`RefreshToken`** — `id` (uuid PK, `jti`), `tokenHash` `@unique`, `userId` FK, `sessionId` (stable login-session id `sid` preserved across rotation), `expiresAt`, `revokedAt?`, `replacedByTokenId?`, `createdAt`.
 - **`AnonymousVisitor`** — **`id` (uuid PK) IS the `visitor_id` cookie value**;
   `userId?` (nullable FK, `onDelete: SetNull`); `createdAt`, `updatedAt`,
   `lastSeenAt`; `@@index([userId])`.
@@ -131,8 +136,13 @@ and [`07-consent.md`](.claude/rules/07-consent.md).
 - **`ConsentEvent`** — append-only audit: `id`, `scope`, `visitorId?`, `userId?`,
   `category`, `status` (`granted` | `denied`), `source?`, `policyVersion`, `createdAt`;
   indexed by `[visitorId, category, createdAt]` and `[userId, category, createdAt]`.
+- **`Quiz`** — owner-created assessment: `id`, `ownerId`, `title`, `description?`, `topic?`, `subtopics[]`, `difficulty?`, `status` (`QuizStatus`), `durationSeconds?`, `opensAt?`, `closesAt?`, `maxAttempts?`, `shuffleQuestions`, `shuffleOptions`, `resultDisplay`, `shareSlug` `@unique`, `listedPublicly`, `allowedEmailDomains[]`, `allowedEmails[]`, `revision`, `publishedRevision?`, `currentVersionNumber?`, `proctoringEnabled`, `maxViolations?`, `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`, `deleted`, timestamps.
+- **`Question` & `QuizVersion`** — `Question` (`quizId`, 0-based `position`, `type`, `prompt`, `options` Json, `points`) and immutable `QuizVersion` snapshots (`quizId`, `versionNumber`, `snapshot` Json, `publishedAt`).
+- **`Attempt` & `AttemptAnswer`** — taker attempt state: `id`, `quizId`, `quizVersionId`, `userId`, `attemptNumber`, `status` (`AttemptStatus`), `startedAt`, `expiresAt?`, `submittedAt?`, `score?`, `maxScore?`, `questionOrder` Json, `optionOrders` Json, proctor fields (`proctorMode?`, `maxViolations?`, `violationCount`, `lastCountedViolationAt?`, `terminationReason?`, `proctorFlagged`, `flagDismissedAt?`), enforcement fields (`sessionId?`, `deviceClass?`, `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`, `vmVerdict?`, `deviceReport?`, `activeTabId?`, `flagsReviewedAt?`).
+- **`ProctorEvent` & `AttemptGrant`** — deduplicated (`[attemptId, clientEventId]`) proctoring events (`type`, `detail?`, `counted`, `clientOccurredAt?`, `createdAt`) and creator per-user `extraAttempts` grants (`[quizId, userId]`).
+- **`IdempotencyKey` & `RateLimitBucket`** — persistent idempotency responses and Postgres-backed fixed-window rate-limit counters.
 
-Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`.
+Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`).
 
 ## 6. API reference
 
@@ -160,6 +170,30 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `POST` | `/api/auth/logout` | **none** (cookie-only) | — | `{ ok: true }` (revokes cookie + clears cookies) |
 | `GET` | `/api/auth/me` | **requireAuth** | — | `{ user }` |
 | `GET` | `/api/internal/cleanup` | Bearer `CRON_SECRET` (before visitorMiddleware) | — | `{ deleted: { refreshTokens, idempotencyKeys, rateLimitBuckets } }` |
+| `GET` | `/api/quizzes/public` | **requireAuth** | query filters | public published quiz directory |
+| `GET` | `/api/quizzes/s/:slug` | **requireAuth** | — | taker quiz detail + eligibility + enforcement flags |
+| `POST` / `GET` | `/api/quizzes` | **requireAuth** (`Idempotency-Key` on create) | quiz definition + questions | created quiz / owner quiz list |
+| `GET` / `PATCH` / `DELETE` | `/api/quizzes/:id` | **requireAuth** (owner) | partial quiz settings + enforcement toggles | quiz / updated quiz / soft delete |
+| `POST` / `PATCH` / `DELETE` / `PUT` | `/api/quizzes/:id/questions*` | **requireAuth** (owner) | questions / order | updated questions |
+| `POST` | `/api/quizzes/:id/{publish,unpublish,archive,unarchive}` | **requireAuth** (owner) | — | lifecycle transition |
+| `POST` | `/api/quizzes/:id/attempts` | **requireAuth** (10/min; `X-Exam-Tab` header) | `{ consentGiven, proctorMode?, deviceReport? }` | start or resume attempt + claimed tab |
+| `GET` | `/api/quizzes/:id/attempts` | **requireAuth** (owner) | query filters | creator attempts list with enforcement flags |
+| `GET` | `/api/quizzes/:id/attempts/:attemptId` | **requireAuth** (owner) | — | attempt detail, `vmVerdict`, `deviceReport`, `events` |
+| `POST` | `/api/quizzes/:id/attempts/:attemptId/proctor-review` | **requireAuth** (owner) | `{ action: "dismiss_and_grant" \| "mark_reviewed" }` | dismiss + grant extra attempt or mark reviewed |
+| `POST` | `/api/quizzes/:id/attempts/:attemptId/grant-attempt` | **requireAuth** (owner) | — | grant 1 extra attempt |
+| `GET` | `/api/quizzes/:id/stats` | **requireAuth** (owner) | — | per-version quiz stats |
+| `GET` | `/api/attempts` | **requireAuth** | — | taker's attempts list |
+| `GET` | `/api/attempts/active` | **requireAuth** (`RATE_LIMIT_ACTIVE_EXAM`) | — | `{ attempt: { id, quizId, quizSlug, quizTitle } \| null }` for this `sid` |
+| `GET` | `/api/attempts/:attemptId` | **requireAuth** (`X-Exam-Tab` when `requireNewTab`) | — | active attempt state or finalized redirect marker |
+| `POST` | `/api/attempts/:attemptId/terminate` | **requireAuth** (`10/min/user`, **different** `sid` only) | — | auto-submits as `terminated_from_other_device` |
+| `PUT` | `/api/attempts/:attemptId/answers/:questionId` | **requireAuth** (`120/min`, `X-Exam-Tab`) | `{ selectedOptionIds }` | saved answer (`409` on conflict/end) |
+| `POST` | `/api/attempts/:attemptId/{submit,auto-submit}` | **requireAuth** (`X-Exam-Tab`) | optional `answers` on `auto-submit` | finalized scored result |
+| `POST` | `/api/attempts/:attemptId/events` | **requireAuth** (`120/min`, `X-Exam-Tab`) | `{ type, clientEventId, detail?, clientOccurredAt? }` | `{ counted, violationCount, autoSubmitted }` |
+| `GET` | `/api/attempts/:attemptId/result` | **requireAuth** | — | graded attempt result (`409` while `in_progress`) |
+
+**Security & CORS headers:**
+- Backend CORS (`src/app.ts`) allows `["Content-Type", "Authorization", "Idempotency-Key", "X-Exam-Tab"]` (`EXAM_TAB_HEADER`).
+- Frontend `next.config.ts` sets `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'` on `/exam/:path*` and `/attempts/:path*`.
 
 Effective consent shape: `{ scope, status, preferences, policyVersion, decidedAt }`
 where `status ∈ PENDING | ACCEPTED | REJECTED | PARTIAL`.
@@ -230,6 +264,8 @@ pnpm db:studio           # prisma studio
 7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
 
+> **Living journal note:** API table, directory map, and CORS/headers notes below will be synced on final docs completion (EN14); see `PROCTOR_ENFORCEMENT_SPEC.md` for planned enforcement endpoints, `X-Exam-Tab` header, and security headers.
+
 ## Feature Journal
 
 > Newest first. One entry per feature/fix, recording **what**, **why**, and **the
@@ -244,6 +280,180 @@ pnpm db:studio           # prisma studio
 > **Files:** …
 > **Follow-ups:** …
 > ```
+
+### 2026-12-05 — EN14: Docs sync & final audit (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** docs
+**What & why:** Completed the final documentation sync and verification audit across the proctor enforcement workstream (`15 / 15` modules done) per `PROCTOR_ENFORCEMENT_SPEC.md` §11 & EN14.
+**AI decisions / fixes:**
+- Synced `backend/CLAUDE.md` §4 Directory map, §5 Data model (including `RefreshToken.sessionId`, `Quiz`, `Attempt`, `ProctorEvent`, `AttemptGrant`, and enforcement enums), and §6 API reference (quiz/attempt endpoints, `X-Exam-Tab` CORS header, and Next.js `/exam/*` & `/attempts/*` COOP/CSP/XFO/Referrer headers).
+- Verified backend `tsc --noEmit` (`0`), frontend `tsc --noEmit` (`0`), Postman collection JSON validity, static §11 invariants (no literal `debugger;`, no `fetch(` outside `lib/api.ts`, no cross-tab messaging or WebSockets, no test files added, all `P1–P11` `CONFIRMED`), and targeted ESLint (`0` errors in all EN8–EN13 authored/edited files; only pre-existing `react-hooks/set-state-in-effect` errors on `result/page.tsx:41`, `results/page.tsx:99`, and `QuizTakingWorkspace.tsx:84`).
+- Ticked all 10 `§11` Final Audit Checklist items and marked `EN14` (`15 / 15`) `DONE` in `PROCTOR_ENFORCEMENT_SPEC.md`.
+**Files:** `backend/CLAUDE.md`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`.
+**Follow-ups:** All modules complete; ready for end-to-end manual QA.
+
+### 2026-12-05 — EN13: Creator analytics additions (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Updated the creator quiz results analytics page to surface per-check enforcement flags, `vmVerdict`, formatted `deviceReport`, new proctor event labels, `terminated_from_other_device` status badges, and `"Mark as reviewed"` (`mark_reviewed`) review actions alongside dismiss-and-grant per `PROCTOR_ENFORCEMENT_SPEC.md` §7.4 & EN13.
+**AI decisions / fixes:**
+- Added `FLAG_BADGES` (`vmSuspected`, `multiScreenDetected`, `devtoolsDetected`, `terminatedFromOtherDevice`), per-check badge pills + `"Reviewed"` badge on flagged attempt rows, and formatted `deviceReport` + `vmVerdict` summary card in the attempt detail pane.
+- Added `"Mark as reviewed"` button visible only for flagged, unreviewed attempts and wired 409 error handling (`mark_reviewed` / `dismiss_and_grant_attempt`).
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint on `results/page.tsx` (`0` new errors; 1 pre-existing `react-hooks/set-state-in-effect` error on line 99 `void loadData()`).
+**Files:** `frontend/app/dashboard/quizzes/[id]/results/page.tsx`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Finalized in `EN14`.
+
+### 2026-12-05 — EN12: Taking-page integration (`useEnforcement`, monitors, lockdown & polling) (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Integrated `useEnforcement` into `AttemptTakingClient` (shared by `/attempts/[attemptId]` and `/exam/[slug]`), connecting console lockdown + DevTools open-transition counting + disabled **Continue** overlay, mid-exam false→true screen monitoring, and `ATTEMPT_POLL_MS` server polling per `PROCTOR_ENFORCEMENT_SPEC.md` §6.6.
+**AI decisions / fixes:**
+- Created `frontend/lib/enforcement/useEnforcement.ts` handling standalone lockdown lifecycle, DevTools closed→open transition violations, `startScreenMonitor` transitions, and `ATTEMPT_POLL_MS` status polling (detecting `ATTEMPT_TAB_REPLACED`, `ATTEMPT_ON_ANOTHER_DEVICE`, `EXAM_TAB_REQUIRED`, and `terminated_from_other_device`).
+- Extended `reporter.ts` and `useProctor.ts` (`reportEnforcementViolation`, `onAttemptConflict`) so new violations reuse the exact FIFO reporter/coalescing pipeline and `ProctorOverlay` disables **Continue** while DevTools remains open.
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint (`0` errors across all EN12-authored/modified files; only pre-existing `QuizTakingWorkspace.tsx` line 84 error).
+**Files:** `frontend/lib/enforcement/useEnforcement.ts`, `frontend/lib/proctor/{reporter,useProctor}.ts`, `frontend/components/proctor/ProctorOverlay.tsx`, `frontend/components/quiz/{QuizTakingWorkspace,AttemptTakingClient}.tsx`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN13` (creator analytics additions).
+
+### 2026-12-05 — EN11: Global `ExamLockGuard` & single-device session screens (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Mounted `ExamLockGuard` globally inside `app/layout.tsx` polling `GET /api/attempts/active` every `EXAM_LOCK_POLL_MS` (plus mount & `visibilitychange` → visible) on all non-`/exam*`, non-`/auth*` routes, added single-device terminate dialogs/screens across `/q/[slug]` and `/exam/[slug]`, and updated the taker result page for `terminated_from_other_device` per `PROCTOR_ENFORCEMENT_SPEC.md` §6.4 & §7.4.
+**AI decisions / fixes:**
+- Built `ExamLockGuard.tsx` retaining lock state across transient poll failures (`SessionCheckFailed`/network/5xx), supporting synchronous pop-up relaunch via `openExamTab`, and redirecting via `router.replace("/attempts/<attemptId>/result")` once `active` transitions from non-null to `null` (with no cross-tab messaging).
+- Added `terminated_from_other_device` alert copy on `frontend/app/attempts/[attemptId]/result/page.tsx` and confirm-dialog terminate recovery in `EnforcementStatusScreen.tsx`, `/q/[slug]`, and `/exam/[slug]`.
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint (`0` errors across EN11 files).
+**Files:** `frontend/components/enforcement/ExamLockGuard.tsx`, `frontend/app/layout.tsx`, `frontend/lib/quizApi.ts`, `frontend/app/attempts/[attemptId]/result/page.tsx`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN12` (taking-page integration & `useEnforcement`).
+
+### 2026-12-05 — EN10: Launcher, shared taking workspace & `/exam/[slug]` new-tab exam (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented the synchronous new-tab launcher on `/q/[slug]`, dedicated single-URL exam flow at `/exam/[slug]`, `SetupChecks` pre-start gate, `EnforcementStatusScreen` blocked/close views, `/attempts/[attemptId]` `EXAM_TAB_REQUIRED` guard, and shared `AttemptTakingClient` per `PROCTOR_ENFORCEMENT_SPEC.md` §6.3 & §7.4.
+**AI decisions / fixes:**
+- Created `frontend/lib/enforcement/launcher.ts` (`openExamTab` opening `/exam/<slug>` without `noopener` and setting `w.opener = null`), `EnforcementStatusScreen.tsx`, and `SetupChecks.tsx` (reusing bordered card + pill patterns and calling `requestScreenReport()` strictly from **Check my screens**).
+- Extracted `AttemptTakingClient.tsx` for both `/attempts/[attemptId]` and `/exam/[slug]` (`EXAM_TAB_REQUIRED` guard when a `requireNewTab` attempt is opened directly under `/attempts/[id]`), kept same-tab flows intact for phones/tablets and `newTab`-off quizzes, hid `Navbar`/`Footer` on `/exam/[slug]`, and extended `middleware.ts` matcher to include `/exam/:path*`.
+- Implemented `/exam/[slug]/page.tsx` (`consent` → `setup` → synchronous `requestAppFullscreen()` → `startAttempt` with `device` & `X-Exam-Tab` → inline `taking` → `finished` countdown `EXAM_CLOSE_DELAY_MS` → `window.close()` + `EXAM_CLOSE_FALLBACK_MS` fallback; zero `router.push`).
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint (`0` errors, `0` warnings).
+**Files:** `frontend/lib/enforcement/launcher.ts`, `frontend/components/enforcement/{EnforcementStatusScreen,SetupChecks}.tsx`, `frontend/components/quiz/AttemptTakingClient.tsx`, `frontend/app/{exam/[slug],attempts/[attemptId],q/[slug]}/page.tsx`, `frontend/components/{Navbar,Footer}.tsx`, `frontend/middleware.ts`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN11` (`ExamLockGuard` & single-device screens).
+
+### 2026-12-05 — EN9: Frontend builder toggles, consent disclosure & entry notices (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added the four desktop enforcement toggles in `QuizBuilder.tsx` (with auto-reset to `false` when proctoring is turned off), added §7.4 disclosure lines to `RulesScreen.tsx`, and wired the desktop-only Chrome/Edge notice + `"Open exam in a new tab"` start CTA per `PROCTOR_ENFORCEMENT_SPEC.md` §7.2–§7.4.
+**AI decisions / fixes:**
+- Extended `BuilderSettingsInput` (`quizValidation.ts`) and `QuizBuilder.tsx` create/patch payloads with `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, and `consoleLockdown`, rendered only when `proctoringEnabled` is on and forced to `false` when disabled.
+- Updated `RulesScreen.tsx` using `detectDeviceClass()` via `useSyncExternalStore` so desktop takers see enabled check disclosures, the Chrome/Edge single-screen notice (when `checks.multiScreen`), and `"Open exam in a new tab"` (when `checks.newTab`), while phones/tablets only see the generic single-device session line and keep existing Start/Resume copy.
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint (`0` errors, `0` warnings).
+**Files:** `frontend/lib/quizValidation.ts`, `frontend/components/quiz/QuizBuilder.tsx`, `frontend/components/proctor/RulesScreen.tsx`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN10` (launcher & `/exam/[slug]`).
+
+### 2026-12-05 — EN8: Frontend enforcement core library (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Created the non-UI frontend enforcement core library (`lib/enforcement/*`), wired `X-Exam-Tab` into `lib/api.ts`, added security headers (`COOP`, `Referrer-Policy`, `X-Frame-Options`, `CSP frame-ancestors`) on `/exam/:path*` and `/attempts/:path*` in `next.config.ts`, added production-only inert `__REACT_DEVTOOLS_GLOBAL_HOOK__` initialization in `app/layout.tsx`, and extended `lib/types.ts` + `lib/quizApi.ts` per `PROCTOR_ENFORCEMENT_SPEC.md` §6.1–§6.3, §6.5, and §5.2.
+**AI decisions / fixes:**
+- Consolidated all enforcement timing, noise, regex, and header constants in `frontend/lib/enforcement/constants.ts`.
+- Implemented non-throwing `detectDeviceClass`, `requestScreenReport`, `probeVm`, and false→true `startScreenMonitor` in `device.ts`; in-memory UUID helper in `examTab.ts`; `Function("debugger")` timing/getter probes & loop (zero literal `debugger;`) in `devtools.ts`; `LOCKDOWN_MAX_MESSAGES_PER_SEC`-capped synthetic flooder using captured `orig` console methods in `noise.ts`; and `startConsoleLockdown` (blocking `contextmenu`/`selectstart`/`dragstart` + `userSelect: none`, restoring `console` and styles on `stop()`) in `lockdown.ts`.
+- Verified `tsc --noEmit` (`0` errors), targeted ESLint (`0` errors across all EN8 files; only pre-existing Google font link warnings in `layout.tsx`), and runtime/static checks (`ALL_EN8_ASSERTIONS_PASSED`).
+**Files:** `frontend/lib/enforcement/{constants,examTab,device,devtools,noise,lockdown}.ts`, `frontend/lib/{api,types,quizApi}.ts`, `frontend/next.config.ts`, `frontend/app/layout.tsx`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN9` (Frontend: builder toggles, consent disclosure & entry notices) when user confirms continuing.
+
+### 2026-12-05 — EN7: Creator enforcement flags, deviceReport & mark_reviewed (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Exposed derived enforcement `flags`, `vmVerdict`, `flagsReviewedAt`, owner-only `deviceReport` on creator analytics endpoints, and added `action: "mark_reviewed"` to `POST /api/quizzes/:id/attempts/:attemptId/proctor-review` per `PROCTOR_ENFORCEMENT_SPEC.md` §4.7 & §5.2.
+**AI decisions / fixes:**
+- Extracted `deriveAttemptFlags` in `quiz.analytics.repository.ts` computing `vm_suspected`, `multi_screen`, `devtools`, and `terminated_other_device` on read without storing derived flags.
+- Added `flags`, `vmVerdict`, and `flagsReviewedAt` to `listQuizAttempts` and `getQuizAttemptDetail` in `quiz.analytics.service.ts`, exposing `deviceReport` strictly on creator attempt detail (never in list or taker payloads).
+- Updated `quiz.analytics.controller.ts` to validate with `ExtendedProctorReviewBodySchema` (`dismiss_and_grant_attempt` | `mark_reviewed`), added transactional row-locked `markAttemptFlagsReviewed` (`409 PROCTOR_REVIEW_NOT_APPLICABLE` if unflagged, `409 PROCTOR_REVIEW_ALREADY_DONE` if already reviewed, `404` for non-owners), and kept `dismiss_and_grant_attempt` working for `terminated_from_other_device`.
+- Updated `postman_collection.json` and verified `pnpm typecheck` (`0` errors) + live HTTP/Postgres assertions (`ALL_EN7_ASSERTIONS_PASSED`).
+**Files:** `backend/src/modules/quiz/{quiz.analytics.controller,quiz.analytics.service,quiz.analytics.repository}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN8` (Frontend: enforcement core library) when user confirms continuing.
+
+### 2026-12-05 — EN6: Attempt guards, terminate, active-exam & event counting (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Enforced session binding and `X-Exam-Tab` tab-claim guards across active attempt endpoints, added `GET /api/attempts/active` and `POST /api/attempts/:attemptId/terminate`, enabled counting for `multi_screen_detected` and `devtools_detected`, and configured CORS `allowedHeaders` for `X-Exam-Tab` per `PROCTOR_ENFORCEMENT_SPEC.md` §4.3, §4.5, §4.6, §4.8, and §5.1–§5.3.
+**AI decisions / fixes:**
+- Added `allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", EXAM_TAB_HEADER]` to `cors(...)` in `app.ts`.
+- Added `"multi_screen_detected"` and `"devtools_detected"` to `PROCTOR_EVENT_TYPES` (`proctor.constants.ts`) and updated `isCountable` (`proctorRules.ts`) so each counts iff the attempt's matching enforcement flag (`checkMultiScreen` / `consoleLockdown`) is `true`, reusing `VIOLATION_COALESCE_MS` and `(maxViolations + 1)`th termination.
+- Extracted `assertExamTab` and `assertActiveAttemptAccess` (`attempt.repository.ts`) and enforced them across `getAttempt` (when `in_progress`), `autosaveAnswer`, `submitAttempt`, `autoSubmitWithFinalAnswers`, and `recordProctorEvent`, while keeping finished result reads (`GET /api/attempts/:id/result` and post-finalize `GET /api/attempts/:id`) open to the owner and attaching `details: { terminationReason }` to `ATTEMPT_NOT_ACTIVE`.
+- Registered `GET /api/attempts/active` (`60/min/user`, lazily finalizes expired attempts, precedes `/:attemptId`) and `POST /api/attempts/:attemptId/terminate` (`10/min/user`, cross-session only, `terminated_from_other_device`, `proctorFlagged = true`, scored from saved answers) across `attempt.{routes,controller,service,repository}.ts`.
+- Updated `postman_collection.json` and verified `pnpm typecheck` (`0` errors) + live HTTP/Postgres assertions (`ALL_EN6_ASSERTIONS_PASSED`).
+**Files:** `backend/src/app.ts`, `backend/src/modules/attempts/{proctor.constants,proctorRules,attempt.repository,attempt.service,attempt.controller,attempt.routes}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN7` (Backend: creator flags, device report & review) when user confirms continuing.
+
+### 2026-12-05 — EN5: Backend start/resume enforcement & device gates (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Enforced `device` payload validation, server-side device-class cross-checking (`mobile_tablet` vs `desktop`), multi-screen & VM start/resume gates, session binding (`Attempt.sessionId`), initial `X-Exam-Tab` claiming (`activeTabId`), and `TakerAttempt.enforcement` output per `PROCTOR_ENFORCEMENT_SPEC.md` §4.4, §4.5, and §5.3.
+**AI decisions / fixes:**
+- Added `AttemptOnAnotherDeviceError`, `TerminateNotApplicableError`, `ExamTabRequiredError`, `AttemptTabReplacedError`, `ScreenCheckUnavailableError`, `MultipleScreensError`, and `VirtualMachineDetectedError` (plus optional `{ terminationReason }` details on `AttemptNotActiveError`) in `quiz.errors.ts`.
+- Extended `StartAttemptBodySchema` with optional strict `device: DeviceReportSchema` in `proctor.schema.ts`.
+- Updated `attempt.controller.ts` to validate UUID `X-Exam-Tab` header and pass `sid`, `examTabId`, `userAgent`, and `secChUaMobile` into `attempt.service.ts` / `attempt.repository.ts` (`startOrResumeAttempt`).
+- Enforced `device` presence/absence (`422`), `sid` requirement (`401`) on proctored attempts, P3 desktop vs `mobile_tablet` effective flags, pre-creation P4/P5 device gates (zero attempt creation/count consumed on block), same-session resume re-validation + `activeTabId` claiming, cross-session `ATTEMPT_ON_ANOTHER_DEVICE`, and `buildTakerAttempt` `enforcement` projection without leaking `deviceReport`, `vmVerdict`, or `activeTabId`.
+- Updated `postman_collection.json` and verified `pnpm typecheck` (`0` errors) + live HTTP/Postgres assertions (`ALL_EN5_ASSERTIONS_PASSED`).
+**Files:** `backend/src/modules/quiz/quiz.errors.ts`, `backend/src/modules/attempts/{proctor.schema,attempt.controller,attempt.service,attempt.repository}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN6` (Backend: attempt guards, terminate, active-exam, events) when user confirms continuing.
+
+### 2026-12-05 — EN4: Backend quiz enforcement toggles API (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added the four quiz enforcement booleans (`checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`) to quiz create/patch/get endpoints and added `TakerQuizInfo.checks` per `PROCTOR_ENFORCEMENT_SPEC.md` §5.2.
+**AI decisions / fixes:**
+- Added the four optional booleans to `SettingsBase` in `quiz.schema.ts` (`.strict()`).
+- Updated `resolveProctorSettings` in `quiz.service.ts` to validate toggles against merged state (422 if any toggle is `true` while `proctoringEnabled` is off; auto-resets all four to `false` when disabling proctoring; partial PATCH preserves unspecified toggles and increments `revision` with 409 on stale revision).
+- Updated `quiz.repository.ts` (`CreateQuizData`, `listForOwner`, `getUpdateState`) and `quiz.discovery.{repository,service}.ts` so `TakerQuizInfo.checks` returns `{ multiScreen, virtualMachine, newTab, consoleLockdown }` (all `false` when `!quiz.proctoringEnabled`).
+- Updated `postman_collection.json` (`Enable Quiz Proctoring`, `Get Quiz Info by Slug`) and verified `pnpm typecheck` (`0` errors) + live HTTP/Postgres assertions (`ALL_EN4_ASSERTIONS_PASSED`).
+**Files:** `backend/src/modules/quiz/{quiz.schema,quiz.repository,quiz.service,quiz.discovery.repository,quiz.discovery.service}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN5` (Backend: start/resume enforcement) when user confirms continuing.
+
+### 2026-12-05 — EN3: Backend pure enforcement rules, constants & schemas (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented pure enforcement rules (`effectiveDeviceClass`, `evaluateScreens`, `classifyVm`), single-source constants/patterns, and strict Zod schemas for `device`, terminate body, and extended proctor review body per `PROCTOR_ENFORCEMENT_SPEC.md` §4.2 & §5.2.
+**AI decisions / fixes:**
+- Centralized all patterns, thresholds, header names, and rate limits in `backend/src/modules/attempts/enforcement.constants.ts`.
+- Implemented `effectiveDeviceClass`, `evaluateScreens`, and `classifyVm` in `backend/src/modules/attempts/enforcement.rules.ts` per P3–P5 with zero Express or Prisma imports.
+- Added `.strict()` schemas (`DeviceReportSchema`, `ScreensReportSchema`, `VmReportSchema`, `TerminateAttemptBodySchema`, `ExtendedProctorReviewBodySchema`) in `backend/src/modules/attempts/enforcement.schema.ts` with trimming and capping at `DEVICE_STRING_MAX` (`256`).
+- Verified `pnpm typecheck` (`0` errors) and runtime assertions (`ALL_EN3_ASSERTIONS_PASSED`).
+**Files:** `backend/src/modules/attempts/{enforcement.constants,enforcement.rules,enforcement.schema}.ts`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN4` (Backend: quiz enforcement toggles API) when user confirms continuing.
+
+### 2026-12-05 — EN2: Auth login-session id (`sid`) (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added login-session binding (`sid` JWT claim and `RefreshToken.sessionId` persistence/carry-over) per `PROCTOR_ENFORCEMENT_SPEC.md` §4.3 so proctored attempts can bind to a single login session in `EN5`/`EN6`.
+**AI decisions / fixes:**
+- Extended `Express.User` (`backend/src/types/http.d.ts`) and `AccessTokenPayload` (`auth.types.ts`) with optional `sid?: string`, and updated `jwtResolver` / `requireAuth` (`auth.middleware.ts`) to propagate `sid` onto `req.user` when present while allowing legacy pre-deploy JWTs without `sid` to continue working on non-attempt routes.
+- Updated `auth.repository.ts` (`createRefreshToken`, `rotateRefreshToken`) to require `sessionId: string`, and extracted `issueSessionTokens` in `auth.service.ts` so `login`, `verifyCode`, and `googleOAuth` mint a fresh UUID `sid`, while `refreshTokens` carries `record.sessionId` across both normal rotation and 15 s grace re-issue (`resetPassword` revokes all rows).
+- Updated `postman_collection.json` (`Login`, `Verify Code`, `Refresh Token`) and verified `pnpm typecheck` (`0` errors) plus live Postgres runtime checks (`ALL_EN2_ASSERTIONS_PASSED`).
+**Files:** `backend/src/types/http.d.ts`, `backend/src/middleware/auth.middleware.ts`, `backend/src/modules/auth/{auth.types,auth.repository,auth.service}.ts`, `backend/tests/postman/postman_collection.json`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN3` (Backend pure rules, constants & schemas) when user confirms continuing.
+
+### 2026-12-05 — EN1: Prisma schema & migration (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added Prisma enums/fields and committed migration `20261205073847_proctor_enforcement_schema` per `PROCTOR_ENFORCEMENT_SPEC.md` §4.1 after user confirmed `continue` for `P1–P11` and proceeding atop base trackers.
+**AI decisions / fixes:**
+- Added `DeviceClass` (`desktop`, `mobile_tablet`) and `VmVerdict` (`clear`, `weak`, `unknown`), extended `ProctorEventType` (`multi_screen_detected`, `devtools_detected`) and `TerminationReason` (`terminated_from_other_device`), added `RefreshToken.sessionId`, `Quiz` enforcement toggles (`checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`), and `Attempt` enforcement fields (`sessionId`, `deviceClass`, effective flags, `vmVerdict`, `deviceReport`, `activeTabId`, `flagsReviewedAt`) in `backend/prisma/schema.prisma`.
+- Customized migration `20261205073847_proctor_enforcement_schema/migration.sql` so `RefreshToken.sessionId` is added nullable, backfilled with `id::text`, and then set `NOT NULL`, without referencing any newly added enum values in the same migration.
+- Added temporary optional `sessionId?: string` fallback (`params.sessionId ?? randomUUID()`) in `auth.repository.ts` (`createRefreshToken`, `rotateRefreshToken`) so EN1 compiles cleanly prior to EN2 (`sid` plumbing).
+- Verified `prisma migrate deploy` on both the current Postgres DB (`28/28` `RefreshToken` rows backfilled with `sessionId`) and a temporary empty DB, plus `pnpm db:generate` and `pnpm typecheck` (`0` errors).
+**Files:** `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261205073847_proctor_enforcement_schema/migration.sql`, `backend/src/modules/auth/auth.repository.ts`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `EN2` (Auth: login-session id `sid`) when user confirms continuing.
+
+### 2026-12-05 — EN0: Discovery, baseline & amendments (`PROCTOR_ENFORCEMENT_SPEC.md`)
+
+**Type:** fix
+**What & why:** Executed module `EN0` discovery across backend auth/attempts/types and frontend layouts/proctoring/API layers, ran fresh typecheck and lint baselines, populated `PROCTOR_ENFORCEMENT_SPEC.md` §10, applied cross-spec amendments `A1–A7`, and surfaced incomplete base-tracker items plus open decisions `P1–P11` (and missing check-status-row UI pattern) before implementing `EN1+`.
+**AI decisions / fixes:**
+- Recorded baseline checks: `backend pnpm typecheck` (`0` errors), `frontend tsc --noEmit` (`0` errors), and `frontend pnpm run lint` (`22` pre-existing problems: `16` errors, `6` warnings).
+- Mapped actual codebase facts: no route-group authenticated layout exists (`frontend/app/layout.tsx` is the sole `layout.tsx`, with page-level `<RequireAuth>` wrappers), no multi-step "check status row" UI pattern exists in the UI inventory, and base spec trackers are not yet all marked `DONE` (`quiz_service.md` `4/14`, `PROCTOR_SPEC.md` `11/12` with `P12` `OPEN`, `BULK_IMPORT_SPEC.md` `5/7`, `auth_fix.md` `12/14`).
+- Applied amendments `A1–A7` across `PROCTOR_SPEC.md`, `quiz_service.md`, `auth_working.md`, `auth_fix.md`, and `backend/CLAUDE.md` with explicit pointers to `PROCTOR_ENFORCEMENT_SPEC.md`.
+**Files:** `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `workflows/ai/PROCTOR_SPEC.md`, `workflows/ai/quiz_service.md`, `workflows/ai/auth_working.md`, `workflows/ai/auth_fix.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Stop for user confirmation on base-tracker status (`PROCTOR_SPEC.md` `PM11`/`P12`, `quiz_service.md` `M4–M13`, `BULK_IMPORT_SPEC.md` `BM5–BM6`, `auth_fix.md` `AF7`/`AF13`), missing "check status row" UI design (§0.9), and `PROCTOR_ENFORCEMENT_SPEC.md` open decisions `P1–P11` before starting `EN1`.
 
 ### 2026-12-04 — AF12 & AF13 (Docs Sync): Housekeeping cron + auth docs synchronization (auth fixes)
 

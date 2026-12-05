@@ -6,6 +6,32 @@ import {
   ProctorReviewNotApplicableError,
 } from "./quiz.errors.js";
 
+export type AttemptFlag =
+  | "vm_suspected"
+  | "multi_screen"
+  | "devtools"
+  | "terminated_other_device";
+
+export function deriveAttemptFlags(attempt: {
+  vmVerdict: string | null;
+  terminationReason: string | null;
+  events: Array<{ type: string }>;
+}): AttemptFlag[] {
+  const flags: AttemptFlag[] = [];
+  if (attempt.vmVerdict === "weak" || attempt.vmVerdict === "unknown") {
+    flags.push("vm_suspected");
+  }
+  if (attempt.events.some((e) => e.type === "multi_screen_detected")) {
+    flags.push("multi_screen");
+  }
+  if (attempt.events.some((e) => e.type === "devtools_detected")) {
+    flags.push("devtools");
+  }
+  if (attempt.terminationReason === "terminated_from_other_device") {
+    flags.push("terminated_other_device");
+  }
+  return flags;
+}
 export class QuizAnalyticsRepository {
   async findQuizForOwner(quizId: string, ownerId: string) {
     return prisma.quiz.findFirst({
@@ -56,6 +82,14 @@ export class QuizAnalyticsRepository {
           proctorFlagged: true,
           terminationReason: true,
           flagDismissedAt: true,
+          vmVerdict: true,
+          flagsReviewedAt: true,
+          events: {
+            where: {
+              type: { in: ["multi_screen_detected", "devtools_detected"] },
+            },
+            select: { type: true },
+          },
           user: {
             select: {
               id: true,
@@ -169,6 +203,65 @@ export class QuizAnalyticsRepository {
           update: { extraAttempts: { increment: 1 } },
         });
       }
+    });
+  }
+
+  async markAttemptFlagsReviewed(quizId: string, attemptId: string, ownerId: string) {
+    return prisma.$transaction(async (tx) => {
+      const quiz = await tx.quiz.findFirst({
+        where: { id: quizId, ownerId, deleted: false },
+        select: { id: true },
+      });
+      if (!quiz) {
+        throw new NotFoundError("Quiz not found");
+      }
+
+      const locked = await tx.$queryRaw<
+        Array<{
+          id: string;
+          vmVerdict: string | null;
+          terminationReason: string | null;
+          flagsReviewedAt: Date | null;
+        }>
+      >`
+        SELECT
+          id,
+          "vmVerdict"::text AS "vmVerdict",
+          "terminationReason"::text AS "terminationReason",
+          "flagsReviewedAt"
+        FROM "Attempt"
+        WHERE id = ${attemptId} AND "quizId" = ${quizId}
+        FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const target = locked[0];
+      const enforcementEvents = await tx.proctorEvent.findMany({
+        where: {
+          attemptId,
+          type: { in: ["multi_screen_detected", "devtools_detected"] },
+        },
+        select: { type: true },
+      });
+
+      const flags = deriveAttemptFlags({
+        vmVerdict: target.vmVerdict,
+        terminationReason: target.terminationReason,
+        events: enforcementEvents,
+      });
+      if (flags.length === 0) {
+        throw new ProctorReviewNotApplicableError();
+      }
+      if (target.flagsReviewedAt !== null) {
+        throw new ProctorReviewAlreadyDoneError();
+      }
+
+      await tx.attempt.update({
+        where: { id: attemptId },
+        data: { flagsReviewedAt: new Date() },
+      });
     });
   }
 

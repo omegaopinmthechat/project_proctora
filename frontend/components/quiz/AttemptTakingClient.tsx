@@ -1,0 +1,483 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import DoodleBackground from "../ui/DoodleBackground";
+import QuizTakingWorkspace from "./QuizTakingWorkspace";
+import TerminatedScreen from "../proctor/TerminatedScreen";
+import EnforcementStatusScreen, {
+  type EnforcementScreenKind,
+} from "../enforcement/EnforcementStatusScreen";
+import { ErrorState, LoadingState } from "../ui/StateViews";
+import { ApiError } from "../../lib/api";
+import { authApi, quizTakerApi } from "../../lib/quizApi";
+import { useEnforcement } from "../../lib/enforcement/useEnforcement";
+import { useProctor } from "../../lib/proctor/useProctor";
+import { useAutosave } from "../../lib/useAutosave";
+import { useServerTimer } from "../../lib/useServerTimer";
+import type { ProctorEventType, TakerAttempt } from "../../lib/types";
+
+function isTakerAttempt(data: unknown): data is TakerAttempt {
+  return Boolean(
+    data && typeof data === "object" && (data as TakerAttempt).status === "in_progress",
+  );
+}
+
+interface AttemptTakingClientProps {
+  /** Provided on `/attempts/[attemptId]` when loading an attempt by URL id. */
+  attemptId?: string;
+  /** Provided on `/exam/[slug]` once `/attempts` creates/resumes an attempt inline. */
+  initialAttempt?: TakerAttempt | null;
+  /** Optional quiz slug (used on `/exam/[slug]` and for "Go to quiz page" link). */
+  quizSlug?: string | null;
+  /** `"exam_tab"` keeps the URL unchanged and notifies `onAttemptFinished` rather than pushing `/result`. */
+  modeVariant?: "standalone" | "exam_tab";
+  /** Optional external DevTools-open lock (wired in EN12 to disable Continue in overlay). */
+  devToolsOpen?: boolean;
+  onAttemptFinished?: (
+    attemptId: string,
+    outcome: "submitted" | "terminated" | "ended_elsewhere",
+  ) => void;
+  onEnforcementError?: (kind: EnforcementScreenKind) => void;
+}
+
+export default function AttemptTakingClient({
+  attemptId: propAttemptId,
+  initialAttempt = null,
+  quizSlug = null,
+  modeVariant = "standalone",
+  devToolsOpen: externalDevToolsOpen,
+  onAttemptFinished,
+  onEnforcementError,
+}: AttemptTakingClientProps) {
+  const router = useRouter();
+
+  const [attempt, setAttempt] = useState<TakerAttempt | null>(initialAttempt);
+  const [candidateHandle, setCandidateHandle] = useState("Candidate");
+  const [state, setState] = useState<"loading" | "error" | "blocked" | "ready">(
+    initialAttempt ? "ready" : "loading",
+  );
+  const [blockedKind, setBlockedKind] = useState<EnforcementScreenKind>("EXAM_TAB_REQUIRED");
+  const [resolvedSlug, setResolvedSlug] = useState<string | null>(quizSlug);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [submitSaveError, setSubmitSaveError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [timeoutPending, setTimeoutPending] = useState(false);
+
+  const activeAttemptId = attempt?.attemptId ?? propAttemptId ?? "";
+
+  const handleFinish = useCallback(
+    (outcome: "submitted" | "terminated" | "ended_elsewhere" = "submitted") => {
+      if (modeVariant === "exam_tab" && onAttemptFinished) {
+        onAttemptFinished(activeAttemptId, outcome);
+        return;
+      }
+      if (activeAttemptId) {
+        router.replace(`/attempts/${activeAttemptId}/result`);
+      }
+    },
+    [activeAttemptId, modeVariant, onAttemptFinished, router],
+  );
+
+  const handleApiConflict = useCallback(
+    (err: unknown): boolean => {
+      if (!(err instanceof ApiError)) return false;
+      if (err.code === "ATTEMPT_TAB_REPLACED") {
+        if (onEnforcementError) {
+          onEnforcementError("ATTEMPT_TAB_REPLACED");
+        } else {
+          setBlockedKind("ATTEMPT_TAB_REPLACED");
+          setState("blocked");
+        }
+        return true;
+      }
+      if (err.code === "ATTEMPT_ON_ANOTHER_DEVICE") {
+        if (onEnforcementError) {
+          onEnforcementError("ATTEMPT_ON_ANOTHER_DEVICE");
+        } else {
+          setBlockedKind("ATTEMPT_ON_ANOTHER_DEVICE");
+          setState("blocked");
+        }
+        return true;
+      }
+      if (err.code === "EXAM_TAB_REQUIRED") {
+        if (onEnforcementError) {
+          onEnforcementError("EXAM_TAB_REQUIRED");
+        } else {
+          setBlockedKind("EXAM_TAB_REQUIRED");
+          setState("blocked");
+        }
+        return true;
+      }
+      if (err.code === "ATTEMPT_NOT_ACTIVE") {
+        const reason = (err.details as { terminationReason?: string } | undefined)?.terminationReason;
+        if (reason === "terminated_from_other_device") {
+          handleFinish("ended_elsewhere");
+          return true;
+        }
+      }
+      return false;
+    },
+    [handleFinish, onEnforcementError],
+  );
+
+  const loadAttempt = useCallback(async () => {
+    if (!propAttemptId || initialAttempt) return;
+    setErrorMsg("");
+    try {
+      const data = await quizTakerApi.getAttempt(propAttemptId);
+      if (!isTakerAttempt(data)) {
+        if (data.terminationReason === "terminated_from_other_device") {
+          handleFinish("ended_elsewhere");
+          return;
+        }
+        handleFinish("submitted");
+        return;
+      }
+      if (modeVariant === "standalone" && data.enforcement?.requireNewTab) {
+        try {
+          const activeRes = await quizTakerApi.getActiveAttempt();
+          if (activeRes.active?.quizSlug) {
+            setResolvedSlug(activeRes.active.quizSlug);
+          }
+        } catch {
+          // Best-effort lookup for direct quiz link.
+        }
+        setBlockedKind("EXAM_TAB_REQUIRED");
+        setState("blocked");
+        return;
+      }
+      setAttempt(data);
+      setState("ready");
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "EXAM_TAB_REQUIRED" && modeVariant === "standalone") {
+        try {
+          const activeRes = await quizTakerApi.getActiveAttempt();
+          if (activeRes.active?.quizSlug) {
+            setResolvedSlug(activeRes.active.quizSlug);
+          }
+        } catch {
+          // Best-effort lookup for direct quiz link.
+        }
+        setBlockedKind("EXAM_TAB_REQUIRED");
+        setState("blocked");
+        return;
+      }
+      if (handleApiConflict(err)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to load attempt.");
+      setState("error");
+    }
+  }, [handleApiConflict, handleFinish, initialAttempt, modeVariant, propAttemptId]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      if (!initialAttempt && propAttemptId) {
+        void loadAttempt();
+      }
+      authApi
+        .me(true)
+        .then((res) => {
+          if (active && res?.user?.username) {
+            setCandidateHandle(`@${res.user.username.split(" ")[0].toLowerCase()}`);
+          }
+        })
+        .catch(() => {});
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [initialAttempt, loadAttempt, propAttemptId]);
+
+  const handleConflictScreen = useCallback(
+    (kind: EnforcementScreenKind) => {
+      if (onEnforcementError) {
+        onEnforcementError(kind);
+        return;
+      }
+      setBlockedKind(kind);
+      setState("blocked");
+    },
+    [onEnforcementError],
+  );
+
+  const proctor = useProctor({
+    attempt,
+    onAttemptFinalized: useCallback(() => {
+      handleFinish("submitted");
+    }, [handleFinish]),
+    onAttemptConflict: useCallback(
+      (code: string, details?: unknown) => {
+        if (code === "ATTEMPT_TAB_REPLACED") {
+          handleConflictScreen("ATTEMPT_TAB_REPLACED");
+          return;
+        }
+        if (code === "ATTEMPT_ON_ANOTHER_DEVICE") {
+          handleConflictScreen("ATTEMPT_ON_ANOTHER_DEVICE");
+          return;
+        }
+        if (code === "EXAM_TAB_REQUIRED") {
+          handleConflictScreen("EXAM_TAB_REQUIRED");
+          return;
+        }
+        const reason = (details as { terminationReason?: string } | undefined)
+          ?.terminationReason;
+        if (reason === "terminated_from_other_device") {
+          handleFinish("ended_elsewhere");
+          return;
+        }
+        handleFinish("submitted");
+      },
+      [handleConflictScreen, handleFinish],
+    ),
+  });
+
+  const releaseProctorAndScreen = useCallback(
+    (kind: EnforcementScreenKind) => {
+      void proctor.releaseForFinish();
+      handleConflictScreen(kind);
+    },
+    [handleConflictScreen, proctor],
+  );
+
+  const enforcement = useEnforcement({
+    attempt: state === "ready" ? attempt : null,
+    modeVariant,
+    externalDevToolsOpen,
+    onViolation: useCallback(
+      (type) => {
+        proctor.reportEnforcementViolation(type);
+      },
+      [proctor],
+    ),
+    onConflictScreen: useCallback(
+      (kind) => {
+        releaseProctorAndScreen(kind);
+      },
+      [releaseProctorAndScreen],
+    ),
+    onEndedElsewhere: useCallback(() => {
+      void proctor.releaseForFinish();
+      handleFinish("ended_elsewhere");
+    }, [handleFinish, proctor]),
+    onFinalized: useCallback(() => {
+      void proctor.releaseForFinish();
+      handleFinish("submitted");
+    }, [handleFinish, proctor]),
+  });
+
+  // Notify exam_tab container immediately when proctor violation limit terminates the attempt
+  useEffect(() => {
+    if (modeVariant === "exam_tab" && proctor.uiState === "terminated") {
+      const timer = window.setTimeout(() => {
+        onAttemptFinished?.(activeAttemptId, "terminated");
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeAttemptId, modeVariant, onAttemptFinished, proctor.uiState]);
+
+  const {
+    statusByQuestion,
+    scheduleSave,
+    retrySave,
+    flushQuestion,
+    flushAllPending,
+  } = useAutosave(
+    async (questionId, selectedOptionIds) => {
+      if (!activeAttemptId) return;
+      try {
+        await quizTakerApi.autosaveAnswer(activeAttemptId, questionId, selectedOptionIds);
+      } catch (err) {
+        if (handleApiConflict(err)) return;
+        if (
+          err instanceof ApiError &&
+          (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_ACTIVE")
+        ) {
+          handleFinish("submitted");
+          return;
+        }
+        throw err;
+      }
+    },
+    250,
+  );
+
+  const handleTimerExpire = useCallback(async () => {
+    if (submitting || !activeAttemptId) return;
+    setTimeoutPending(true);
+    setSubmitting(true);
+    setSubmitSaveError("");
+    try {
+      await flushAllPending();
+      await quizTakerApi.autoSubmitAttempt(activeAttemptId, attempt?.answers ?? {});
+      await proctor.releaseForFinish();
+      handleFinish("submitted");
+    } catch (err) {
+      if (handleApiConflict(err)) return;
+      setSubmitSaveError(
+        err instanceof ApiError ? err.message : "Failed to save answers and submit.",
+      );
+      setSubmitting(false);
+    }
+  }, [activeAttemptId, attempt, flushAllPending, handleApiConflict, handleFinish, proctor, submitting]);
+
+  const { remainingSeconds } = useServerTimer(
+    attempt?.expiresAt ?? null,
+    attempt?.serverNow ?? null,
+    () => void handleTimerExpire(),
+  );
+
+  // Silent fire-and-forget proctor event listeners ONLY on non-proctored M11 attempts (§8.6)
+  const isNonProctoredReady = state === "ready" && attempt?.proctor === null;
+  useEffect(() => {
+    if (!isNonProctoredReady || !activeAttemptId) return;
+
+    const sendEvent = (type: ProctorEventType) => {
+      void quizTakerApi
+        .recordEvent(activeAttemptId, type, new Date().toISOString())
+        .catch(() => {});
+    };
+
+    const onVisibility = () => {
+      sendEvent(document.hidden ? "tab_hidden" : "tab_visible");
+    };
+    const onBlur = () => sendEvent("window_blur");
+    const onFocus = () => sendEvent("window_focus");
+    const onPaste = () => sendEvent("paste");
+    const onCopy = () => sendEvent("copy");
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("copy", onCopy);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("copy", onCopy);
+    };
+  }, [activeAttemptId, isNonProctoredReady]);
+
+  const handleSelectOptions = (questionId: string, selectedOptionIds: string[]) => {
+    setAttempt((prev) =>
+      prev
+        ? {
+            ...prev,
+            answers: { ...prev.answers, [questionId]: selectedOptionIds },
+          }
+        : prev,
+    );
+    scheduleSave(questionId, selectedOptionIds);
+  };
+
+  const handleSubmitExam = async () => {
+    if (!activeAttemptId) return;
+    setSubmitting(true);
+    setSubmitSaveError("");
+    try {
+      const answersSaved = await flushAllPending();
+      if (!answersSaved) {
+        setSubmitSaveError("An answer could not be saved. Retry the failed save before submitting.");
+        setSubmitting(false);
+        return;
+      }
+      await quizTakerApi.submitAttempt(activeAttemptId);
+      await proctor.releaseForFinish();
+      handleFinish("submitted");
+    } catch (err) {
+      if (handleApiConflict(err)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to submit attempt.");
+      setSubmitting(false);
+    }
+  };
+
+  if (state === "loading") {
+    return (
+      <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
+        <LoadingState label="Preparing your exam workspace..." />
+      </DoodleBackground>
+    );
+  }
+
+  if (state === "error") {
+    return (
+      <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
+        <div className="max-w-xl mx-auto">
+          <ErrorState
+            message={errorMsg}
+            onRetry={() => {
+              setState("loading");
+              void loadAttempt();
+            }}
+          />
+        </div>
+      </DoodleBackground>
+    );
+  }
+
+  if (state === "blocked") {
+    return (
+      <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
+        <EnforcementStatusScreen kind={blockedKind} quizSlug={resolvedSlug} />
+      </DoodleBackground>
+    );
+  }
+
+  if (state === "ready" && attempt && proctor.uiState === "terminated") {
+    return (
+      <TerminatedScreen
+        attemptId={attempt.attemptId}
+        maxViolations={proctor.maxViolations}
+      />
+    );
+  }
+
+  if (state === "ready" && attempt && proctor.uiState !== "terminated") {
+    return (
+      <QuizTakingWorkspace
+        attempt={attempt}
+        candidateHandle={candidateHandle}
+        saveStatusByQuestion={statusByQuestion}
+        remainingSeconds={remainingSeconds}
+        submitting={submitting}
+        submitSaveError={submitSaveError}
+        timedOut={timeoutPending}
+        timeoutSaveError={timeoutPending ? submitSaveError : ""}
+        flushQuestion={flushQuestion}
+        proctor={
+          attempt.proctor
+            ? {
+                active: proctor.uiState !== "inert",
+                mode: proctor.mode,
+                violationCount: proctor.violationCount,
+                maxViolations: proctor.maxViolations,
+                isRecording: proctor.isRecording,
+                isContentBlocked: proctor.isContentBlocked,
+                overlayVariant:
+                  proctor.uiState === "gate" || proctor.uiState === "warning"
+                    ? proctor.uiState
+                    : null,
+                warningKind: proctor.warningKind,
+                actionError: proctor.actionError,
+                disableWarningContinue: enforcement.devToolsOpen,
+                onResumeFromGate: () => void proctor.resumeFromGate(),
+                onAcknowledgeWarning: () => void proctor.acknowledgeWarning(),
+              }
+            : undefined
+        }
+        onSelectOptions={handleSelectOptions}
+        onRetrySave={retrySave}
+        onSubmitExam={() =>
+          void (timeoutPending ? handleTimerExpire() : handleSubmitExam())
+        }
+      />
+    );
+  }
+
+  return null;
+}

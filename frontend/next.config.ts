@@ -8,12 +8,25 @@ const backendOrigin = (
     : "http://localhost:5000")
 ).replace(/\/+$/, "");
 
+const examSecurityHeaders = [
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+];
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "**" },
       { protocol: "http", hostname: "**" },
     ],
+  },
+  async headers() {
+    return [
+      { source: "/exam/:path*", headers: examSecurityHeaders },
+      { source: "/attempts/:path*", headers: examSecurityHeaders },
+    ];
   },
   async rewrites() {
     return [

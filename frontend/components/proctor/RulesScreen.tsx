@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { detectDeviceClass } from "../../lib/enforcement/device";
 import { isFullscreenSupported } from "../../lib/proctor/fullscreen";
 import type { TakerQuizInfo } from "../../lib/types";
 
@@ -28,6 +29,36 @@ export default function RulesScreen({
     () => isFullscreenSupported(),
     () => false,
   );
+  const deviceClass = useSyncExternalStore(
+    subscribeNoop,
+    () => detectDeviceClass().deviceClass,
+    () => "desktop",
+  );
+  const isDesktop = deviceClass === "desktop";
+  const checks = info.checks ?? {
+    multiScreen: false,
+    virtualMachine: false,
+    newTab: false,
+    consoleLockdown: false,
+  };
+
+  const extraDisclosures: string[] = [
+    ...(isDesktop && checks.multiScreen
+      ? ["We check how many screens are connected."]
+      : []),
+    ...(isDesktop && checks.virtualMachine
+      ? [
+          "We read your graphics adapter name, CPU core count and memory to detect virtual machines; the creator can see these values.",
+        ]
+      : []),
+    ...(isDesktop && checks.newTab
+      ? ["The exam opens in a new tab that closes when you finish."]
+      : []),
+    ...(isDesktop && checks.consoleLockdown
+      ? ["Developer tools are restricted; opening them counts as a violation."]
+      : []),
+    "An attempt can only continue on the device where it started.",
+  ];
 
   const maxViolations = info.maxViolations ?? 3;
   const attemptsLeft =
@@ -213,6 +244,22 @@ export default function RulesScreen({
             </p>
           </div>
         </div>
+
+        <div className="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] space-y-1.5">
+          <p className="font-label-sm uppercase tracking-wider text-secondary font-bold">
+            Session &amp; Environment Checks
+          </p>
+          <ul className="space-y-1 font-body-sm text-on-surface-variant">
+            {extraDisclosures.map((line) => (
+              <li key={line} className="flex items-start gap-2">
+                <span className="material-symbols-outlined text-secondary text-base mt-0.5">
+                  verified_user
+                </span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
       {/* Single Acknowledgment & Gate Action (§6.7) */}
@@ -290,6 +337,16 @@ export default function RulesScreen({
             </p>
           </div>
 
+          {isDesktop && checks.multiScreen && (
+            <div
+              role="note"
+              className="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-3 font-body-sm text-on-surface"
+            >
+              This quiz requires Google Chrome or Microsoft Edge on a laptop or desktop with a
+              single screen.
+            </div>
+          )}
+
           <button
             type="button"
             disabled={!acknowledged || !info.canStart || starting}
@@ -298,6 +355,8 @@ export default function RulesScreen({
           >
             {starting
               ? "Starting..."
+              : isDesktop && checks.newTab
+              ? "Open exam in a new tab"
               : info.hasActiveAttempt
               ? "Resume Attempt →"
               : "Start Quiz →"}

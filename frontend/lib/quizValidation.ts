@@ -45,6 +45,10 @@ export interface BuilderSettingsInput {
   allowedEmailsText: string;
   proctoringEnabled: boolean;
   maxViolations: string;
+  checkMultiScreen: boolean;
+  checkVirtualMachine: boolean;
+  requireNewTab: boolean;
+  consoleLockdown: boolean;
 }
 
 export interface ValidationIssue {

@@ -67,8 +67,9 @@ function computeInitialState(attempt: TakerAttempt | null): InitialProctorMountS
 export function useProctor(options: {
   attempt: TakerAttempt | null;
   onAttemptFinalized: () => void;
+  onAttemptConflict?: (code: string, details?: unknown) => void;
 }) {
-  const { attempt, onAttemptFinalized } = options;
+  const { attempt, onAttemptFinalized, onAttemptConflict } = options;
   const attemptId = attempt?.attemptId ?? null;
   const proctorInfo = attempt?.proctor ?? null;
   const mode: ProctorMode | null = proctorInfo?.mode ?? null;
@@ -95,7 +96,21 @@ export function useProctor(options: {
   const wakeLockRef = useRef<WakeLockManager | null>(null);
   const detachListenersRef = useRef<(() => void) | null>(null);
   const finalCallbackRef = useRef(onAttemptFinalized);
+  const conflictCallbackRef = useRef(onAttemptConflict);
   const initialReportedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      window.setTimeout(() => {
+        if (!mountedRef.current) {
+          void exitAppFullscreen();
+        }
+      }, 150);
+    };
+  }, []);
 
   const isMonitoringActive = Boolean(
     attemptId &&
@@ -110,7 +125,8 @@ export function useProctor(options: {
 
   useEffect(() => {
     finalCallbackRef.current = onAttemptFinalized;
-  }, [onAttemptFinalized]);
+    conflictCallbackRef.current = onAttemptConflict;
+  }, [onAttemptConflict, onAttemptFinalized]);
 
   // Synchronize initial state when `attempt` arrives asynchronously after mount.
   const syncedAttemptIdRef = useRef<string | null>(attempt?.attemptId ?? null);
@@ -161,9 +177,13 @@ export function useProctor(options: {
           void cleanupMonitoring(true);
         }
       },
-      onAttemptInactive: () => {
+      onAttemptInactive: (info) => {
         setStateSynced("inert");
         void cleanupMonitoring(true).then(() => {
+          if (info && conflictCallbackRef.current) {
+            conflictCallbackRef.current(info.code, info.details);
+            return;
+          }
           finalCallbackRef.current();
         });
       },
@@ -268,7 +288,6 @@ export function useProctor(options: {
       reporterRef.current = null;
       void wakeLock.release();
       wakeLockRef.current = null;
-      void exitAppFullscreen();
     };
   }, [attemptId, mode, isMonitoringActive, setStateSynced, cleanupMonitoring]);
 
@@ -320,6 +339,21 @@ export function useProctor(options: {
     await cleanupMonitoring(true);
   }, [cleanupMonitoring, setStateSynced]);
 
+  const reportEnforcementViolation = useCallback(
+    (type: "multi_screen_detected" | "devtools_detected") => {
+      if (!attemptId || !mode) return;
+      if (uiStateRef.current === "inert" || uiStateRef.current === "terminated") return;
+      if (uiStateRef.current === "running") {
+        setWarningKind("other");
+        setActionError(null);
+        setIsRecording(true);
+        setStateSynced("warning");
+      }
+      reporterRef.current?.report(type);
+    },
+    [attemptId, mode, setStateSynced],
+  );
+
   return {
     uiState,
     mode,
@@ -333,5 +367,6 @@ export function useProctor(options: {
     resumeFromGate,
     acknowledgeWarning,
     releaseForFinish,
+    reportEnforcementViolation,
   };
 }

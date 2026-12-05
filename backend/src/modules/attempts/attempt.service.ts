@@ -1,4 +1,4 @@
-import { AttemptRepository } from "./attempt.repository.js";
+import { AttemptRepository, assertActiveAttemptAccess } from "./attempt.repository.js";
 import { scoreAttempt } from "../quiz/scoring.js";
 import type { Snapshot } from "../quiz/snapshot.js";
 import {
@@ -7,8 +7,10 @@ import {
   AttemptNotSubmittedError,
   QuizValidationError,
 } from "../quiz/quiz.errors.js";
-import { NotFoundError } from "../../core/errors/index.js";
+import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import type { ProctorEventType } from "./proctorRules.js";
+import type { DeviceClassHeadersInput } from "./enforcement.rules.js";
+import type { DeviceReportInput } from "./enforcement.schema.js";
 
 type LoadedAttempt = NonNullable<Awaited<ReturnType<AttemptRepository["findByIdForUser"]>>>;
 
@@ -19,9 +21,18 @@ export class AttemptService {
   async startAttempt(
     quizId: string,
     userId: string,
-    body: { fullscreenSupported?: boolean; proctoringAcknowledged?: boolean } = {},
+    body: {
+      fullscreenSupported?: boolean;
+      proctoringAcknowledged?: boolean;
+      device?: DeviceReportInput;
+    } = {},
+    context: {
+      sid?: string;
+      examTabId?: string;
+      headers?: DeviceClassHeadersInput;
+    } = {},
   ) {
-    return this.attemptRepo.startOrResumeAttempt(quizId, userId, body);
+    return this.attemptRepo.startOrResumeAttempt(quizId, userId, body, context);
   }
 
   /**
@@ -57,7 +68,7 @@ export class AttemptService {
     });
   }
 
-  async getAttempt(attemptId: string, userId: string) {
+  private async loadAttemptWithLazyExpiry(attemptId: string, userId: string) {
     const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
     if (!attempt) throw new NotFoundError("Attempt not found");
 
@@ -72,11 +83,60 @@ export class AttemptService {
     return attempt;
   }
 
+  async getAttempt(
+    attemptId: string,
+    userId: string,
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
+    if (attempt.status === "in_progress") {
+      assertActiveAttemptAccess(attempt, context);
+    }
+    return attempt;
+  }
+
+  async getActiveExamAttempt(userId: string, sid: string | undefined) {
+    if (!sid) {
+      throw new UnauthorizedError("Login session expired; please refresh your session");
+    }
+
+    const now = new Date();
+    const attempt = await this.attemptRepo.findActiveNewTabAttemptForSession(userId, sid);
+    if (!attempt) {
+      return { active: null, serverNow: now.toISOString() };
+    }
+
+    if (attempt.expiresAt && now >= attempt.expiresAt) {
+      await this.finalizeIfExpired(attempt, now);
+      return { active: null, serverNow: new Date().toISOString() };
+    }
+
+    return {
+      active: {
+        attemptId: attempt.id,
+        quizId: attempt.quizId,
+        quizSlug: attempt.quiz.shareSlug,
+        title: attempt.quiz.title,
+        startedAt: attempt.startedAt.toISOString(),
+        expiresAt: attempt.expiresAt?.toISOString() ?? null,
+      },
+      serverNow: now.toISOString(),
+    };
+  }
+
+  async terminateAttempt(attemptId: string, userId: string, sid: string | undefined) {
+    if (!sid) {
+      throw new UnauthorizedError("Login session expired; please refresh your session");
+    }
+    return this.attemptRepo.terminateAttemptFromOtherDevice(attemptId, userId, sid);
+  }
+
   async autosaveAnswer(
     attemptId: string,
     questionId: string,
     userId: string,
     selectedOptionIds: string[],
+    context: { sid?: string; examTabId?: string } = {},
   ) {
     const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
     if (!attempt) throw new NotFoundError("Attempt not found");
@@ -91,8 +151,12 @@ export class AttemptService {
       throw new AttemptExpiredError();
     }
     if (attempt.status !== "in_progress") {
-      throw new AttemptNotActiveError();
+      throw new AttemptNotActiveError(
+        attempt.terminationReason ? { terminationReason: attempt.terminationReason } : undefined,
+      );
     }
+
+    assertActiveAttemptAccess(attempt, context);
 
     const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
     const question = snapshot.questions.find((q) => q.id === questionId);
@@ -121,10 +185,17 @@ export class AttemptService {
     attemptId: string,
     userId: string,
     selectedAnswers: Record<string, string[]>,
+    context: { sid?: string; examTabId?: string } = {},
   ) {
     const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
     if (!attempt) throw new NotFoundError("Attempt not found");
-    if (attempt.status !== "in_progress") return this.buildResult(attempt);
+    if (attempt.status !== "in_progress") {
+      if (attempt.terminationReason === "terminated_from_other_device") {
+        throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
+      }
+      return this.buildResult(attempt);
+    }
+    assertActiveAttemptAccess(attempt, context);
     if (!attempt.expiresAt || Date.now() < attempt.expiresAt.getTime() - 2_000) {
       throw new QuizValidationError("Attempt has not reached its time limit");
     }
@@ -157,12 +228,20 @@ export class AttemptService {
     return this.buildResult(updated);
   }
 
-  async submitAttempt(attemptId: string, userId: string) {
-    const attempt = await this.getAttempt(attemptId, userId);
+  async submitAttempt(
+    attemptId: string,
+    userId: string,
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
     if (attempt.status !== "in_progress") {
+      if (attempt.terminationReason === "terminated_from_other_device") {
+        throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
+      }
       // Idempotent — already submitted or auto_submitted
       return this.buildResult(attempt);
     }
+    assertActiveAttemptAccess(attempt, context);
 
     const now = new Date();
     const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
@@ -185,7 +264,7 @@ export class AttemptService {
   }
 
   async getAttemptResult(attemptId: string, userId: string) {
-    const attempt = await this.getAttempt(attemptId, userId);
+    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
     if (attempt.status === "in_progress") {
       throw new AttemptNotSubmittedError();
     }
@@ -211,8 +290,9 @@ export class AttemptService {
       detail?: string;
       clientOccurredAt?: Date;
     },
+    context: { sid?: string; examTabId?: string } = {},
   ) {
-    return this.attemptRepo.recordProctorEvent(attemptId, userId, input);
+    return this.attemptRepo.recordProctorEvent(attemptId, userId, input, context);
   }
 
   /**
@@ -269,6 +349,16 @@ export class AttemptService {
               mode: attempt.proctorMode,
               violationCount: attempt.violationCount,
               maxViolations: attempt.maxViolations,
+            }
+          : null,
+      enforcement:
+        attempt.proctorMode !== null && attempt.maxViolations !== null
+          ? {
+              deviceClass: attempt.deviceClass ?? "desktop",
+              checkMultiScreen: attempt.checkMultiScreen,
+              checkVirtualMachine: attempt.checkVirtualMachine,
+              requireNewTab: attempt.requireNewTab,
+              consoleLockdown: attempt.consoleLockdown,
             }
           : null,
       questions: orderedQuestions,

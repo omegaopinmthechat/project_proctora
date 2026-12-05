@@ -14,6 +14,7 @@ declare global {
      */
     interface User {
       id: string;
+      sid?: string;
     }
 
     interface Request {

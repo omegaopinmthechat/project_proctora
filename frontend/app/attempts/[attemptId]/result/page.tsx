@@ -95,7 +95,8 @@ export default function AttemptResultPage() {
                 </div>
               </div>
 
-              {result.terminationReason === "proctor_violation_limit" && (
+              {(result.terminationReason === "proctor_violation_limit" ||
+                result.terminationReason === "terminated_from_other_device") && (
                 <div
                   role="alert"
                   className="bg-tertiary-container text-on-tertiary-container border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 flex items-start gap-3"
@@ -105,11 +106,14 @@ export default function AttemptResultPage() {
                   </span>
                   <div className="space-y-1">
                     <p className="font-label-md font-bold uppercase tracking-wider">
-                      Terminated by proctoring
+                      {result.terminationReason === "terminated_from_other_device"
+                        ? "Ended on another device"
+                        : "Terminated by proctoring"}
                     </p>
                     <p className="font-body-md">
-                      Your quiz was submitted automatically because you exceeded the allowed
-                      number of warnings.
+                      {result.terminationReason === "terminated_from_other_device"
+                        ? "Your attempt was ended because it was continued on another device."
+                        : "Your quiz was submitted automatically because you exceeded the allowed number of warnings."}
                     </p>
                   </div>
                 </div>

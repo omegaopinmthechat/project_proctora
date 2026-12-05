@@ -19,6 +19,7 @@ export interface ProctorWorkspaceProps {
   overlayVariant: "gate" | "warning" | null;
   warningKind: WarningKind;
   actionError: string | null;
+  disableWarningContinue?: boolean;
   onResumeFromGate: () => void;
   onAcknowledgeWarning: () => void;
 }
@@ -244,6 +245,7 @@ export default function QuizTakingWorkspace({
           maxViolations={proctor.maxViolations}
           isRecording={proctor.isRecording}
           actionError={proctor.actionError}
+          disableContinue={Boolean(proctor.disableWarningContinue)}
           candidateHandle={candidateHandle}
           remainingSeconds={remainingSeconds}
           onAction={

@@ -35,6 +35,10 @@ export class QuizDiscoveryRepository {
         allowedEmails: true,
         proctoringEnabled: true,
         maxViolations: true,
+        checkMultiScreen: true,
+        checkVirtualMachine: true,
+        requireNewTab: true,
+        consoleLockdown: true,
         _count: { select: { questions: true } },
       },
     });

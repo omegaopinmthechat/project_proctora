@@ -10,11 +10,11 @@ import { verifyAccessToken } from "../modules/auth/auth.service.js";
  */
 export type UserResolver = (
   req: Request,
-) => Promise<{ id: string } | null> | { id: string } | null;
+) => Promise<{ id: string; sid?: string } | null> | { id: string; sid?: string } | null;
 
 /**
  * Default resolver: reads the Authorization header, verifies the access JWT,
- * and returns { id: payload.sub } or null. Wired at module load time so auth
+ * and returns { id: payload.sub, sid } or null. Wired at module load time so auth
  * is active as soon as the module is imported.
  */
 const jwtResolver: UserResolver = (req: Request) => {
@@ -25,7 +25,9 @@ const jwtResolver: UserResolver = (req: Request) => {
   const payload = verifyAccessToken(token);
   if (!payload) return null;
 
-  return { id: payload.sub };
+  return typeof payload.sid === "string" && payload.sid.length > 0
+    ? { id: payload.sub, sid: payload.sid }
+    : { id: payload.sub };
 };
 
 // Active resolver — starts with the real JWT resolver (auth is now live).
@@ -55,7 +57,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     if (!user) {
       throw new UnauthorizedError("Valid access token required");
     }
-    req.user = { id: user.id };
+    req.user = user.sid !== undefined ? { id: user.id, sid: user.sid } : { id: user.id };
     next();
   } catch (err) {
     next(err);

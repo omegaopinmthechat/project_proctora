@@ -224,6 +224,8 @@ relations for `AttemptGrant` to `Quiz` and `User`. (4) Migration committed, not 
 | `key_blocked` class `alt` | not counted | not counted |
 | `key_blocked` class `printscreen` | not counted | not counted |
 | `tab_visible`, `window_focus`, `fullscreen_enter`, `fullscreen_unsupported`, `attempt_resumed` | never | never |
+| `multi_screen_detected` | **counted** when `attempt.checkMultiScreen` is true, else uncounted *(see `PROCTOR_ENFORCEMENT_SPEC.md` §4.6)* | not counted |
+| `devtools_detected` | **counted** when `attempt.consoleLockdown` is true, else uncounted *(see `PROCTOR_ENFORCEMENT_SPEC.md` §4.6)* | not counted |
 
 Plus the coalescing rule: a countable event within `VIOLATION_COALESCE_MS` of
 `lastCountedViolationAt` is stored with `counted = false`.
@@ -285,6 +287,8 @@ Rate limit: unchanged (120 per attempt per minute, `QUIZ_SPEC.md` O12).
 
 ### 5.3 Start attempt: `POST /api/quizzes/:id/attempts` (amends §4.8)
 
+*(Amended by `PROCTOR_ENFORCEMENT_SPEC.md` §4.4 / §5.2: start body gains `device` when any enforcement toggle is on.)*
+
 Body (strict, all optional at schema level): `{ fullscreenSupported?: boolean, proctoringAcknowledged?: boolean }`.
 - Quiz **proctored:** both fields required; `proctoringAcknowledged` must be `true`; else 422
   `VALIDATION_ERROR` naming the field (⟦P7⟧).
@@ -298,9 +302,11 @@ Body (strict, all optional at schema level): `{ fullscreenSupported?: boolean, p
 ### 5.4 `TakerAttempt` (adds)
 
 `proctor: { mode, violationCount, maxViolations } | null` (null when not proctored). This is
-how a reload restores the counter. **No** events, `counted` flags or flags are ever included.
+how a reload restores the counter. **No** events, `counted` flags or flags are ever included. *(Amended: `TakerAttempt` gains `enforcement` — see `PROCTOR_ENFORCEMENT_SPEC.md` §5.2.)*
 
 ### 5.5 Result, history, creator views
+
+*(Amended: creator attempt payloads gain flag fields `flags`, `vmVerdict`, `flagsReviewedAt`, `deviceReport`, and `proctor-review` gains `mark_reviewed` — see `PROCTOR_ENFORCEMENT_SPEC.md` §4.7 / §5.2.)*
 
 - `AttemptResult` (taker) adds `terminationReason: "proctor_violation_limit" | null`. History items add the same field.
 - Creator attempt list items add: `proctorMode`, `violationCount`, `maxViolations`,
@@ -361,6 +367,8 @@ Proposed layout (names final once PM0 confirms they fit the repo): `lib/proctor/
 - Remove all listeners and call `document.exitFullscreen()` (after removal, so it is not reported) on: successful submit, termination, auto-finalize, leaving the page.
 
 ### 6.3 Reporter (reliability, Q25)
+
+*(Amended for new-tab exams: the taking UI renders inside `/exam/[slug]`, not `/attempts/[id]` — see `PROCTOR_ENFORCEMENT_SPEC.md` §6.3.)*
 
 - `report(type, detail?)` creates `eventId = crypto.randomUUID()` and appends to an in-memory FIFO queue; one request in flight at a time, via the shared API client.
 - Retry on network error, 5xx and 429 with backoff 1 s, 2 s, 4 s, 8 s, then 10 s, **indefinitely** while the attempt is active. The same `eventId` is reused on every retry.
@@ -553,8 +561,8 @@ Each: **Goal · Depends on · Base code · Blocked by · Deliverables · Accepta
 ## 8. Out of scope and known limitations
 
 **Out of scope (do not build, do not stub):** webcam, screenshot detection, orientation lock,
-orientation/rotation handling, context-menu and text-selection blocking, Keyboard Lock API,
-DevTools detection beyond F12/Ctrl-shortcut presses, PWA install flow, heartbeat (unless P5
+orientation/rotation handling, context-menu and text-selection blocking *(amended: now allowed on lockdown pages only; right-click stays uncounted — see `PROCTOR_ENFORCEMENT_SPEC.md` D30 / §6.5)*, Keyboard Lock API,
+DevTools detection beyond F12/Ctrl-shortcut presses *(amended: multi-screen & DevTools/lockdown added — see `PROCTOR_ENFORCEMENT_SPEC.md`)*, PWA install flow, heartbeat (unless P5
 changes), multi-monitor detection, any AI.
 
 **Known limitations (the implementing AI must not try to "solve" these silently):**

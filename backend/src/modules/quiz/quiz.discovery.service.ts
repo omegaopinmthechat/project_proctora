@@ -78,6 +78,19 @@ export class QuizDiscoveryService {
       maxAttempts: allowedAttempts,
       proctored: quiz.proctoringEnabled,
       maxViolations: quiz.proctoringEnabled ? quiz.maxViolations : null,
+      checks: quiz.proctoringEnabled
+        ? {
+            multiScreen: quiz.checkMultiScreen,
+            virtualMachine: quiz.checkVirtualMachine,
+            newTab: quiz.requireNewTab,
+            consoleLockdown: quiz.consoleLockdown,
+          }
+        : {
+            multiScreen: false,
+            virtualMachine: false,
+            newTab: false,
+            consoleLockdown: false,
+          },
       questionCount: quiz._count.questions,
       attemptsUsed,
       hasActiveAttempt: Boolean(activeAttempt),

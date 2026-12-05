@@ -31,6 +31,10 @@ export interface CreateQuizData {
   allowedEmails?: string[];
   proctoringEnabled?: boolean;
   maxViolations?: number | null;
+  checkMultiScreen?: boolean;
+  checkVirtualMachine?: boolean;
+  requireNewTab?: boolean;
+  consoleLockdown?: boolean;
 }
 
 export interface CreateQuestionData {
@@ -138,6 +142,10 @@ export class QuizRepository {
           listedPublicly: true,
           proctoringEnabled: true,
           maxViolations: true,
+          checkMultiScreen: true,
+          checkVirtualMachine: true,
+          requireNewTab: true,
+          consoleLockdown: true,
           revision: true,
           publishedRevision: true,
           currentVersionNumber: true,
@@ -345,7 +353,15 @@ export class QuizRepository {
   async getUpdateState(id: string, ownerId: string) {
     return prisma.quiz.findFirst({
       where: { id, ownerId, deleted: false },
-      select: { revision: true, proctoringEnabled: true, maxViolations: true },
+      select: {
+        revision: true,
+        proctoringEnabled: true,
+        maxViolations: true,
+        checkMultiScreen: true,
+        checkVirtualMachine: true,
+        requireNewTab: true,
+        consoleLockdown: true,
+      },
     });
   }
 }

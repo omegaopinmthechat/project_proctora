@@ -6,9 +6,15 @@ import {
   RATE_LIMIT_AUTOSAVE,
   RATE_LIMIT_PROCTOR_EVENTS,
 } from "../quiz/quiz.constants.js";
+import {
+  RATE_LIMIT_ACTIVE_EXAM,
+  RATE_LIMIT_TERMINATE_ATTEMPT,
+} from "./enforcement.constants.js";
 import { QuizValidationError } from "../quiz/quiz.errors.js";
 import {
   getAttemptHandler,
+  getActiveExamAttemptHandler,
+  terminateAttemptHandler,
   autosaveAnswerHandler,
   submitAttemptHandler,
   autoSubmitWithAnswersHandler,
@@ -36,8 +42,22 @@ attemptRouter.use(requireAuth);
 // GET /api/attempts — list user's attempts
 attemptRouter.get("/", listUserAttemptsHandler);
 
+// GET /api/attempts/active — current session's active requireNewTab attempt (MUST precede /:attemptId)
+attemptRouter.get(
+  "/active",
+  rateLimit("active_exam", RATE_LIMIT_ACTIVE_EXAM),
+  getActiveExamAttemptHandler,
+);
+
 // GET /api/attempts/:attemptId — get attempt (resumes if in_progress, else result)
 attemptRouter.get("/:attemptId", getAttemptHandler);
+
+// POST /api/attempts/:attemptId/terminate — terminate in-progress attempt from another login session (10/min/user)
+attemptRouter.post(
+  "/:attemptId/terminate",
+  rateLimit("terminate_attempt", RATE_LIMIT_TERMINATE_ATTEMPT),
+  terminateAttemptHandler,
+);
 
 // PUT /api/attempts/:attemptId/answers/:questionId — autosave answer (120/min per attempt)
 attemptRouter.put(
