@@ -60,11 +60,16 @@ export class QuizAnalyticsRepository {
 
   async listQuizAttempts(
     quizId: string,
-    options: { page: number; pageSize: number },
+    options: { page: number; pageSize: number; quizVersionId?: string },
   ) {
+    const where = {
+      quizId,
+      ...(options.quizVersionId ? { quizVersionId: options.quizVersionId } : {}),
+    };
+
     const [attempts, total] = await Promise.all([
       prisma.attempt.findMany({
-        where: { quizId },
+        where,
         skip: (options.page - 1) * options.pageSize,
         take: options.pageSize,
         orderBy: { startedAt: "desc" },
@@ -99,7 +104,7 @@ export class QuizAnalyticsRepository {
           },
         },
       }),
-      prisma.attempt.count({ where: { quizId } }),
+      prisma.attempt.count({ where }),
     ]);
 
     return { attempts, total };

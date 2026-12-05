@@ -230,9 +230,16 @@ export const quizCreatorApi = {
     });
   },
 
-  listAttempts(quizId: string, page = 1, pageSize = 20) {
+  listAttempts(quizId: string, page = 1, pageSize = 20, versionNumber?: number) {
+    const qs = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (versionNumber !== undefined) {
+      qs.set("versionNumber", String(versionNumber));
+    }
     return apiRequestWithMeta<CreatorAttemptSummary[]>(
-      `/api/quizzes/${quizId}/attempts?page=${page}&pageSize=${pageSize}`,
+      `/api/quizzes/${quizId}/attempts?${qs.toString()}`,
     );
   },
 

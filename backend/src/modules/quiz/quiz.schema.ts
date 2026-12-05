@@ -297,3 +297,7 @@ export const QuizListQuerySchema = PaginationSchema.extend({
 export const StatsQuerySchema = z.object({
   versionNumber: z.coerce.number().int().positive().optional(),
 });
+
+export const QuizAttemptsQuerySchema = PaginationSchema.extend({
+  versionNumber: z.coerce.number().int().positive().optional(),
+});

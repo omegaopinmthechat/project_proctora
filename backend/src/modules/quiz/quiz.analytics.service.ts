@@ -42,14 +42,26 @@ export class QuizAnalyticsService {
   async listQuizAttempts(
     quizId: string,
     ownerId: string,
-    options: { page: number; pageSize: number },
+    options: { page: number; pageSize: number; versionNumber?: number },
   ) {
     const quiz = await this.repository.findQuizForOwner(quizId, ownerId);
     if (!quiz) throw new NotFoundError("Quiz not found");
 
     await this.lazyFinalizeQuizAttempts(quizId);
 
-    const { attempts, total } = await this.repository.listQuizAttempts(quizId, options);
+    const targetVersionNumber = options.versionNumber ?? quiz.currentVersionNumber;
+    let quizVersionId: string | undefined;
+    if (targetVersionNumber !== null) {
+      const version = await this.repository.findQuizVersion(quizId, targetVersionNumber);
+      if (!version) throw new NotFoundError("Quiz version not found");
+      quizVersionId = version.id;
+    }
+
+    const { attempts, total } = await this.repository.listQuizAttempts(quizId, {
+      page: options.page,
+      pageSize: options.pageSize,
+      quizVersionId,
+    });
     const data = attempts.map((a) => ({
       attemptId: a.id,
       user: a.user,

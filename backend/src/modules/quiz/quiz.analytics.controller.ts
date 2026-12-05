@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import { QuizAnalyticsService } from "./quiz.analytics.service.js";
 import { buildMeta } from "../../core/utils/pagination.js";
-import { PaginationSchema, StatsQuerySchema } from "./quiz.schema.js";
+import { QuizAttemptsQuerySchema, StatsQuerySchema } from "./quiz.schema.js";
 import { ExtendedProctorReviewBodySchema } from "../attempts/enforcement.schema.js";
 import { QuizValidationError } from "./quiz.errors.js";
 
@@ -9,15 +9,15 @@ export class QuizAnalyticsController {
   private service = new QuizAnalyticsService();
 
   listQuizAttempts: RequestHandler = async (req, res) => {
-    const parsed = PaginationSchema.safeParse(req.query);
+    const parsed = QuizAttemptsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
-      throw new QuizValidationError("Invalid pagination parameters", parsed.error.issues);
+      throw new QuizValidationError("Invalid query parameters", parsed.error.issues);
     }
-    const { page, pageSize } = parsed.data;
+    const { page, pageSize, versionNumber } = parsed.data;
     const { attempts, total } = await this.service.listQuizAttempts(
       req.params.id as string,
       req.user!.id,
-      { page, pageSize },
+      { page, pageSize, versionNumber },
     );
 
     res.json({

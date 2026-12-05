@@ -76,7 +76,7 @@ export default function CreatorQuizResultsPage() {
       const [quizData, statsData, attemptsRes] = await Promise.all([
         quizCreatorApi.get(quizId),
         quizCreatorApi.getStats(quizId, selectedVersion),
-        quizCreatorApi.listAttempts(quizId, page, 20),
+        quizCreatorApi.listAttempts(quizId, page, 20, selectedVersion),
       ]);
       setQuiz(quizData);
       setStats(statsData);
@@ -296,7 +296,10 @@ export default function CreatorQuizResultsPage() {
                     <select
                       id="version-select"
                       value={selectedVersion ?? stats.versionNumber ?? quiz.currentVersionNumber ?? ""}
-                      onChange={(e) => setSelectedVersion(Number(e.target.value))}
+                      onChange={(e) => {
+                        setPage(1);
+                        setSelectedVersion(Number(e.target.value));
+                      }}
                       className="bg-transparent font-label-md font-bold focus:outline-none cursor-pointer"
                     >
                       {versionOptions.map((v) => (
@@ -391,7 +394,9 @@ export default function CreatorQuizResultsPage() {
 
               {/* Attempts List */}
               <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-6 space-y-4">
-                <h2 className="font-headline-md text-headline-md">Taker Attempts</h2>
+                <h2 className="font-headline-md text-headline-md">
+                  Taker Attempts (v{stats.versionNumber ?? "—"})
+                </h2>
 
                 {grantSuccess && (
                   <div
@@ -413,7 +418,9 @@ export default function CreatorQuizResultsPage() {
 
                 {attempts.length === 0 ? (
                   <p className="font-body-md text-on-surface-variant">
-                    No takers have attempted this quiz yet.
+                    {stats.versionNumber !== null
+                      ? `No takers have attempted version v${stats.versionNumber} yet.`
+                      : "No takers have attempted this quiz yet."}
                   </p>
                 ) : (
                   <>
