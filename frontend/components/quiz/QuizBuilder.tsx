@@ -1079,7 +1079,7 @@ export default function QuizBuilder({
                           Check for virtual machines
                         </span>
                         <span className="block font-body-sm text-on-surface-variant">
-                          Blocks known virtual machines and flags suspicious devices for you.
+                          Blocks known virtual machines and suspected virtualized environments.
                         </span>
                       </span>
                     </label>

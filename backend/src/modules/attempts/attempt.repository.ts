@@ -104,7 +104,7 @@ function evaluateDeviceGates(params: {
   let vmVerdict: VmVerdict | null = null;
   if (params.checkVirtualMachine) {
     const vmResult = classifyVm(params.device?.vm);
-    if (vmResult.verdict === "strong") {
+    if (vmResult.verdict !== "clear") {
       throw new VirtualMachineDetectedError();
     }
     vmVerdict = vmResult.verdict;

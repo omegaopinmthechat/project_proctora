@@ -642,9 +642,8 @@ export default function CreatorQuizResultsPage() {
                     )}
                   </div>
 
-                  {/* Device Report & Flag Badges (creator-only §4.7 / EN13) */}
-                  {(attemptDetail.deviceReport !== null ||
-                    (attemptDetail.flags?.length ?? 0) > 0 ||
+                  {/* Enforcement Flag Badges & Review (creator-only §4.7 / EN13) */}
+                  {((attemptDetail.flags?.length ?? 0) > 0 ||
                     attemptDetail.flagsReviewedAt !== null ||
                     markReviewError) && (
                     <div className="bg-surface-container-low border-2 border-on-surface rounded-xl p-4 space-y-3">
@@ -690,44 +689,6 @@ export default function CreatorQuizResultsPage() {
                           className="bg-error-container text-on-error-container border border-on-surface rounded-xl p-3 font-body-sm font-semibold"
                         >
                           {markReviewError}
-                        </div>
-                      )}
-
-                      {attemptDetail.deviceReport && (
-                        <div className="bg-surface-container border border-on-surface/30 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <strong>Device Class:</strong>{" "}
-                            {attemptDetail.deviceReport.deviceClass} (touch points:{" "}
-                            {attemptDetail.deviceReport.maxTouchPoints})
-                          </div>
-                          {attemptDetail.deviceReport.screens && (
-                            <div>
-                              <strong>Screens:</strong>{" "}
-                              {attemptDetail.deviceReport.screens.screenCount ?? "unknown"} · perm:{" "}
-                              {attemptDetail.deviceReport.screens.permission} · extended:{" "}
-                              {String(attemptDetail.deviceReport.screens.isExtended)}
-                            </div>
-                          )}
-                          {attemptDetail.deviceReport.vm && (
-                            <>
-                              <div>
-                                <strong>WebGL Vendor:</strong>{" "}
-                                {attemptDetail.deviceReport.vm.webglVendor ?? "—"}
-                              </div>
-                              <div>
-                                <strong>WebGL Renderer:</strong>{" "}
-                                {attemptDetail.deviceReport.vm.webglRenderer ?? "—"}
-                              </div>
-                              <div>
-                                <strong>CPU Cores:</strong>{" "}
-                                {attemptDetail.deviceReport.vm.hardwareConcurrency ?? "—"}
-                              </div>
-                              <div>
-                                <strong>Device Memory (GB):</strong>{" "}
-                                {attemptDetail.deviceReport.vm.deviceMemory ?? "—"}
-                              </div>
-                            </>
-                          )}
                         </div>
                       )}
                     </div>

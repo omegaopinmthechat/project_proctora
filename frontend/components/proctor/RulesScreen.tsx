@@ -48,7 +48,7 @@ export default function RulesScreen({
       : []),
     ...(isDesktop && checks.virtualMachine
       ? [
-          "We read your graphics adapter name, CPU core count and memory to detect virtual machines; the creator can see these values.",
+          "We check device environment signals to detect virtual machines and block virtualized environments.",
         ]
       : []),
     ...(isDesktop && checks.newTab
