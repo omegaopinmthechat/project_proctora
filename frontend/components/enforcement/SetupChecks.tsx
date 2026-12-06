@@ -1,8 +1,9 @@
 "use client";
 
+import { classifyVmReport } from "../../lib/enforcement/device";
 import type { EnforcementChecks, ScreensReport, VmReport } from "../../lib/types";
 
-export type CheckRowStatus = "checking" | "passed" | "action_needed";
+export type CheckRowStatus = "checking" | "passed" | "action_needed" | "failed";
 
 export interface SetupChecksState {
   browserDeviceOk: boolean;
@@ -32,6 +33,8 @@ function StatusPill({ status }: { status: CheckRowStatus }) {
       ? "Checking…"
       : status === "passed"
       ? "Passed"
+      : status === "failed"
+      ? "Failed"
       : "Action needed";
 
   const cls =
@@ -70,6 +73,22 @@ function screenStatusFromReport(
   return { status: "passed" };
 }
 
+function vmStatusFromReport(
+  report: VmReport | null,
+): { status: CheckRowStatus; message?: string } {
+  if (!report) {
+    return { status: "action_needed", message: "Click Recheck to verify your environment." };
+  }
+  if (classifyVmReport(report) !== "clear") {
+    return {
+      status: "failed",
+      message:
+        "Virtual machine or suspected virtualized environment detected. This quiz can't be taken in a virtual machine.",
+    };
+  }
+  return { status: "passed" };
+}
+
 export default function SetupChecks({
   checks,
   state,
@@ -87,11 +106,9 @@ export default function SetupChecks({
   const screenEval = checks.multiScreen
     ? screenStatusFromReport(state.screensReport, state.screensChecking)
     : { status: "passed" as CheckRowStatus };
-  const vmStatus: CheckRowStatus = !checks.virtualMachine
-    ? "passed"
-    : state.vmReport !== null
-    ? "passed"
-    : "action_needed";
+  const vmEval = checks.virtualMachine
+    ? vmStatusFromReport(state.vmReport)
+    : { status: "passed" as CheckRowStatus };
   const devToolsStatus: CheckRowStatus = !checks.consoleLockdown
     ? "passed"
     : state.devToolsOpen
@@ -101,7 +118,7 @@ export default function SetupChecks({
   const allPassed =
     browserStatus === "passed" &&
     screenEval.status === "passed" &&
-    vmStatus === "passed" &&
+    vmEval.status === "passed" &&
     devToolsStatus === "passed";
 
   return (
@@ -173,26 +190,33 @@ export default function SetupChecks({
         )}
 
         {checks.virtualMachine && (
-          <div className="bg-surface-container border-2 border-on-surface rounded-xl p-4 shadow-[2px_2px_0px_#1c1a24] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-secondary">memory</span>
-              <span className="font-label-lg font-semibold text-on-surface">
-                Virtual machine check
-              </span>
+          <div className="bg-surface-container border-2 border-on-surface rounded-xl p-4 shadow-[2px_2px_0px_#1c1a24] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="material-symbols-outlined text-secondary">memory</span>
+                <span className="font-label-lg font-semibold text-on-surface">
+                  Virtual machine check
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {vmEval.status !== "passed" && onRecheckVm && (
+                  <button
+                    type="button"
+                    disabled={starting}
+                    onClick={onRecheckVm}
+                    className="px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Recheck
+                  </button>
+                )}
+                <StatusPill status={vmEval.status} />
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              {vmStatus === "action_needed" && onRecheckVm && (
-                <button
-                  type="button"
-                  disabled={starting}
-                  onClick={onRecheckVm}
-                  className="px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold cursor-pointer disabled:opacity-50"
-                >
-                  Recheck
-                </button>
-              )}
-              <StatusPill status={vmStatus} />
-            </div>
+            {vmEval.message && (
+              <p className="font-body-sm text-on-error-container font-medium">
+                {vmEval.message}
+              </p>
+            )}
           </div>
         )}
 

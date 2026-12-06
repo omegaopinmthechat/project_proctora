@@ -21,3 +21,12 @@ export const NOISE_PAYLOAD_MAX_CHARS = 4096;
 export const EXAM_TAB_HEADER = "X-Exam-Tab";
 
 export const MOBILE_UA_REGEX = /Android|iPhone|iPad|iPod|Mobile|Tablet/i;
+
+export const VM_STRONG_RENDERER_PATTERNS =
+  /vmware|virtualbox|vbox|parallels|qemu|virtio|hyper-?v|bochs|xen|kvm/i;
+
+export const VM_WEAK_RENDERER_PATTERNS =
+  /llvmpipe|swiftshader|softpipe|microsoft basic render/i;
+
+export const VM_WEAK_MAX_CORES = 2;
+export const VM_WEAK_MAX_MEMORY_GB = 2;

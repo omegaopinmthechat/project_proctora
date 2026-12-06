@@ -1,7 +1,14 @@
 // Device-class, multi-screen, and WebGL/hardware probes (§6.2). All helpers never throw.
 
 import type { DeviceClass, ScreensReport, VmReport } from "../types";
-import { MOBILE_UA_REGEX, SCREEN_POLL_MS } from "./constants";
+import {
+  MOBILE_UA_REGEX,
+  SCREEN_POLL_MS,
+  VM_STRONG_RENDERER_PATTERNS,
+  VM_WEAK_MAX_CORES,
+  VM_WEAK_MAX_MEMORY_GB,
+  VM_WEAK_RENDERER_PATTERNS,
+} from "./constants";
 
 interface NavigatorWithCapabilities extends Navigator {
   userAgentData?: { mobile?: boolean };
@@ -164,6 +171,39 @@ export function probeVm(): VmReport {
     hardwareConcurrency,
     deviceMemory,
   };
+}
+
+/** Match backend `classifyVm`: returns `"clear"` only when hardware/WebGL pass cleanly. */
+export function classifyVmReport(vm: VmReport | null | undefined): "clear" | "suspected" {
+  const vendor = vm?.webglVendor?.trim() ?? "";
+  const renderer = vm?.webglRenderer?.trim() ?? "";
+
+  if (
+    (renderer.length > 0 && VM_STRONG_RENDERER_PATTERNS.test(renderer)) ||
+    (vendor.length > 0 && VM_STRONG_RENDERER_PATTERNS.test(vendor))
+  ) {
+    return "suspected";
+  }
+
+  const hasWeakRenderer = renderer.length > 0 && VM_WEAK_RENDERER_PATTERNS.test(renderer);
+  const hasLowCores =
+    vm?.hardwareConcurrency !== null &&
+    vm?.hardwareConcurrency !== undefined &&
+    vm.hardwareConcurrency <= VM_WEAK_MAX_CORES;
+  const hasLowMemory =
+    vm?.deviceMemory !== null &&
+    vm?.deviceMemory !== undefined &&
+    vm.deviceMemory <= VM_WEAK_MAX_MEMORY_GB;
+
+  if (hasWeakRenderer || hasLowCores || hasLowMemory) {
+    return "suspected";
+  }
+
+  if (!vm || renderer.length === 0 || vendor.length === 0) {
+    return "suspected";
+  }
+
+  return "clear";
 }
 
 /**
