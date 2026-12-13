@@ -60,6 +60,11 @@ export function isCountable(
     return Boolean(flags?.consoleLockdown);
   }
 
+  // Screenshot key events count in either mode when the browser exposes them.
+  if (type === "key_blocked" && detailClass === "printscreen") {
+    return true;
+  }
+
   if (mode === "monitor_only") {
     return type === "tab_hidden";
   }

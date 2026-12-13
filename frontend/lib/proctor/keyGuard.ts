@@ -103,13 +103,17 @@ export function isCountableProctorEvent(
   detailClass?: KeyDetailClass | null,
 ): boolean {
   if (mode === "monitor_only") {
-    return type === "tab_hidden";
+    return type === "tab_hidden" || (type === "key_blocked" && detailClass === "printscreen");
   }
   if (FULLSCREEN_COUNTED_TYPES.has(type)) {
     return true;
   }
   if (type === "key_blocked") {
-    return detailClass === "ctrl_meta" || detailClass === "function";
+    return (
+      detailClass === "ctrl_meta" ||
+      detailClass === "function" ||
+      detailClass === "printscreen"
+    );
   }
   return false;
 }

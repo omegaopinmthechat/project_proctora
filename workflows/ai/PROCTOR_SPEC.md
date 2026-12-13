@@ -128,7 +128,7 @@ Each row shows the **proposal**. A proposal is **non-binding** until `CONFIRMED`
 | ID | Question | Proposal | Status |
 |---|---|---|---|
 | P1 | Bounds and default for the creator-set limit (Q7 said "give me min and max"; none was given). | `MAX_VIOLATIONS_MIN = 1`, `MAX_VIOLATIONS_MAX = 10`. When proctoring is on, `maxViolations` is **required**; the builder **prefills 3** (editable). | CONFIRMED |
-| P2 | **Counting matrix** (§4.2), the **coalescing window**, and two conflicts: (a) Q9 counts "page reload/leave" but Q16 says reload is **not** a violation; (b) Q13 says monitor only app/tab switches. | (a) Q16 wins: **reload/leave is never counted**; the resume gate logs an uncounted `attempt_resumed`. (b) In `monitor_only` mode **only `tab_hidden` counts**; other events are logged uncounted. Alt+key and PrintScreen are **blocked and logged but never counted** (Q9 lists only Ctrl/Cmd and F-keys). `VIOLATION_COALESCE_MS = 2000`: counted events arriving within 2 s of the last counted one are logged uncounted, so one physical action (e.g. leaving the app fires blur + hidden + exit together) is **one** warning (supports Q8). | CONFIRMED |
+| P2 | **Counting matrix** (§4.2), the **coalescing window**, and two conflicts: (a) Q9 counts "page reload/leave" but Q16 says reload is **not** a violation; (b) Q13 says monitor only app/tab switches. | (a) Q16 wins: **reload/leave is never counted**; the resume gate logs an uncounted `attempt_resumed`. (b) In `monitor_only` mode, `tab_hidden` and detected PrintScreen key events count; other events are logged uncounted. Alt+key is blocked and logged but never counted. PrintScreen counts in both modes when the browser exposes the key event. `VIOLATION_COALESCE_MS = 2000`: counted events arriving within 2 s of the last counted one are logged uncounted, so one physical action (e.g. leaving the app fires blur + hidden + exit together) is **one** warning (supports Q8). | CONFIRMED |
 | P3 | Q6 made the setting live on `Quiz`. What happens to an attempt already in progress when the creator edits it? | Each `Attempt` **copies** `maxViolations` and its mode at start. Edits affect **new attempts only**. | CONFIRMED |
 | P4 | Warning wording, language, and whether the "X of N" counter is persistent (you answered only the overlay part of Q22). | English only. A persistent badge "Warnings: n/N" is visible during proctored attempts. Wording in §6.7. | CONFIRMED |
 | P5 | Heartbeat so the server notices a silent client? | **No** heartbeat in this release (known limitation §8). | CONFIRMED |
@@ -222,7 +222,7 @@ relations for `AttemptGrant` to `Quiz` and `User`. (4) Migration committed, not 
 | `key_blocked` class `ctrl_meta` | **counted** | not counted |
 | `key_blocked` class `function` | **counted** | not counted |
 | `key_blocked` class `alt` | not counted | not counted |
-| `key_blocked` class `printscreen` | not counted | not counted |
+| `key_blocked` class `printscreen` | **counted** | **counted** |
 | `tab_visible`, `window_focus`, `fullscreen_enter`, `fullscreen_unsupported`, `attempt_resumed` | never | never |
 | `multi_screen_detected` | **counted** when `attempt.checkMultiScreen` is true, else uncounted *(see `PROCTOR_ENFORCEMENT_SPEC.md` §4.6)* | not counted |
 | `devtools_detected` | **counted** when `attempt.consoleLockdown` is true, else uncounted *(see `PROCTOR_ENFORCEMENT_SPEC.md` §4.6)* | not counted |
