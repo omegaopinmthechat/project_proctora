@@ -12,6 +12,11 @@ import {
   QuizListQuerySchema,
   RevisionBodySchema,
 } from "./quiz.schema.js";
+import {
+  AddCodingQuestionsBodySchema,
+  PatchCodingQuestionBodySchema,
+  ReorderCodingQuestionsBodySchema,
+} from "../coding/coding.schema.js";
 import { buildMeta } from "../../core/utils/pagination.js";
 import { prisma } from "../../config/database.js";
 
@@ -46,7 +51,7 @@ export class QuizController {
   createQuiz: RequestHandler = async (req, res) => {
     const userId = req.user!.id;
     const body = req.body;
-    const { questions = [], ...settings } = body;
+    const { questions = [], codingQuestions = [], ...settings } = body;
 
     const quiz = await this.service.createQuiz(
       userId,
@@ -61,6 +66,7 @@ export class QuizController {
             responseBody: { data: null }, // Placeholder, will be updated in transaction
           }
         : undefined,
+      codingQuestions,
     );
 
     res.status(201).json({ data: quiz });
@@ -152,6 +158,44 @@ export class QuizController {
     );
     res.json({ data: quiz });
   };
+
+  addCodingQuestions: RequestHandler = async (req, res) => {
+    const quiz = await this.service.addCodingQuestions(
+      req.params.id as string,
+      req.user!.id,
+      req.body,
+    );
+    res.status(201).json({ data: quiz });
+  };
+
+  updateCodingQuestion: RequestHandler = async (req, res) => {
+    const quiz = await this.service.updateCodingQuestion(
+      req.params.id as string,
+      req.params.cqId as string,
+      req.user!.id,
+      req.body,
+    );
+    res.json({ data: quiz });
+  };
+
+  deleteCodingQuestion: RequestHandler = async (req, res) => {
+    const quiz = await this.service.deleteCodingQuestion(
+      req.params.id as string,
+      req.params.cqId as string,
+      req.user!.id,
+      req.body.revision,
+    );
+    res.json({ data: quiz });
+  };
+
+  reorderCodingQuestions: RequestHandler = async (req, res) => {
+    const quiz = await this.service.reorderCodingQuestions(
+      req.params.id as string,
+      req.user!.id,
+      req.body,
+    );
+    res.json({ data: quiz });
+  };
 }
 
 export const quizController = new QuizController();
@@ -203,4 +247,24 @@ export const deleteQuestionHandler = [
 export const reorderQuestionsHandler = [
   validateBody(ReorderQuestionsBodySchema),
   quizController.reorderQuestions,
+];
+
+export const addCodingQuestionsHandler = [
+  validateBody(AddCodingQuestionsBodySchema),
+  quizController.addCodingQuestions,
+];
+
+export const updateCodingQuestionHandler = [
+  validateBody(PatchCodingQuestionBodySchema),
+  quizController.updateCodingQuestion,
+];
+
+export const deleteCodingQuestionHandler = [
+  validateBody(RevisionBodySchema),
+  quizController.deleteCodingQuestion,
+];
+
+export const reorderCodingQuestionsHandler = [
+  validateBody(ReorderCodingQuestionsBodySchema),
+  quizController.reorderCodingQuestions,
 ];

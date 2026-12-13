@@ -84,6 +84,9 @@ export default function PreviewQuizPage() {
   const sortedQuestions = quiz
     ? [...quiz.questions].sort((a, b) => a.position - b.position)
     : [];
+  const sortedCodingQuestions = quiz?.codingQuestions
+    ? [...quiz.codingQuestions].sort((a, b) => a.position - b.position)
+    : [];
 
   return (
     <RequireAuth>
@@ -153,7 +156,10 @@ export default function PreviewQuizPage() {
                     : "Untimed"}
                 </div>
                 <div>
-                  <strong>Questions:</strong> {sortedQuestions.length}
+                  <strong>MCQ Questions:</strong> {sortedQuestions.length}
+                </div>
+                <div>
+                  <strong>Coding Questions:</strong> {sortedCodingQuestions.length}
                 </div>
                 <div>
                   <strong>Result Policy:</strong> {quiz.resultDisplay}
@@ -161,7 +167,7 @@ export default function PreviewQuizPage() {
               </div>
 
               {/* Questions Preview */}
-              {sortedQuestions.length === 0 ? (
+              {sortedQuestions.length === 0 && sortedCodingQuestions.length === 0 ? (
                 <div className="bg-primary-fixed border-2 border-on-surface rounded-2xl p-6 font-body-md">
                   This draft has 0 questions. Click <strong>Edit</strong> to add at least 1
                   question before publishing.
@@ -208,6 +214,31 @@ export default function PreviewQuizPage() {
                       </div>
                     </div>
                   ))}
+
+                  {sortedCodingQuestions.map((cq, idx) => {
+                    const totalPts = cq.tests.reduce((acc, t) => acc + t.weight, 0);
+                    return (
+                      <div
+                        key={cq.id}
+                        className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-label-sm uppercase tracking-wider text-secondary font-bold">
+                            Coding Question {idx + 1} · {cq.tests.length} tests ({cq.timeLimitMs} ms · {cq.memoryLimitMb} MB)
+                          </span>
+                          <span className="font-label-sm font-bold text-primary">
+                            {totalPts} {totalPts === 1 ? "pt" : "pts"}
+                          </span>
+                        </div>
+                        <h2 className="font-headline-sm text-headline-sm text-on-surface">
+                          {cq.title}
+                        </h2>
+                        <p className="font-body-sm text-on-surface-variant whitespace-pre-wrap">
+                          {cq.statement}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </>

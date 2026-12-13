@@ -8,6 +8,8 @@ import DoodleBackground from "../../../../components/ui/DoodleBackground";
 import { ErrorState, LoadingState } from "../../../../components/ui/StateViews";
 import { ApiError } from "../../../../lib/api";
 import { quizTakerApi } from "../../../../lib/quizApi";
+import { CODE_LANGUAGE_LABELS } from "../../../../lib/coding/constants";
+import { CODING_VERDICT_META } from "../../../../lib/coding/verdicts";
 import type { AttemptResult } from "../../../../lib/types";
 
 export default function AttemptResultPage() {
@@ -95,6 +97,27 @@ export default function AttemptResultPage() {
                 </div>
               </div>
 
+              {(result.sections?.mcq || result.sections?.coding) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {result.sections.mcq && (
+                    <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[3px_3px_0px_#1c1a24] p-4 flex items-center justify-between">
+                      <span className="font-label-lg font-bold text-on-surface">MCQ Section</span>
+                      <span className="font-headline-sm font-bold text-secondary">
+                        {result.sections.mcq.score ?? 0} / {result.sections.mcq.max ?? 0}
+                      </span>
+                    </div>
+                  )}
+                  {result.sections.coding && (
+                    <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[3px_3px_0px_#1c1a24] p-4 flex items-center justify-between">
+                      <span className="font-label-lg font-bold text-on-surface">Coding Section</span>
+                      <span className="font-headline-sm font-bold text-secondary">
+                        {result.sections.coding.score ?? 0} / {result.sections.coding.max ?? 0}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {(result.terminationReason === "proctor_violation_limit" ||
                 result.terminationReason === "terminated_from_other_device") && (
                 <div
@@ -126,7 +149,9 @@ export default function AttemptResultPage() {
                 </div>
               )}
 
-              {result.resultDisplay === "score_and_answers" && result.questions && (
+              {result.resultDisplay === "score_and_answers" &&
+                result.questions &&
+                result.questions.length > 0 && (
                 <div className="space-y-4">
                   <h2 className="font-headline-md text-headline-md text-on-surface">
                     Question Breakdown
@@ -179,6 +204,60 @@ export default function AttemptResultPage() {
                   ))}
                 </div>
               )}
+
+              {result.resultDisplay === "score_and_answers" &&
+                result.codingQuestions &&
+                result.codingQuestions.length > 0 && (
+                  <div className="space-y-4">
+                    <h2 className="font-headline-md text-headline-md text-on-surface">
+                      Coding Breakdown
+                    </h2>
+                    {result.codingQuestions.map((cq, idx) => (
+                      <div
+                        key={cq.id}
+                        className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-label-sm uppercase text-secondary font-bold">
+                            Coding {idx + 1}
+                          </span>
+                          <span className="px-3 py-0.5 rounded-full border border-on-surface bg-primary-container font-label-sm font-bold text-on-surface">
+                            {cq.earned} / {cq.points} pts
+                          </span>
+                        </div>
+                        <h3 className="font-headline-sm text-headline-sm">{cq.title}</h3>
+
+                        {!cq.bestSubmission ? (
+                          <p className="font-body-sm text-on-surface-variant">
+                            No submission recorded for this question.
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-full border border-on-surface bg-surface-container font-label-sm font-bold">
+                                {CODE_LANGUAGE_LABELS[cq.bestSubmission.language]}
+                              </span>
+                              {cq.bestSubmission.tests.map((test) => {
+                                const meta = CODING_VERDICT_META[test.verdict];
+                                return (
+                                  <span
+                                    key={test.index}
+                                    className={`px-2.5 py-0.5 rounded-full border font-label-sm font-bold ${meta.className}`}
+                                  >
+                                    Test {test.index + 1}: {meta.label}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <pre className="rounded-xl border-2 border-on-surface bg-[#272822] text-[#F8F8F2] p-4 font-mono text-xs overflow-x-auto max-h-80 whitespace-pre">
+                              {cq.bestSubmission.code}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
               <div className="flex flex-wrap gap-3">
                 <Link

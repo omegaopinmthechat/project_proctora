@@ -1,6 +1,9 @@
-import type { BuilderQuestionInput } from "../quizValidation";
+import type {
+  BuilderCodingQuestionInput,
+  BuilderQuestionInput,
+} from "../quizValidation";
 
-export type ImportType = "emails" | "domains" | "questions";
+export type ImportType = "emails" | "domains" | "questions" | "coding";
 
 export type SupportedExtension = ".csv" | ".xlsx" | ".xls";
 
@@ -56,5 +59,15 @@ export interface QuestionImportData {
   totalPoints: number;
   mode: RoutingMode;
   sheetName?: string;
+  ignoredOtherSheets: boolean;
+}
+
+export interface CodingImportData {
+  codingQuestions: BuilderCodingQuestionInput[];
+  totalTests: number;
+  totalSampleTests: number;
+  totalHiddenTests: number;
+  totalPoints: number;
+  mode: "workbook" | "csv";
   ignoredOtherSheets: boolean;
 }

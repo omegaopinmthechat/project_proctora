@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ProctorMode, TakerAttempt } from "../../lib/types";
+import type { CodeLanguage, JobView, ProctorMode, TakerAttempt } from "../../lib/types";
 import type { WarningKind } from "../../lib/proctor/useProctor";
 import DoodleBackground from "../ui/DoodleBackground";
 import ProctorBadge from "../proctor/ProctorBadge";
 import ProctorOverlay from "../proctor/ProctorOverlay";
+import { RunnerGate } from "../coding/RunnerGate";
+import CodingWorkspace from "../coding/CodingWorkspace";
+import type { RunnerGateStatus } from "../../lib/coding/useRunnerStatus";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
 
@@ -29,10 +32,22 @@ interface QuizTakingWorkspaceProps {
   candidateHandle?: string;
   saveStatusByQuestion: Record<string, SaveStatus>;
   remainingSeconds: number | null;
+  overallRemainingSeconds?: number | null;
   submitting?: boolean;
   submitSaveError?: string;
   timedOut?: boolean;
   timeoutSaveError?: string;
+  runnerStatus?: RunnerGateStatus;
+  onRetryRunner?: () => void;
+  onRunnerUnavailable?: () => void;
+  finishingSection?: boolean;
+  finishSectionError?: string;
+  onFinishSection?: (section: "mcq" | "coding") => Promise<boolean>;
+  onAttemptConflict?: (err: unknown) => boolean;
+  onAttemptEnded?: () => void;
+  onSectionLockedError?: () => void;
+  onCodingDraftChange?: (cqId: string, language: CodeLanguage, code: string) => void;
+  onCodingProgressUpdate?: (cqId: string, earnedWeight: number, totalWeight: number) => void;
   proctor?: ProctorWorkspaceProps;
   onSelectOptions: (questionId: string, selectedOptionIds: string[]) => void;
   flushQuestion: (questionId: string) => Promise<boolean>;
@@ -58,10 +73,22 @@ export default function QuizTakingWorkspace({
   candidateHandle = "Candidate",
   saveStatusByQuestion,
   remainingSeconds,
+  overallRemainingSeconds = null,
   submitting = false,
   submitSaveError = "",
   timedOut = false,
   timeoutSaveError = "",
+  runnerStatus,
+  onRetryRunner,
+  onRunnerUnavailable,
+  finishingSection = false,
+  finishSectionError = "",
+  onFinishSection,
+  onAttemptConflict,
+  onAttemptEnded,
+  onSectionLockedError,
+  onCodingDraftChange,
+  onCodingProgressUpdate,
   proctor,
   onSelectOptions,
   flushQuestion,
@@ -70,6 +97,29 @@ export default function QuizTakingWorkspace({
 }: QuizTakingWorkspaceProps) {
   const questions = attempt.questions;
   const totalQuestions = questions.length;
+  const codingQuestions = useMemo(() => attempt.codingQuestions ?? [], [attempt.codingQuestions]);
+  const sections = attempt.sections;
+  const hasMcq = sections ? sections.hasMcq : totalQuestions > 0;
+  const hasCoding = sections ? sections.hasCoding : codingQuestions.length > 0;
+
+  const phaseKey = sections
+    ? `${sections.mode}:${sections.current}:${sections.firstSectionFinished}`
+    : hasMcq
+    ? "mcq-only"
+    : "coding-only";
+  const defaultSection: "mcq" | "coding" =
+    sections && sections.current !== "both"
+      ? sections.current
+      : hasMcq
+      ? "mcq"
+      : "coding";
+
+  const [sectionTabState, setSectionTabState] = useState<{
+    phaseKey: string;
+    section: "mcq" | "coding";
+  } | null>(null);
+  const activeSection: "mcq" | "coding" =
+    sectionTabState?.phaseKey === phaseKey ? sectionTabState.section : defaultSection;
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [visited, setVisited] = useState<Set<number>>(() => new Set([0]));
@@ -77,7 +127,13 @@ export default function QuizTakingWorkspace({
   const [flagged, setFlagged] = useState<Set<string>>(() => new Set());
   const [questionSeconds, setQuestionSeconds] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [showFinishSectionModal, setShowFinishSectionModal] = useState(false);
   const [savingBeforeNext, setSavingBeforeNext] = useState(false);
+  const [codingActiveIdx, setCodingActiveIdx] = useState(0);
+  const [codingLangByQ, setCodingLangByQ] = useState<Record<string, CodeLanguage>>({});
+  const [codingCustomInputByQ, setCodingCustomInputByQ] = useState<Record<string, string>>({});
+  const [codingOutputTab, setCodingOutputTab] = useState<"custom" | "output" | "results">("custom");
+  const [codingLatestJobByQ, setCodingLatestJobByQ] = useState<Record<string, JobView | null>>({});
 
   // Per-question pace timer (local display only; master timer uses server offset via props)
   useEffect(() => {
@@ -127,6 +183,49 @@ export default function QuizTakingWorkspace({
     return { answered, review, visitedUnattempted, unvisited, unansweredCount };
   }, [attempt.answers, markedForReview, questions, visited]);
 
+  const unsubmittedCoding = useMemo(() => {
+    const prog = attempt.codingProgress ?? {};
+    return codingQuestions.filter((cq) => (prog[cq.id]?.submissions ?? 0) === 0);
+  }, [attempt.codingProgress, codingQuestions]);
+
+  const totalCodingPoints = useMemo(
+    () => codingQuestions.reduce((acc, q) => acc + q.points, 0),
+    [codingQuestions],
+  );
+
+  const firstSequentialSection: "mcq" | "coding" | null =
+    sections?.mode === "sequential" && hasMcq && hasCoding
+      ? sections.order === "coding_first"
+        ? "coding"
+        : "mcq"
+      : null;
+
+  const secondSequentialSection: "mcq" | "coding" | null =
+    firstSequentialSection === "mcq"
+      ? "coding"
+      : firstSequentialSection === "coding"
+      ? "mcq"
+      : null;
+
+  const isSectionLocked = (sec: "mcq" | "coding"): boolean => {
+    if (!sections || sections.mode !== "sequential") return false;
+    if (!sections.firstSectionFinished) {
+      return sec === secondSequentialSection;
+    }
+    return sec === firstSequentialSection;
+  };
+
+  const canFinishFirstSection = Boolean(
+    sections?.mode === "sequential" &&
+      hasMcq &&
+      hasCoding &&
+      !sections.firstSectionFinished &&
+      sections.current !== "both",
+  );
+
+  const isMcqLocked = isSectionLocked("mcq");
+  const isCodingLocked = isSectionLocked("coding");
+
   const jumpToQuestion = (idx: number) => {
     if (idx < 0 || idx >= totalQuestions) return;
     setCurrentIdx(idx);
@@ -138,7 +237,7 @@ export default function QuizTakingWorkspace({
   };
 
   const handleToggleOption = (optionId: string) => {
-    if (!currentQuestion) return;
+    if (!currentQuestion || isMcqLocked) return;
     if (currentQuestion.type === "single_choice") {
       onSelectOptions(currentQuestion.id, [optionId]);
     } else {
@@ -151,12 +250,12 @@ export default function QuizTakingWorkspace({
   };
 
   const handleClear = () => {
-    if (!currentQuestion) return;
+    if (!currentQuestion || isMcqLocked) return;
     onSelectOptions(currentQuestion.id, []);
   };
 
   const handleMarkForReviewAndNext = () => {
-    if (!currentQuestion) return;
+    if (!currentQuestion || isMcqLocked) return;
     setMarkedForReview((prev) => {
       const next = new Set(prev);
       next.add(currentQuestion.id);
@@ -164,6 +263,8 @@ export default function QuizTakingWorkspace({
     });
     if (currentIdx < totalQuestions - 1) {
       jumpToQuestion(currentIdx + 1);
+    } else if (canFinishFirstSection && sections?.current === "mcq") {
+      setShowFinishSectionModal(true);
     } else {
       setShowSubmitModal(true);
     }
@@ -171,12 +272,20 @@ export default function QuizTakingWorkspace({
 
   const handleSaveAndNext = async () => {
     if (!currentQuestion || savingBeforeNext) return;
+    if (isMcqLocked) {
+      if (currentIdx < totalQuestions - 1) {
+        jumpToQuestion(currentIdx + 1);
+      }
+      return;
+    }
     setSavingBeforeNext(true);
     try {
       const saved = await flushQuestion(currentQuestion.id);
       if (!saved) return;
       if (currentIdx < totalQuestions - 1) {
         jumpToQuestion(currentIdx + 1);
+      } else if (canFinishFirstSection && sections?.current === "mcq") {
+        setShowFinishSectionModal(true);
       } else {
         setShowSubmitModal(true);
       }
@@ -195,7 +304,9 @@ export default function QuizTakingWorkspace({
     });
   };
 
-  if (!currentQuestion) {
+  if (activeSection === "mcq" && !currentQuestion && hasCoding) {
+    // Safety fallback if quiz has only coding questions
+  } else if (!currentQuestion && !hasCoding) {
     return null;
   }
 
@@ -258,19 +369,84 @@ export default function QuizTakingWorkspace({
 
       {/* Top Control HUD */}
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
-            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-            <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider">
-              {currentQuestion.type === "single_choice"
-                ? "Single Choice Question"
-                : "Multiple Choice Question"}
-            </span>
-            <span className="font-label-sm text-label-sm text-on-surface-variant font-bold">·</span>
-            <span className="font-label-sm text-label-sm text-primary font-bold">
-              +{currentQuestion.points} {currentQuestion.points === 1 ? "Point" : "Points"}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {hasMcq && hasCoding && (
+            <div
+              role="tablist"
+              aria-label="Exam sections"
+              className="inline-flex items-center gap-1.5"
+            >
+              {(["mcq", "coding"] as const).map((sec) => {
+                const lockedBeforeOpen =
+                  sections?.mode === "sequential" &&
+                  !sections.firstSectionFinished &&
+                  sec === secondSequentialSection;
+                const finishedLocked =
+                  sections?.mode === "sequential" &&
+                  sections.firstSectionFinished &&
+                  sec === firstSequentialSection;
+                const isSelected = activeSection === sec;
+                const label = sec === "mcq" ? "MCQ" : "Coding";
+
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    disabled={lockedBeforeOpen}
+                    title={
+                      lockedBeforeOpen
+                        ? "Finish the first section to unlock"
+                        : finishedLocked
+                        ? "This section is finished"
+                        : undefined
+                    }
+                    onClick={() => setSectionTabState({ phaseKey, section: sec })}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 border-on-surface font-label-sm font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isSelected
+                        ? "bg-secondary text-on-secondary shadow-[2px_2px_0px_#1c1a24]"
+                        : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+                    }`}
+                  >
+                    {(lockedBeforeOpen || finishedLocked) && (
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        lock
+                      </span>
+                    )}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeSection === "mcq" && currentQuestion ? (
+            <div className="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider">
+                {currentQuestion.type === "single_choice"
+                  ? "Single Choice Question"
+                  : "Multiple Choice Question"}
+              </span>
+              <span className="font-label-sm text-label-sm text-on-surface-variant font-bold">·</span>
+              <span className="font-label-sm text-label-sm text-primary font-bold">
+                +{currentQuestion.points} {currentQuestion.points === 1 ? "Point" : "Points"}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 bg-surface-container-highest px-3 py-1.5 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />
+              <span className="font-label-sm text-label-sm text-on-surface uppercase tracking-wider">
+                Coding Section
+              </span>
+              <span className="font-label-sm text-label-sm text-on-surface-variant font-bold">·</span>
+              <span className="font-label-sm text-label-sm text-primary font-bold">
+                {codingQuestions.length} {codingQuestions.length === 1 ? "Problem" : "Problems"} ·{" "}
+                {totalCodingPoints} Points
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="hidden sm:flex items-center gap-2 bg-surface-container px-3.5 py-1.5 rounded-full shadow-sm text-on-surface">
@@ -285,6 +461,10 @@ export default function QuizTakingWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {runnerStatus && runnerStatus !== "idle" && onRetryRunner && (
+            <RunnerGate status={runnerStatus} onRetry={onRetryRunner} compact />
+          )}
+
           {proctor?.active && (
             <ProctorBadge
               violationCount={proctor.violationCount}
@@ -293,17 +473,19 @@ export default function QuizTakingWorkspace({
             />
           )}
 
-          <div className="hidden md:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full">
-            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
-              timelapse
-            </span>
-            <span className="font-label-sm text-label-sm text-on-surface-variant">
-              Time on this question:
-            </span>
-            <span className="font-label-md text-label-md text-on-surface tabular-nums">
-              {formatMmSs(questionSeconds)}
-            </span>
-          </div>
+          {activeSection === "mcq" && currentQuestion && (
+            <div className="hidden md:flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full">
+              <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                timelapse
+              </span>
+              <span className="font-label-sm text-label-sm text-on-surface-variant">
+                Time on this question:
+              </span>
+              <span className="font-label-md text-label-md text-on-surface tabular-nums">
+                {formatMmSs(questionSeconds)}
+              </span>
+            </div>
+          )}
 
           {remainingSeconds !== null ? (
             <div className="flex items-center gap-2.5 bg-primary-container px-4 py-2 rounded-full shadow-md">
@@ -315,11 +497,20 @@ export default function QuizTakingWorkspace({
               </div>
               <div className="flex flex-col">
                 <span className="font-label-sm text-[10px] uppercase tracking-wider text-on-primary-container leading-none font-bold">
-                  Time Remaining
+                  {sections?.timingMode === "per_section" && hasMcq && hasCoding
+                    ? sections.current === "mcq"
+                      ? "MCQ Section Time"
+                      : "Coding Section Time"
+                    : "Time Remaining"}
                 </span>
                 <span className="font-label-lg text-label-lg font-bold text-on-primary-container tabular-nums leading-tight">
                   {formatMmSs(remainingSeconds)}
                 </span>
+                {overallRemainingSeconds !== null && (
+                  <span className="font-label-sm text-[10px] text-on-primary-container/80 tabular-nums leading-none">
+                    Overall: {formatMmSs(overallRemainingSeconds)}
+                  </span>
+                )}
               </div>
             </div>
           ) : (
@@ -329,6 +520,19 @@ export default function QuizTakingWorkspace({
               </span>
               <span className="font-label-md text-label-md text-on-surface">Untimed</span>
             </div>
+          )}
+
+          {canFinishFirstSection && sections && (
+            <button
+              type="button"
+              disabled={finishingSection || submitting}
+              onClick={() => setShowFinishSectionModal(true)}
+              className="flex items-center gap-1.5 min-h-[48px] bg-primary-container text-on-primary-container border-2 border-on-surface px-4 py-2 rounded-full font-label-md font-bold shadow-[2px_2px_0px_#1c1a24] hover:opacity-95 cursor-pointer disabled:opacity-50 touch-manipulation"
+            >
+              <span>
+                Finish {sections.current === "mcq" ? "MCQ" : "Coding"} section
+              </span>
+            </button>
           )}
 
           <button
@@ -360,6 +564,39 @@ export default function QuizTakingWorkspace({
       ) : (
         <>
       {/* Main Exam Workspace Layout */}
+      {activeSection === "coding" && hasCoding ? (
+        <CodingWorkspace
+          attemptId={attempt.attemptId}
+          questions={codingQuestions}
+          initialDrafts={attempt.drafts ?? {}}
+          codingProgress={attempt.codingProgress ?? {}}
+          sectionLocked={isCodingLocked}
+          runnerReady={runnerStatus === "ready"}
+          onDraftChange={(cqId, lang, code) => onCodingDraftChange?.(cqId, lang, code)}
+          initialActiveIdx={codingActiveIdx}
+          onActiveIdxChange={setCodingActiveIdx}
+          initialLangByQ={codingLangByQ}
+          onLangChange={(cqId, lang) =>
+            setCodingLangByQ((prev) => ({ ...prev, [cqId]: lang }))
+          }
+          initialCustomInputByQ={codingCustomInputByQ}
+          onCustomInputChange={(cqId, stdin) =>
+            setCodingCustomInputByQ((prev) => ({ ...prev, [cqId]: stdin }))
+          }
+          initialOutputTab={codingOutputTab}
+          onOutputTabChange={setCodingOutputTab}
+          initialLatestJobByQ={codingLatestJobByQ}
+          onLatestJobChange={(cqId, job) =>
+            setCodingLatestJobByQ((prev) => ({ ...prev, [cqId]: job }))
+          }
+          onRunnerUnavailable={() => onRunnerUnavailable?.()}
+          onRetryRunner={() => onRetryRunner?.()}
+          onAttemptConflict={(err) => onAttemptConflict?.(err) ?? false}
+          onAttemptEnded={() => onAttemptEnded?.()}
+          onSectionLockedError={() => onSectionLockedError?.()}
+          onProgressUpdate={(cqId, earned, total) => onCodingProgressUpdate?.(cqId, earned, total)}
+        />
+      ) : currentQuestion ? (
       <div className="flex flex-col lg:flex-row flex-1 w-full max-w-7xl mx-auto px-4 lg:px-6 gap-6 mt-4">
         {/* Left Sidebar: Question Palette */}
         <aside className="w-full lg:w-80 flex flex-col bg-surface rounded-xl shadow-md p-4 flex-shrink-0 self-start">
@@ -499,6 +736,17 @@ export default function QuizTakingWorkspace({
 
         {/* Main Exam Question Card */}
         <main className="flex-1 flex flex-col gap-4">
+          {isMcqLocked && (
+            <div
+              role="status"
+              className="bg-surface-container-lowest border-2 border-on-surface rounded-xl px-4 py-3 flex items-center gap-2.5 shadow-[3px_3px_0px_#1c1a24]"
+            >
+              <span className="material-symbols-outlined text-secondary">lock</span>
+              <span className="font-label-lg font-bold text-on-surface">
+                This section is finished. MCQ answers are read-only.
+              </span>
+            </div>
+          )}
           <section className="bg-surface rounded-xl shadow-md p-6 flex flex-col relative">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-4 border-b border-surface-container-highest">
               <div className="flex items-baseline gap-2">
@@ -578,10 +826,13 @@ export default function QuizTakingWorkspace({
                     <button
                       key={opt.id}
                       type="button"
+                      disabled={isMcqLocked}
                       role={currentQuestion.type === "single_choice" ? "radio" : "checkbox"}
                       aria-checked={isSelected}
                       onClick={() => handleToggleOption(opt.id)}
-                      className={`group flex items-start gap-4 p-4 rounded-xl text-left cursor-pointer transition-all ${
+                      className={`group flex items-start gap-4 p-4 rounded-xl text-left transition-all ${
+                        isMcqLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                      } ${
                         isSelected
                           ? "bg-primary-container shadow-md"
                           : "bg-surface-container-low hover:bg-surface-container shadow-sm"
@@ -612,16 +863,18 @@ export default function QuizTakingWorkspace({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={isMcqLocked}
                   onClick={handleClear}
-                  className="px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md text-label-md transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Clear Selection
                 </button>
                 <button
                   type="button"
+                  disabled={isMcqLocked}
                   onClick={handleMarkForReviewAndNext}
                   style={{ color: "rgb(80, 3, 192)", border: "1.5px solid rgb(80, 3, 192)" }}
-                  className="px-4 py-2 rounded-full bg-surface-container font-label-md text-label-md hover:bg-secondary-fixed transition-colors shadow-sm cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-surface-container font-label-md text-label-md hover:bg-secondary-fixed transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Mark for Review &amp; Next
                 </button>
@@ -650,6 +903,8 @@ export default function QuizTakingWorkspace({
                       ? "Saving..."
                       : currentIdx < totalQuestions - 1
                         ? "Save & Next"
+                        : canFinishFirstSection && sections?.current === "mcq"
+                        ? "Finish MCQ section"
                         : "Review & Submit"}
                   </span>
                   <span className="material-symbols-outlined text-[18px]">chevron_right</span>
@@ -659,6 +914,95 @@ export default function QuizTakingWorkspace({
           </section>
         </main>
       </div>
+      ) : null}
+
+      {/* Finish Section Confirmation Modal (Sequential mode, P6) */}
+      {showFinishSectionModal && sections && (sections.current === "mcq" || sections.current === "coding") && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-on-surface/40 backdrop-blur-sm"
+        >
+          <div className="bg-surface rounded-2xl shadow-xl max-w-lg w-full p-6 flex flex-col gap-4 border-2 border-on-surface">
+            <div className="flex items-center justify-between">
+              <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+                Finish {sections.current === "mcq" ? "MCQ" : "Coding"} section?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowFinishSectionModal(false)}
+                className="text-on-surface-variant hover:text-on-surface p-1 rounded-full cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {sections.current === "mcq" ? (
+              <p className="font-body-md text-on-surface-variant">
+                You have <strong className="text-on-surface">{stats.unansweredCount}</strong>{" "}
+                unanswered {stats.unansweredCount === 1 ? "MCQ question" : "MCQ questions"}. Once
+                finished, the MCQ section is locked and cannot be edited.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p className="font-body-md text-on-surface-variant">
+                  {unsubmittedCoding.length > 0 ? (
+                    <>
+                      You have{" "}
+                      <strong className="text-on-surface">{unsubmittedCoding.length}</strong> coding{" "}
+                      {unsubmittedCoding.length === 1 ? "question" : "questions"} with no
+                      submission:
+                    </>
+                  ) : (
+                    "All coding questions have at least one submission."
+                  )}
+                </p>
+                {unsubmittedCoding.length > 0 && (
+                  <ul className="list-disc list-inside rounded-xl border border-on-surface/30 bg-surface-container p-3 font-body-sm text-on-surface space-y-1">
+                    {unsubmittedCoding.map((cq) => (
+                      <li key={cq.id}>{cq.title}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="font-body-sm text-on-surface-variant">
+                  Once finished, the Coding section is locked and cannot be edited.
+                </p>
+              </div>
+            )}
+
+            {finishSectionError && (
+              <p role="alert" className="font-body-sm text-error">
+                {finishSectionError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={finishingSection}
+                onClick={() => setShowFinishSectionModal(false)}
+                className="px-5 py-2.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-highest font-label-md font-bold cursor-pointer"
+              >
+                Continue Section
+              </button>
+              <button
+                type="button"
+                disabled={finishingSection}
+                onClick={() => {
+                  const currentSec = sections.current;
+                  if (currentSec !== "mcq" && currentSec !== "coding") return;
+                  void onFinishSection?.(currentSec).then((ok) => {
+                    if (ok) setShowFinishSectionModal(false);
+                  });
+                }}
+                className="px-6 py-2.5 rounded-full bg-secondary text-on-secondary border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-60"
+              >
+                {finishingSection ? "Finishing..." : "Confirm & Continue"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Submission Confirmation Modal */}
       {showSubmitModal && (
@@ -686,11 +1030,37 @@ export default function QuizTakingWorkspace({
               </button>
             </div>
 
-            <p className="font-body-md text-body-md text-on-surface-variant">
-              You have{" "}
-              <strong className="text-on-surface">{stats.unansweredCount}</strong> unanswered{" "}
-              {stats.unansweredCount === 1 ? "question" : "questions"}. You cannot modify answers
-              after submission.
+            {hasMcq && (
+              <p className="font-body-md text-body-md text-on-surface-variant">
+                You have{" "}
+                <strong className="text-on-surface">{stats.unansweredCount}</strong> unanswered{" "}
+                {stats.unansweredCount === 1 ? "MCQ question" : "MCQ questions"}.
+              </p>
+            )}
+            {hasCoding && (
+              <div className="space-y-1.5">
+                <p className="font-body-md text-body-md text-on-surface-variant">
+                  {unsubmittedCoding.length > 0 ? (
+                    <>
+                      Coding questions with no submission:{" "}
+                      <strong className="text-on-surface">{unsubmittedCoding.length}</strong> (unsubmitted
+                      code scores 0).
+                    </>
+                  ) : (
+                    "All coding questions have at least one submission."
+                  )}
+                </p>
+                {unsubmittedCoding.length > 0 && (
+                  <ul className="list-disc list-inside rounded-xl border border-on-surface/30 bg-surface-container p-2.5 font-body-sm text-on-surface space-y-0.5">
+                    {unsubmittedCoding.map((cq) => (
+                      <li key={cq.id}>{cq.title}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <p className="font-body-sm text-on-surface-variant">
+              You cannot modify answers or code after submission.
             </p>
             {submitSaveError && (
               <p role="alert" className="font-body-sm text-error">
@@ -698,6 +1068,7 @@ export default function QuizTakingWorkspace({
               </p>
             )}
 
+            {hasMcq && (
             <div className="grid grid-cols-4 gap-2 bg-surface-container p-4 rounded-xl">
               <div className="flex flex-col items-center text-center p-2 rounded bg-surface shadow-sm">
                 <span className="font-headline-md text-headline-md font-bold text-primary">
@@ -738,6 +1109,7 @@ export default function QuizTakingWorkspace({
                 </span>
               </div>
             </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

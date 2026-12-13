@@ -162,3 +162,9 @@
 ::-webkit-scrollbar {
   display: none;
 }
+
+[data-allow-editor-shortcuts],
+[data-allow-editor-shortcuts] * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}

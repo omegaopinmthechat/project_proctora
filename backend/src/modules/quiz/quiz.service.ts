@@ -1,10 +1,12 @@
-import { QuizRepository } from "./quiz.repository.js";
+import { QuizRepository, type CreateCodingQuestionData } from "./quiz.repository.js";
 import { isValidDomainEntry, normalizeDomains, normalizeEmails } from "./access.js";
 import { assertRevision } from "../../core/utils/revision.js";
 import { NotFoundError } from "../../core/errors/index.js";
 import { QuizValidationError, RevisionConflictError } from "./quiz.errors.js";
 import { MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX } from "../attempts/proctor.constants.js";
 import { validateQuestionSemantics } from "./quiz.schema.js";
+import { resolveSectionSettings } from "./sectionConfig.js";
+import type { CodingQuestionInput, PatchCodingQuestionInput } from "../coding/coding.schema.js";
 
 function validateAllowedEmailDomains(domains: string[]): void {
   for (const domain of domains) {
@@ -122,6 +124,11 @@ export class QuizService {
       checkVirtualMachine?: boolean;
       requireNewTab?: boolean;
       consoleLockdown?: boolean;
+      sectionMode?: "free" | "sequential";
+      sectionOrder?: "mcq_first" | "coding_first" | null;
+      timingMode?: "single" | "per_section";
+      mcqDurationSeconds?: number | null;
+      codingDurationSeconds?: number | null;
     },
     questions: Array<{
       type: "single_choice" | "multi_choice";
@@ -136,6 +143,7 @@ export class QuizService {
       responseStatus: number;
       responseBody: unknown;
     },
+    codingQuestions: CodingQuestionInput[] = [],
   ) {
     // Normalize & validate access fields
     const allowedEmailDomains = normalizeDomains(data.allowedEmailDomains ?? []);
@@ -152,6 +160,19 @@ export class QuizService {
       },
       null,
     );
+    const sectionSettings = resolveSectionSettings(
+      {
+        sectionMode: data.sectionMode,
+        sectionOrder: data.sectionOrder,
+        timingMode: data.timingMode,
+        timed: data.timed,
+        durationSeconds: data.durationSeconds,
+        mcqDurationSeconds: data.mcqDurationSeconds,
+        codingDurationSeconds: data.codingDurationSeconds,
+      },
+      null,
+      { mcqCount: questions.length, codingCount: codingQuestions.length },
+    );
 
     const quizData = {
       ownerId,
@@ -160,7 +181,7 @@ export class QuizService {
       topic: data.topic,
       subtopics: data.subtopics ?? [],
       difficulty: data.difficulty,
-      durationSeconds: data.timed ? data.durationSeconds! : null,
+      durationSeconds: sectionSettings.durationSeconds,
       opensAt: data.opensAt ? new Date(data.opensAt) : null,
       closesAt: data.closesAt ? new Date(data.closesAt) : null,
       maxAttempts: data.maxAttempts,
@@ -176,6 +197,11 @@ export class QuizService {
       checkVirtualMachine: proctorSettings.checkVirtualMachine ?? false,
       requireNewTab: proctorSettings.requireNewTab ?? false,
       consoleLockdown: proctorSettings.consoleLockdown ?? false,
+      sectionMode: sectionSettings.sectionMode,
+      sectionOrder: sectionSettings.sectionOrder,
+      timingMode: sectionSettings.timingMode,
+      mcqDurationSeconds: sectionSettings.mcqDurationSeconds,
+      codingDurationSeconds: sectionSettings.codingDurationSeconds,
     };
 
     // Generate option ids
@@ -185,6 +211,25 @@ export class QuizService {
       options: q.options.map((opt) => ({
         ...opt,
         id: crypto.randomUUID(),
+      })),
+    }));
+
+    const mappedCoding: CreateCodingQuestionData[] = codingQuestions.map((cq) => ({
+      title: cq.title,
+      statement: cq.statement,
+      inputFormat: cq.inputFormat,
+      outputFormat: cq.outputFormat,
+      constraints: cq.constraints ?? null,
+      timeLimitMs: cq.timeLimitMs,
+      memoryLimitMb: cq.memoryLimitMb,
+      starterCode: cq.starterCode ?? undefined,
+      referenceSolution: cq.referenceSolution ?? undefined,
+      tests: cq.tests.map((t, idx) => ({
+        position: idx,
+        input: t.input,
+        expectedOutput: t.expectedOutput,
+        isSample: t.isSample,
+        weight: t.weight,
       })),
     }));
 
@@ -201,6 +246,7 @@ export class QuizService {
             responseBody: idempotencyCreate.responseBody as object,
           }
         : undefined,
+      mappedCoding,
     );
   }
 
@@ -249,6 +295,11 @@ export class QuizService {
       checkVirtualMachine?: boolean;
       requireNewTab?: boolean;
       consoleLockdown?: boolean;
+      sectionMode?: "free" | "sequential";
+      sectionOrder?: "mcq_first" | "coding_first" | null;
+      timingMode?: "single" | "per_section";
+      mcqDurationSeconds?: number | null;
+      codingDurationSeconds?: number | null;
     },
   ) {
     const current = await this.repository.getUpdateState(id, ownerId);
@@ -267,7 +318,35 @@ export class QuizService {
       current,
     );
 
-    const updateData: any = { ...proctorUpdate };
+    const hasSectionTimingTouch =
+      data.sectionMode !== undefined ||
+      data.sectionOrder !== undefined ||
+      data.timingMode !== undefined ||
+      data.timed !== undefined ||
+      data.durationSeconds !== undefined ||
+      data.mcqDurationSeconds !== undefined ||
+      data.codingDurationSeconds !== undefined;
+
+    const sectionUpdate = hasSectionTimingTouch
+      ? resolveSectionSettings(
+          {
+            sectionMode: data.sectionMode,
+            sectionOrder: data.sectionOrder,
+            timingMode: data.timingMode,
+            timed: data.timed,
+            durationSeconds: data.durationSeconds,
+            mcqDurationSeconds: data.mcqDurationSeconds,
+            codingDurationSeconds: data.codingDurationSeconds,
+          },
+          current,
+          {
+            mcqCount: current._count.questions,
+            codingCount: current._count.codingQuestions,
+          },
+        )
+      : {};
+
+    const updateData: any = { ...proctorUpdate, ...sectionUpdate };
     if (data.title !== undefined) updateData.title = data.title;
     if (data.description !== undefined) updateData.description = data.description;
     if (data.topic !== undefined) updateData.topic = data.topic;
@@ -278,16 +357,6 @@ export class QuizService {
     if (data.shuffleOptions !== undefined) updateData.shuffleOptions = data.shuffleOptions;
     if (data.resultDisplay !== undefined) updateData.resultDisplay = data.resultDisplay;
     if (data.listedPublicly !== undefined) updateData.listedPublicly = data.listedPublicly;
-
-    // Handle timing
-    if (data.timed !== undefined || data.durationSeconds !== undefined) {
-      const timed = data.timed ?? (data.durationSeconds !== undefined ? true : undefined);
-      if (timed === true) {
-        updateData.durationSeconds = data.durationSeconds;
-      } else if (timed === false) {
-        updateData.durationSeconds = null;
-      }
-    }
 
     // Handle window
     if (data.opensAt !== undefined) updateData.opensAt = data.opensAt ? new Date(data.opensAt) : null;
@@ -452,6 +521,140 @@ export class QuizService {
 
     try {
       return await this.repository.reorderQuestions(quizId, ownerId, data.questionIds, data.revision);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Record to update not found")) {
+        throw new RevisionConflictError(currentRevision);
+      }
+      throw error;
+    }
+  }
+
+  async addCodingQuestions(
+    quizId: string,
+    ownerId: string,
+    data: { revision: number; questions: CodingQuestionInput[] },
+  ) {
+    const currentRevision = await this.repository.getRevision(quizId, ownerId);
+    if (!currentRevision) throw new NotFoundError("Quiz not found");
+    assertRevision(currentRevision, data.revision);
+
+    const mapped: CreateCodingQuestionData[] = data.questions.map((cq) => ({
+      title: cq.title,
+      statement: cq.statement,
+      inputFormat: cq.inputFormat,
+      outputFormat: cq.outputFormat,
+      constraints: cq.constraints ?? null,
+      timeLimitMs: cq.timeLimitMs,
+      memoryLimitMb: cq.memoryLimitMb,
+      starterCode: cq.starterCode ?? undefined,
+      referenceSolution: cq.referenceSolution ?? undefined,
+      tests: cq.tests.map((t, idx) => ({
+        position: idx,
+        input: t.input,
+        expectedOutput: t.expectedOutput,
+        isSample: t.isSample,
+        weight: t.weight,
+      })),
+    }));
+
+    try {
+      return await this.repository.addCodingQuestions(quizId, ownerId, mapped, data.revision);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Record to update not found")) {
+        throw new RevisionConflictError(currentRevision);
+      }
+      throw error;
+    }
+  }
+
+  async updateCodingQuestion(
+    quizId: string,
+    cqId: string,
+    ownerId: string,
+    data: PatchCodingQuestionInput,
+  ) {
+    const currentRevision = await this.repository.getRevision(quizId, ownerId);
+    if (!currentRevision) throw new NotFoundError("Quiz not found");
+    assertRevision(currentRevision, data.revision);
+
+    const existing = await this.repository.findCodingQuestionById(quizId, cqId);
+    if (!existing) throw new NotFoundError("Coding question not found");
+
+    const patch: Partial<CreateCodingQuestionData> = {};
+    if (data.title !== undefined) patch.title = data.title;
+    if (data.statement !== undefined) patch.statement = data.statement;
+    if (data.inputFormat !== undefined) patch.inputFormat = data.inputFormat;
+    if (data.outputFormat !== undefined) patch.outputFormat = data.outputFormat;
+    if (data.constraints !== undefined) patch.constraints = data.constraints;
+    if (data.timeLimitMs !== undefined) patch.timeLimitMs = data.timeLimitMs;
+    if (data.memoryLimitMb !== undefined) patch.memoryLimitMb = data.memoryLimitMb;
+    if (data.starterCode !== undefined) patch.starterCode = data.starterCode;
+    if (data.referenceSolution !== undefined) patch.referenceSolution = data.referenceSolution;
+    if (data.tests !== undefined) {
+      patch.tests = data.tests.map((t, idx) => ({
+        position: idx,
+        input: t.input,
+        expectedOutput: t.expectedOutput,
+        isSample: t.isSample,
+        weight: t.weight,
+      }));
+    }
+
+    try {
+      return await this.repository.updateCodingQuestion(quizId, cqId, ownerId, patch, data.revision);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Record to update not found")) {
+        throw new RevisionConflictError(currentRevision);
+      }
+      throw error;
+    }
+  }
+
+  async deleteCodingQuestion(
+    quizId: string,
+    cqId: string,
+    ownerId: string,
+    revision: number,
+  ) {
+    const currentRevision = await this.repository.getRevision(quizId, ownerId);
+    if (!currentRevision) throw new NotFoundError("Quiz not found");
+    assertRevision(currentRevision, revision);
+
+    const existing = await this.repository.findCodingQuestionById(quizId, cqId);
+    if (!existing) throw new NotFoundError("Coding question not found");
+
+    try {
+      return await this.repository.deleteCodingQuestion(quizId, cqId, ownerId, revision);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Record to update not found")) {
+        throw new RevisionConflictError(currentRevision);
+      }
+      throw error;
+    }
+  }
+
+  async reorderCodingQuestions(
+    quizId: string,
+    ownerId: string,
+    data: { revision: number; ids: string[] },
+  ) {
+    const currentRevision = await this.repository.getRevision(quizId, ownerId);
+    if (!currentRevision) throw new NotFoundError("Quiz not found");
+    assertRevision(currentRevision, data.revision);
+
+    const existingIds = new Set(await this.repository.getCodingQuestionIds(quizId));
+    if (
+      data.ids.length !== existingIds.size ||
+      new Set(data.ids).size !== data.ids.length ||
+      !data.ids.every((id) => existingIds.has(id))
+    ) {
+      throw new QuizValidationError("ids must be a permutation of current coding question ids", [
+        { path: "ids", message: "ids must be a permutation of current coding question ids" },
+      ]);
+    }
+
+    try {
+      return await this.repository.reorderCodingQuestions(quizId, ownerId, data.ids, data.revision);
     } catch (error) {
       if (error instanceof Error && error.message.includes("Record to update not found")) {
         throw new RevisionConflictError(currentRevision);

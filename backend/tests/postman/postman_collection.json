@@ -1193,12 +1193,314 @@
           }
         }
       ]
+    },
+    {
+      "name": "8. Code Runner",
+      "item": [
+        {
+          "name": "GET Runner Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{runnerUrl}}/health",
+              "host": ["{{runnerUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Process-up check for the stateless runner service (no auth, no work done)."
+          }
+        },
+        {
+          "name": "GET Runner Ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{runnerUrl}}/ready",
+              "host": ["{{runnerUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Probes Python, Java (javac/java), and C++ (g++) compilers/runtimes and caches the successful result for process lifetime."
+          }
+        },
+        {
+          "name": "POST Enqueue Runner Job",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Runner-Secret", "value": "{{runnerSecret}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"a, b = map(int, input().split())\\nprint(a + b)\",\n  \"kind\": \"tests\",\n  \"tests\": [\n    { \"id\": \"t1\", \"input\": \"2 3\\n\", \"expectedOutput\": \"5\\n\" }\n  ],\n  \"returnOutput\": true,\n  \"timeLimitMs\": 2000,\n  \"memoryLimitMb\": 256\n}"
+            },
+            "url": {
+              "raw": "{{runnerUrl}}/jobs",
+              "host": ["{{runnerUrl}}"],
+              "path": ["jobs"]
+            },
+            "description": "Enqueues compile/run job on the runner service (requires X-Runner-Secret). Returns 202 { data: { jobId } } or 503 RUNNER_BUSY."
+          }
+        },
+        {
+          "name": "GET Poll Runner Job",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-Runner-Secret", "value": "{{runnerSecret}}" }
+            ],
+            "url": {
+              "raw": "{{runnerUrl}}/jobs/{{runnerJobId}}",
+              "host": ["{{runnerUrl}}"],
+              "path": ["jobs", "{{runnerJobId}}"]
+            },
+            "description": "Returns queued/running/completed job status and per-test verdicts (stdout/stderr included only when returnOutput=true)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Coding & Runner Status",
+      "item": [
+        {
+          "name": "GET Runner Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/coding/runner-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "coding", "runner-status"]
+            },
+            "description": "Checks runner readiness with 30s RunnerStatusCache (id=1). Returns 200 { data: { state: 'ready'|'starting', checkedAt, cached, serverNow } }."
+          }
+        },
+        {
+          "name": "POST Add Coding Questions",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"questions\": [\n    {\n      \"title\": \"Add Two Numbers\",\n      \"statement\": \"Read two integers and print their sum.\",\n      \"inputFormat\": \"Two space-separated integers a and b.\",\n      \"outputFormat\": \"Single integer a + b.\",\n      \"constraints\": \"-10^9 <= a, b <= 10^9\",\n      \"timeLimitMs\": 2000,\n      \"memoryLimitMb\": 256,\n      \"starterCode\": { \"python\": \"import sys\\n\" },\n      \"referenceSolution\": { \"language\": \"python\", \"code\": \"a, b = map(int, input().split())\\nprint(a + b)\" },\n      \"tests\": [\n        { \"input\": \"2 3\\n\", \"expectedOutput\": \"5\\n\", \"isSample\": true, \"weight\": 5 },\n        { \"input\": \"-1 4\\n\", \"expectedOutput\": \"3\\n\", \"isSample\": false, \"weight\": 5 }\n      ]\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/coding-questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "coding-questions"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Update Coding Question",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 2,\n  \"title\": \"Sum Two Integers\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/coding-questions/{{cqId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "coding-questions", "{{cqId}}"]
+            }
+          }
+        },
+        {
+          "name": "PUT Reorder Coding Questions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 3,\n  \"ids\": [\"{{cqId}}\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/coding-questions/order",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "coding-questions", "order"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Coding Question",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 4\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/coding-questions/{{cqId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "coding-questions", "{{cqId}}"]
+            }
+          }
+        },
+        {
+          "name": "POST Finish First Section",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"section\": \"mcq\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/sections/finish",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "sections", "finish"]
+            }
+          }
+        },
+        {
+          "name": "PUT Save Code Draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"print(42)\\n\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/coding/{{cqId}}/drafts/python",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "coding", "{{cqId}}", "drafts", "python"]
+            }
+          }
+        },
+        {
+          "name": "POST Run Custom Stdin",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"a, b = map(int, input().split())\\nprint(a + b)\",\n  \"stdin\": \"2 3\\n\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/coding/{{cqId}}/runs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "coding", "{{cqId}}", "runs"]
+            }
+          }
+        },
+        {
+          "name": "POST Run Sample Tests",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"a, b = map(int, input().split())\\nprint(a + b)\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/coding/{{cqId}}/sample-runs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "coding", "{{cqId}}", "sample-runs"]
+            }
+          }
+        },
+        {
+          "name": "POST Submit Coding Question",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"a, b = map(int, input().split())\\nprint(a + b)\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/attempts/{{attemptId}}/coding/{{cqId}}/submissions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "attempts", "{{attemptId}}", "coding", "{{cqId}}", "submissions"]
+            }
+          }
+        },
+        {
+          "name": "POST Creator Reference Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/coding-questions/{{cqId}}/reference-run",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "coding-questions", "{{cqId}}", "reference-run"]
+            }
+          }
+        },
+        {
+          "name": "GET Poll Backend Coding Job",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/coding/jobs/{{jobId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "coding", "jobs", "{{jobId}}"]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "runnerUrl",
+      "value": "http://localhost:5100",
+      "type": "string"
+    },
+    {
+      "key": "runnerSecret",
+      "value": "replace-with-runner-secret",
+      "type": "string"
+    },
+    {
+      "key": "runnerJobId",
+      "value": "",
       "type": "string"
     }
   ]

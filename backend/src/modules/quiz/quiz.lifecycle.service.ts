@@ -1,6 +1,14 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { QuizRepository } from "./quiz.repository.js";
 import { buildSnapshot } from "./snapshot.js";
+import { resolveSectionSettings } from "./sectionConfig.js";
+import { NoCodingTestsError } from "../coding/coding.errors.js";
+import {
+  MEMORY_LIMIT_MB_MAX,
+  MEMORY_LIMIT_MB_MIN,
+  TIME_LIMIT_MS_MAX,
+  TIME_LIMIT_MS_MIN,
+} from "../coding/coding.constants.js";
 import { NotFoundError } from "../../core/errors/index.js";
 import {
   NothingToPublishError,
@@ -41,6 +49,11 @@ export class QuizLifecycleService {
     durationSeconds: number | null;
     opensAt: Date | null;
     closesAt: Date | null;
+    sectionMode: "free" | "sequential";
+    sectionOrder: "mcq_first" | "coding_first" | null;
+    timingMode: "single" | "per_section";
+    mcqDurationSeconds: number | null;
+    codingDurationSeconds: number | null;
     questions: Array<{
       id: string;
       type: string;
@@ -48,8 +61,34 @@ export class QuizLifecycleService {
       points: number;
       options: unknown;
     }>;
+    codingQuestions: Array<{
+      id: string;
+      title: string;
+      statement: string;
+      inputFormat: string;
+      outputFormat: string;
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      tests: Array<{
+        id: string;
+        weight: number;
+      }>;
+    }>;
   }) {
-    if (quiz.durationSeconds !== null) {
+    resolveSectionSettings(
+      {},
+      {
+        sectionMode: quiz.sectionMode,
+        sectionOrder: quiz.sectionOrder,
+        timingMode: quiz.timingMode,
+        durationSeconds: quiz.durationSeconds,
+        mcqDurationSeconds: quiz.mcqDurationSeconds,
+        codingDurationSeconds: quiz.codingDurationSeconds,
+      },
+      { mcqCount: quiz.questions.length, codingCount: quiz.codingQuestions.length },
+    );
+
+    if (quiz.timingMode === "single" && quiz.durationSeconds !== null) {
       if (
         !Number.isInteger(quiz.durationSeconds) ||
         quiz.durationSeconds < DURATION_MIN_SECONDS ||
@@ -65,8 +104,52 @@ export class QuizLifecycleService {
       throw new QuizValidationError("closesAt must be after opensAt");
     }
 
-    if (quiz.questions.length === 0) {
+    if (quiz.questions.length === 0 && quiz.codingQuestions.length === 0) {
       throw new QuizValidationError("Quiz must have at least one question to publish");
+    }
+
+    for (const cq of quiz.codingQuestions) {
+      if (!cq.title || cq.title.trim().length === 0) {
+        throw new QuizValidationError(`Coding question ${cq.id} title cannot be empty`);
+      }
+      if (!cq.statement || cq.statement.trim().length === 0) {
+        throw new QuizValidationError(`Coding question ${cq.id} statement cannot be empty`);
+      }
+      if (!cq.inputFormat || cq.inputFormat.trim().length === 0) {
+        throw new QuizValidationError(`Coding question ${cq.id} inputFormat cannot be empty`);
+      }
+      if (!cq.outputFormat || cq.outputFormat.trim().length === 0) {
+        throw new QuizValidationError(`Coding question ${cq.id} outputFormat cannot be empty`);
+      }
+      if (
+        !Number.isInteger(cq.timeLimitMs) ||
+        cq.timeLimitMs < TIME_LIMIT_MS_MIN ||
+        cq.timeLimitMs > TIME_LIMIT_MS_MAX
+      ) {
+        throw new QuizValidationError(
+          `Coding question ${cq.id} timeLimitMs must be between ${TIME_LIMIT_MS_MIN} and ${TIME_LIMIT_MS_MAX}`,
+        );
+      }
+      if (
+        !Number.isInteger(cq.memoryLimitMb) ||
+        cq.memoryLimitMb < MEMORY_LIMIT_MB_MIN ||
+        cq.memoryLimitMb > MEMORY_LIMIT_MB_MAX
+      ) {
+        throw new QuizValidationError(
+          `Coding question ${cq.id} memoryLimitMb must be between ${MEMORY_LIMIT_MB_MIN} and ${MEMORY_LIMIT_MB_MAX}`,
+        );
+      }
+      if (cq.tests.length === 0) {
+        throw new NoCodingTestsError(
+          `Coding question "${cq.title}" must have at least one test case before publishing`,
+          [{ path: `codingQuestions.${cq.id}.tests`, message: "At least one test case is required" }],
+        );
+      }
+      for (const test of cq.tests) {
+        if (!Number.isInteger(test.weight) || test.weight <= 0) {
+          throw new QuizValidationError(`Coding question ${cq.id} test weights must be positive integers`);
+        }
+      }
     }
 
     for (const q of quiz.questions) {
@@ -152,7 +235,8 @@ export class QuizLifecycleService {
 
     // Build snapshot with deterministic position order
     const sortedQuestions = [...quiz.questions].sort((a, b) => a.position - b.position);
-    const snapshot = buildSnapshot(quiz, sortedQuestions);
+    const sortedCoding = [...quiz.codingQuestions].sort((a, b) => a.position - b.position);
+    const snapshot = buildSnapshot(quiz, sortedQuestions, sortedCoding);
     const versionNumber = (quiz.currentVersionNumber ?? 0) + 1;
 
     try {

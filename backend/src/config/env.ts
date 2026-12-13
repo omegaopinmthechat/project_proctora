@@ -77,6 +77,12 @@ const envSchema = z
 
     // --- Internal Cron ---
     CRON_SECRET: z.string().optional(),
+
+    // --- Code Runner ---
+    RUNNER_URL: z.string().url().optional(),
+    RUNNER_SECRET: z.string().optional(),
+    RUNNER_STATUS_TIMEOUT_MS: z.coerce.number().int().positive().max(30_000).default(8_000),
+    RUNNER_STATUS_CACHE_MS: z.coerce.number().int().nonnegative().default(30_000),
   })
   .superRefine((data, ctx) => {
     if (data.JWT_ACCESS_SECRET === data.JWT_REFRESH_SECRET) {
@@ -94,6 +100,8 @@ const envSchema = z
         "SMTP_PASS",
         "EMAIL_FROM",
         "CRON_SECRET",
+        "RUNNER_URL",
+        "RUNNER_SECRET",
       ];
       for (const key of requiredProd) {
         const value = data[key];
@@ -104,6 +112,13 @@ const envSchema = z
             message: `${String(key)} is required when NODE_ENV=production`,
           });
         }
+      }
+      if (typeof data.RUNNER_SECRET === "string" && data.RUNNER_SECRET.trim().length > 0 && data.RUNNER_SECRET.trim().length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["RUNNER_SECRET"],
+          message: "RUNNER_SECRET must be at least 32 characters when NODE_ENV=production",
+        });
       }
     }
   });
@@ -130,6 +145,8 @@ export function parseEnv(input: NodeJS.ProcessEnv = process.env) {
 
   return {
     ...parsed.data,
+    RUNNER_URL: parsed.data.RUNNER_URL?.trim().replace(/\/+$/, "") || undefined,
+    RUNNER_SECRET: parsed.data.RUNNER_SECRET?.trim() || undefined,
     FRONTEND_URL: frontendUrl,
     // The callback must use the frontend host (which rewrites /api/* to this
     // backend) or OAuth cookies will be scoped to the backend Vercel host.

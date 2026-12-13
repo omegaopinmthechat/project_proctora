@@ -78,7 +78,7 @@
 | D3 | **No roles.** Any authenticated user may create and take quizzes. |
 | D4 | Takers must be **authenticated**. No anonymous takers. A creator may restrict a quiz to email **domains** (e.g. `vitapstudent.ac.in`) and/or an explicit **email list**. |
 | D5 | Access routes: **unguessable share link (slug)**, **public listing**, **invited emails**. No access codes. |
-| D6 | Question types: **single-choice MCQ** and **multi-choice MCQ**, chosen per question by the creator. No true/false, no short text. |
+| D6 | Question types: **single-choice MCQ** and **multi-choice MCQ**, chosen per question by the creator. No true/false, no short text. *(Amended: coding questions are added as a new question kind in their own section/tables; MCQ rules remain unchanged — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) A1.)* |
 | D7 | **No `explanation` field.** |
 | D8 | Points per question: **default 1**, creator can change. |
 | D9 | Shuffle is an **optional per-quiz setting**: shuffle questions, shuffle options, or both. |
@@ -120,7 +120,7 @@ this table's status column reads `CONFIRMED`.
 
 | ID | Question | Proposal | Status |
 |---|---|---|---|
-| O1 | Allowed duration bounds; and does "time window" (D12) mean an **availability window** `opensAt`/`closesAt` (both nullable, `closesAt > opensAt`)? | `DURATION_MIN_SECONDS = 60`, `DURATION_MAX_SECONDS = 28800` (8 h); window = availability window | CONFIRMED |
+| O1 | Allowed duration bounds; and does "time window" (D12) mean an **availability window** `opensAt`/`closesAt` (both nullable, `closesAt > opensAt`)? | `DURATION_MIN_SECONDS = 60`, `DURATION_MAX_SECONDS = 28800` (8 h); window = availability window *(Amended: with `timingMode = per_section`, `Quiz.durationSeconds` is derived as `mcqDurationSeconds + codingDurationSeconds` and rejected from client — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) A3 / §5.1.)* | CONFIRMED |
 | O2 | Technical (not product) limits: (a) raise `express.json` body limit for quiz routes? (b) are points positive **integers**? | (a) `2mb` on quiz routes only; (b) yes, positive integers | CONFIRMED |
 | O3 | Exact status set and transitions. | `draft`, `published`, `unpublished`, `archived`. Transitions: draft→published; published→unpublished; unpublished→published; published/unpublished→archived; archived→unpublished. `unpublished`/`archived` = no new attempts; results stay readable; `archived` hidden from default dashboard list | CONFIRMED |
 | O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | CONFIRMED |
@@ -310,6 +310,7 @@ type Snapshot = {
 };
 ```
 Question and option **ids are copied unchanged** from the working copy into the snapshot.
+*(Amended: `settings` gains section/timing fields and `snapshot.codingQuestions[]` holds published coding questions and tests without `referenceSolution` — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §4.2 / A2.)*
 
 ---
 
@@ -324,6 +325,7 @@ Question and option **ids are copied unchanged** from the working copy into the 
 - The server never derives a duration from question count or anything else.
 - Changing question count never changes duration.
 - Window: `opensAt`/`closesAt` optional; if both present, `closesAt > opensAt` ⟦O1⟧.
+- *(Amended: for `timingMode = per_section` in sequential quizzes with both sections, `Quiz.durationSeconds` is derived server-side as the sum of section durations — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §5.1 / A3.)*
 
 ### 4.2 Questions
 
@@ -334,6 +336,7 @@ Question and option **ids are copied unchanged** from the working copy into the 
 - Server generates option `id`s (uuid v4) on create/update; clients never supply option ids
   on create. On question update, the body replaces `options` wholesale (new ids).
 - Publish requires ≥ 1 question and every question valid. Zero questions → 422.
+- *(Amended: coding questions are a new question kind held in their own section/tables alongside MCQ; MCQ rules are unchanged — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §5.2 / A1.)*
 
 ### 4.3 Share slug
 
@@ -416,6 +419,7 @@ stats reads. **No cron, no `setTimeout`, no in-memory scheduler.**
   set of `isCorrect` option ids. `pointsAwarded = points` if correct else `0`. Unanswered = 0.
 - `score = Σ pointsAwarded`; `maxScore = Σ points`. Computed **only on the server**, from the
   pinned snapshot. Stored on `Attempt` and `AttemptAnswer` at finalize.
+- *(Amended: coding questions add best-submission scoring (`codingScore`/`codingMaxScore`) summed with `mcqScore`/`mcqMaxScore` — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §5.1, §5.3 / A2.)*
 
 ### 4.11 Result visibility ⟦D22, O4⟧
 
@@ -506,6 +510,7 @@ type AttemptResult = {
     selectedOptionIds: string[]; correctOptionIds: string[]; options: Array<{ id: string; text: string }> }>; // only when score_and_answers
 };
 ```
+*(Amended: `TakerAttempt` and `AttemptResult` gain section metadata and coding question fields/scores — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §6.2 / A2.)*
 
 ### 5.5 Error codes (map onto the existing `AppError` hierarchy; codes are final)
 

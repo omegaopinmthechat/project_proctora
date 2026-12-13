@@ -15,7 +15,8 @@ import { useEnforcement } from "../../lib/enforcement/useEnforcement";
 import { useProctor } from "../../lib/proctor/useProctor";
 import { useAutosave } from "../../lib/useAutosave";
 import { useServerTimer } from "../../lib/useServerTimer";
-import type { ProctorEventType, TakerAttempt } from "../../lib/types";
+import { useRunnerStatus } from "../../lib/coding/useRunnerStatus";
+import type { CodeLanguage, ProctorEventType, TakerAttempt } from "../../lib/types";
 
 function isTakerAttempt(data: unknown): data is TakerAttempt {
   return Boolean(
@@ -63,6 +64,8 @@ export default function AttemptTakingClient({
   const [submitSaveError, setSubmitSaveError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [timeoutPending, setTimeoutPending] = useState(false);
+  const [finishingSection, setFinishingSection] = useState(false);
+  const [finishSectionError, setFinishSectionError] = useState("");
 
   const activeAttemptId = attempt?.attemptId ?? propAttemptId ?? "";
 
@@ -323,11 +326,71 @@ export default function AttemptTakingClient({
     }
   }, [activeAttemptId, attempt, flushAllPending, handleApiConflict, handleFinish, proctor, submitting]);
 
+  const handleSectionExpire = useCallback(async () => {
+    if (!activeAttemptId) return;
+    try {
+      let data = await quizTakerApi.getAttempt(activeAttemptId);
+      if (isTakerAttempt(data) && !data.sections?.firstSectionFinished) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        data = await quizTakerApi.getAttempt(activeAttemptId);
+      }
+      if (!isTakerAttempt(data)) {
+        if (data.terminationReason === "terminated_from_other_device") {
+          handleFinish("ended_elsewhere");
+          return;
+        }
+        handleFinish("submitted");
+        return;
+      }
+      setAttempt(data);
+    } catch (err) {
+      if (handleApiConflict(err)) return;
+      if (
+        err instanceof ApiError &&
+        (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_ACTIVE")
+      ) {
+        handleFinish("submitted");
+      }
+    }
+  }, [activeAttemptId, handleApiConflict, handleFinish]);
+
+  const isPerSectionFirstPhase = Boolean(
+    attempt?.sections?.timingMode === "per_section" &&
+      attempt.sections.hasMcq &&
+      attempt.sections.hasCoding &&
+      !attempt.sections.firstSectionFinished &&
+      attempt.sections.currentExpiresAt,
+  );
+
+  const primaryExpiresAt = isPerSectionFirstPhase
+    ? (attempt?.sections?.currentExpiresAt ?? null)
+    : (attempt?.sections?.currentExpiresAt ?? attempt?.expiresAt ?? null);
+
   const { remainingSeconds } = useServerTimer(
-    attempt?.expiresAt ?? null,
+    primaryExpiresAt,
+    attempt?.serverNow ?? null,
+    () => {
+      if (isPerSectionFirstPhase) {
+        void handleSectionExpire();
+      } else {
+        void handleTimerExpire();
+      }
+    },
+  );
+
+  const { remainingSeconds: overallRemainingSeconds } = useServerTimer(
+    isPerSectionFirstPhase ? (attempt?.expiresAt ?? null) : null,
     attempt?.serverNow ?? null,
     () => void handleTimerExpire(),
   );
+
+  const hasCoding = Boolean(attempt?.codingQuestions && attempt.codingQuestions.length > 0);
+  const runnerActive =
+    state === "ready" && hasCoding && proctor.uiState !== "terminated" && !submitting;
+  const runner = useRunnerStatus({
+    enabled: runnerActive,
+    keepWarm: runnerActive,
+  });
 
   // Silent fire-and-forget proctor event listeners ONLY on non-proctored M11 attempts (§8.6)
   const isNonProctoredReady = state === "ready" && attempt?.proctor === null;
@@ -374,6 +437,79 @@ export default function AttemptTakingClient({
     );
     scheduleSave(questionId, selectedOptionIds);
   };
+
+  const handleFinishSection = useCallback(
+    async (section: "mcq" | "coding"): Promise<boolean> => {
+      if (!activeAttemptId || finishingSection) return false;
+      setFinishingSection(true);
+      setFinishSectionError("");
+      try {
+        await flushAllPending();
+        const updated = await quizTakerApi.finishSection(activeAttemptId, section);
+        setAttempt(updated);
+        return true;
+      } catch (err) {
+        if (handleApiConflict(err)) return false;
+        if (
+          err instanceof ApiError &&
+          (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_ACTIVE")
+        ) {
+          handleFinish("submitted");
+          return false;
+        }
+        setFinishSectionError(
+          err instanceof ApiError ? err.message : "Failed to finish section.",
+        );
+        return false;
+      } finally {
+        setFinishingSection(false);
+      }
+    },
+    [activeAttemptId, finishingSection, flushAllPending, handleApiConflict, handleFinish],
+  );
+
+  const handleCodingDraftChange = useCallback(
+    (cqId: string, language: CodeLanguage, code: string) => {
+      setAttempt((prev) =>
+        prev
+          ? {
+              ...prev,
+              drafts: {
+                ...(prev.drafts ?? {}),
+                [cqId]: {
+                  ...(prev.drafts?.[cqId] ?? {}),
+                  [language]: code,
+                },
+              },
+            }
+          : prev,
+      );
+    },
+    [],
+  );
+
+  const handleCodingProgressUpdate = useCallback(
+    (cqId: string, earnedWeight: number, totalWeight: number) => {
+      setAttempt((prev) => {
+        if (!prev) return prev;
+        const prevEntry = prev.codingProgress?.[cqId];
+        const nextBest = Math.max(prevEntry?.bestEarned ?? 0, earnedWeight);
+        const nextTotal = totalWeight || prevEntry?.total || 0;
+        return {
+          ...prev,
+          codingProgress: {
+            ...prev.codingProgress,
+            [cqId]: {
+              bestEarned: nextBest,
+              total: nextTotal,
+              submissions: (prevEntry?.submissions ?? 0) + 1,
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
 
   const handleSubmitExam = async () => {
     if (!activeAttemptId) return;
@@ -444,10 +580,26 @@ export default function AttemptTakingClient({
         candidateHandle={candidateHandle}
         saveStatusByQuestion={statusByQuestion}
         remainingSeconds={remainingSeconds}
+        overallRemainingSeconds={isPerSectionFirstPhase ? overallRemainingSeconds : null}
         submitting={submitting}
         submitSaveError={submitSaveError}
         timedOut={timeoutPending}
         timeoutSaveError={timeoutPending ? submitSaveError : ""}
+        runnerStatus={hasCoding ? runner.status : undefined}
+        onRetryRunner={hasCoding ? runner.retry : undefined}
+        onRunnerUnavailable={hasCoding ? runner.notifyUnavailable : undefined}
+        finishingSection={finishingSection}
+        finishSectionError={finishSectionError}
+        onFinishSection={handleFinishSection}
+        onAttemptConflict={handleApiConflict}
+        onAttemptEnded={() => handleFinish("submitted")}
+        onSectionLockedError={() => {
+          void quizTakerApi.getAttempt(activeAttemptId).then((res) => {
+            if (isTakerAttempt(res)) setAttempt(res);
+          }).catch(() => {});
+        }}
+        onCodingDraftChange={handleCodingDraftChange}
+        onCodingProgressUpdate={handleCodingProgressUpdate}
         flushQuestion={flushQuestion}
         proctor={
           attempt.proctor

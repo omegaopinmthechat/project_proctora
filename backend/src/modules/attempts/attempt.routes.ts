@@ -10,6 +10,17 @@ import {
   RATE_LIMIT_ACTIVE_EXAM,
   RATE_LIMIT_TERMINATE_ATTEMPT,
 } from "./enforcement.constants.js";
+import {
+  RATE_LIMIT_CODING_DRAFTS,
+  RATE_LIMIT_CODING_RUNS,
+  RATE_LIMIT_CODING_SAMPLE_RUNS,
+  RATE_LIMIT_CODING_SUBMISSIONS,
+} from "../coding/coding.constants.js";
+import {
+  runCustomHandler,
+  runSamplesHandler,
+  submitCodeHandler,
+} from "../coding/coding.controller.js";
 import { QuizValidationError } from "../quiz/quiz.errors.js";
 import {
   getAttemptHandler,
@@ -21,6 +32,8 @@ import {
   listUserAttemptsHandler,
   addProctorEventHandler,
   getResultHandler,
+  finishSectionHandler,
+  saveCodeDraftHandler,
 } from "./attempt.controller.js";
 
 export const attemptRouter = Router();
@@ -35,6 +48,7 @@ const validateUuidParam: RequestParamHandler = (_req, _res, next, val) => {
 
 attemptRouter.param("attemptId", validateUuidParam);
 attemptRouter.param("questionId", validateUuidParam);
+attemptRouter.param("cqId", validateUuidParam);
 
 // All attempt routes require authentication
 attemptRouter.use(requireAuth);
@@ -77,6 +91,37 @@ attemptRouter.post(
   "/:attemptId/events",
   rateLimit((req) => `proctor_events:${req.params.attemptId}`, RATE_LIMIT_PROCTOR_EVENTS),
   ...addProctorEventHandler,
+);
+
+// POST /api/attempts/:attemptId/sections/finish — finish first sequential section
+attemptRouter.post("/:attemptId/sections/finish", finishSectionHandler);
+
+// PUT /api/attempts/:attemptId/coding/:cqId/drafts/:language — save code draft (120/min/attempt)
+attemptRouter.put(
+  "/:attemptId/coding/:cqId/drafts/:language",
+  rateLimit((req) => `coding_drafts:${req.params.attemptId}`, RATE_LIMIT_CODING_DRAFTS),
+  saveCodeDraftHandler,
+);
+
+// POST /api/attempts/:attemptId/coding/:cqId/runs — run with custom stdin (10/min/user)
+attemptRouter.post(
+  "/:attemptId/coding/:cqId/runs",
+  rateLimit("coding_runs", RATE_LIMIT_CODING_RUNS),
+  runCustomHandler,
+);
+
+// POST /api/attempts/:attemptId/coding/:cqId/sample-runs — run sample tests (10/min/user)
+attemptRouter.post(
+  "/:attemptId/coding/:cqId/sample-runs",
+  rateLimit("coding_sample_runs", RATE_LIMIT_CODING_SAMPLE_RUNS),
+  runSamplesHandler,
+);
+
+// POST /api/attempts/:attemptId/coding/:cqId/submissions — submit against all tests (6/min/user)
+attemptRouter.post(
+  "/:attemptId/coding/:cqId/submissions",
+  rateLimit("coding_submissions", RATE_LIMIT_CODING_SUBMISSIONS),
+  submitCodeHandler,
 );
 
 // GET /api/attempts/:attemptId/result — get result (409 if still active)

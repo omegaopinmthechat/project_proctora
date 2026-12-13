@@ -190,6 +190,7 @@ The npm `xlsx` package is no longer maintained. Versions through 0.19.2 have a p
 ### 4.5 Text normalization
 
 For every cell used: `String(v).replace(/\s+/g, " ").trim()` (I23: line breaks collapse to spaces). Fully blank rows are skipped silently.
+*(Amended for coding-question imports: coding text columns preserve line breaks (`\r\n` → `\n`) instead of collapsing whitespace — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §8.8 / A6.)*
 
 ### 4.6 Error model
 
@@ -222,6 +223,8 @@ Shown in the Access step (create and edit), separately for emails and domains: c
 ---
 
 ## 6. Questions
+
+*(Amended: adds an "Import coding questions" action using `CodingQuestions` and `CodingTestCases` sheets / CSVs and corresponding templates — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §8.8 / A6.)*
 
 ### 6.1 Columns (chosen under delegation I17)
 

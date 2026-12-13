@@ -2,6 +2,7 @@
 
 import { classifyVmReport } from "../../lib/enforcement/device";
 import type { EnforcementChecks, ScreensReport, VmReport } from "../../lib/types";
+import type { RunnerGateStatus } from "../../lib/coding/useRunnerStatus";
 
 export type CheckRowStatus = "checking" | "passed" | "action_needed" | "failed";
 
@@ -23,6 +24,9 @@ interface SetupChecksProps {
   onCheckScreens: () => void;
   onRecheckVm?: () => void;
   onRecheckDevTools?: () => void;
+  requiresRunner?: boolean;
+  runnerStatus?: RunnerGateStatus;
+  onRetryRunner?: () => void;
   onBeginExam: () => void;
   onBack: () => void;
 }
@@ -99,6 +103,9 @@ export default function SetupChecks({
   onCheckScreens,
   onRecheckVm,
   onRecheckDevTools,
+  requiresRunner = false,
+  runnerStatus = "idle",
+  onRetryRunner,
   onBeginExam,
   onBack,
 }: SetupChecksProps) {
@@ -115,11 +122,20 @@ export default function SetupChecks({
     ? "action_needed"
     : "passed";
 
+  const runnerEval: { status: CheckRowStatus; message?: string } = !requiresRunner
+    ? { status: "passed" }
+    : runnerStatus === "ready"
+    ? { status: "passed" }
+    : runnerStatus === "timeout"
+    ? { status: "failed", message: "The code runner didn't start. Try again." }
+    : { status: "checking", message: "Preparing the code runner… this can take up to a minute." };
+
   const allPassed =
     browserStatus === "passed" &&
     screenEval.status === "passed" &&
     vmEval.status === "passed" &&
-    devToolsStatus === "passed";
+    devToolsStatus === "passed" &&
+    runnerEval.status === "passed";
 
   return (
     <div className="max-w-2xl mx-auto bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[6px_6px_0px_#1c1a24] p-6 sm:p-8 space-y-6">
@@ -246,6 +262,43 @@ export default function SetupChecks({
             {devToolsStatus === "action_needed" && (
               <p className="font-body-sm text-on-error-container">
                 Close browser developer tools, then click Recheck to continue.
+              </p>
+            )}
+          </div>
+        )}
+
+        {requiresRunner && (
+          <div className="bg-surface-container border-2 border-on-surface rounded-xl p-4 shadow-[2px_2px_0px_#1c1a24] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="material-symbols-outlined text-secondary">terminal</span>
+                <span className="font-label-lg font-semibold text-on-surface">
+                  Code runner
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {runnerStatus === "timeout" && onRetryRunner && (
+                  <button
+                    type="button"
+                    disabled={starting}
+                    onClick={onRetryRunner}
+                    className="px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Retry
+                  </button>
+                )}
+                <StatusPill status={runnerEval.status} />
+              </div>
+            </div>
+            {runnerEval.message && (
+              <p
+                className={`font-body-sm ${
+                  runnerStatus === "timeout"
+                    ? "text-on-error-container font-medium"
+                    : "text-on-surface-variant"
+                }`}
+              >
+                {runnerEval.message}
               </p>
             )}
           </div>

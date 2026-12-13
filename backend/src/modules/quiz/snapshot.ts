@@ -15,6 +15,29 @@ export interface SnapshotQuestion {
   options: SnapshotOption[];
 }
 
+export interface SnapshotCodingTest {
+  id: string;
+  position: number;
+  input: string;
+  expectedOutput: string;
+  isSample: boolean;
+  weight: number;
+}
+
+export interface SnapshotCodingQuestion {
+  id: string;
+  position: number;
+  title: string;
+  statement: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string | null;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  starterCode: { python?: string; java?: string; cpp?: string } | null;
+  tests: SnapshotCodingTest[];
+}
+
 export interface Snapshot {
   settings: {
     title: string;
@@ -29,8 +52,14 @@ export interface Snapshot {
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     resultDisplay: "score_and_answers" | "score_only";
+    sectionMode: "free" | "sequential";
+    sectionOrder: "mcq_first" | "coding_first" | null;
+    timingMode: "single" | "per_section";
+    mcqDurationSeconds: number | null;
+    codingDurationSeconds: number | null;
   };
   questions: SnapshotQuestion[];
+  codingQuestions: SnapshotCodingQuestion[];
 }
 
 export function buildSnapshot(
@@ -47,6 +76,11 @@ export function buildSnapshot(
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     resultDisplay: string;
+    sectionMode?: string;
+    sectionOrder?: string | null;
+    timingMode?: string;
+    mcqDurationSeconds?: number | null;
+    codingDurationSeconds?: number | null;
   },
   questions: Array<{
     id: string;
@@ -56,6 +90,26 @@ export function buildSnapshot(
     points: number;
     options: unknown; // stored as Json in Prisma
   }>,
+  codingQuestions: Array<{
+    id: string;
+    position: number;
+    title: string;
+    statement: string;
+    inputFormat: string;
+    outputFormat: string;
+    constraints: string | null;
+    timeLimitMs: number;
+    memoryLimitMb: number;
+    starterCode: unknown;
+    tests: Array<{
+      id: string;
+      position: number;
+      input: string;
+      expectedOutput: string;
+      isSample: boolean;
+      weight: number;
+    }>;
+  }> = [],
 ): Snapshot {
   return {
     settings: {
@@ -71,6 +125,11 @@ export function buildSnapshot(
       shuffleQuestions: quiz.shuffleQuestions,
       shuffleOptions: quiz.shuffleOptions,
       resultDisplay: quiz.resultDisplay as Snapshot["settings"]["resultDisplay"],
+      sectionMode: (quiz.sectionMode as "free" | "sequential" | undefined) ?? "free",
+      sectionOrder: (quiz.sectionOrder as "mcq_first" | "coding_first" | null | undefined) ?? null,
+      timingMode: (quiz.timingMode as "single" | "per_section" | undefined) ?? "single",
+      mcqDurationSeconds: quiz.mcqDurationSeconds ?? null,
+      codingDurationSeconds: quiz.codingDurationSeconds ?? null,
     },
     questions: questions.map((q) => ({
       id: q.id,
@@ -79,6 +138,29 @@ export function buildSnapshot(
       prompt: q.prompt,
       points: q.points,
       options: q.options as SnapshotOption[],
+    })),
+    // referenceSolution is deliberately excluded from published snapshots (§4.2)
+    codingQuestions: codingQuestions.map((cq) => ({
+      id: cq.id,
+      position: cq.position,
+      title: cq.title,
+      statement: cq.statement,
+      inputFormat: cq.inputFormat,
+      outputFormat: cq.outputFormat,
+      constraints: cq.constraints,
+      timeLimitMs: cq.timeLimitMs,
+      memoryLimitMb: cq.memoryLimitMb,
+      starterCode: (cq.starterCode as SnapshotCodingQuestion["starterCode"]) ?? null,
+      tests: [...cq.tests]
+        .sort((a, b) => a.position - b.position)
+        .map((t) => ({
+          id: t.id,
+          position: t.position,
+          input: t.input,
+          expectedOutput: t.expectedOutput,
+          isSample: t.isSample,
+          weight: t.weight,
+        })),
     })),
   };
 }

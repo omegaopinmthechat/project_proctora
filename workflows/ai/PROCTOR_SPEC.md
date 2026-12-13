@@ -365,6 +365,7 @@ Proposed layout (names final once PM0 confirms they fit the repo): `lib/proctor/
 - **Q18:** on a `ctrl_meta` or `function` key, if `mode = fullscreen` and `document.fullscreenElement` is null, call `requestFullscreen()` inside that same handler.
 - Do **not** use the Keyboard Lock API (Q20).
 - Remove all listeners and call `document.exitFullscreen()` (after removal, so it is not reported) on: successful submit, termination, auto-finalize, leaving the page.
+- *(Amended for coding sections: inside `[data-allow-editor-shortcuts]` regions, allowed editor combos are permitted without counting and paste is allowed when its EOL-normalized text matches in-memory copied/cut text from inside those regions; external pastes stay blocked/counted and drops are blocked silently — see [`CODING_QUESTIONS_SPEC.md`](../../CODING_QUESTIONS_SPEC.md) §8.4 / A4.)*
 
 ### 6.3 Reporter (reliability, Q25)
 

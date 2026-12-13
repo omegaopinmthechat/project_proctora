@@ -12,6 +12,11 @@ import { ProctorEventsBodySchema, StartAttemptBodySchema } from "./proctor.schem
 import { TerminateAttemptBodySchema } from "./enforcement.schema.js";
 import { EXAM_TAB_HEADER } from "./enforcement.constants.js";
 import { QuizValidationError } from "../quiz/quiz.errors.js";
+import {
+  CodeLanguageParamSchema,
+  FinishSectionBodySchema,
+  SaveCodeDraftBodySchema,
+} from "../coding/coding.schema.js";
 
 const examTabUuidSchema = z.string().uuid();
 
@@ -49,7 +54,7 @@ export class AttemptController {
       },
     );
 
-    const payload = this.service.buildTakerAttempt(attempt, resumed);
+    const payload = await this.service.buildTakerAttemptWithJobs(attempt, resumed);
     res.status(resumed ? 200 : 201).json({ data: payload });
   };
 
@@ -64,9 +69,9 @@ export class AttemptController {
     );
 
     if (attempt.status === "in_progress") {
-      res.json({ data: this.service.buildTakerAttempt(attempt) });
+      res.json({ data: await this.service.buildTakerAttemptWithJobs(attempt) });
     } else {
-      res.json({ data: this.service.buildResult(attempt) });
+      res.json({ data: await this.service.buildResultWithJobs(attempt) });
     }
   };
 
@@ -200,6 +205,50 @@ export class AttemptController {
     );
     res.json({ data: result });
   };
+
+  finishSection: RequestHandler = async (req, res) => {
+    const parsed = FinishSectionBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid finish section body", parsed.error.issues);
+    }
+    const payload = await this.service.finishSection(
+      req.params.attemptId as string,
+      req.user!.id,
+      parsed.data.section,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
+    );
+    res.json({ data: payload });
+  };
+
+  saveCodeDraft: RequestHandler = async (req, res) => {
+    const langParsed = CodeLanguageParamSchema.safeParse(req.params.language);
+    if (!langParsed.success) {
+      throw new QuizValidationError("Invalid language parameter");
+    }
+    const parsed = SaveCodeDraftBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new QuizValidationError(
+        parsed.error.issues[0]?.message ?? "Invalid code draft body",
+        parsed.error.issues,
+      );
+    }
+
+    const data = await this.service.saveCodeDraft(
+      req.params.attemptId as string,
+      req.params.cqId as string,
+      langParsed.data,
+      req.user!.id,
+      parsed.data.code,
+      {
+        sid: req.user!.sid,
+        examTabId: extractExamTabId(req),
+      },
+    );
+    res.json({ data });
+  };
 }
 
 export const attemptController = new AttemptController();
@@ -217,3 +266,5 @@ export const autoSubmitWithAnswersHandler = attemptController.autoSubmitWithAnsw
 export const listUserAttemptsHandler = attemptController.listUserAttempts;
 export const addProctorEventHandler = [attemptController.addProctorEvent];
 export const getResultHandler = attemptController.getResult;
+export const finishSectionHandler = attemptController.finishSection;
+export const saveCodeDraftHandler = attemptController.saveCodeDraft;

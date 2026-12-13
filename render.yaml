@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: proctora-code-runner
+    runtime: docker
+    plan: free
+    rootDir: runner
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: LOG_LEVEL
+        value: info
+      - key: RUNNER_SECRET
+        sync: false
+      - key: RUNNER_MAX_CONCURRENT
+        value: 1
+      - key: RUNNER_MAX_QUEUE
+        value: 50
+      - key: JOB_TTL_MS
+        value: 600000
+      - key: JOB_UID_BASE
+        value: 10000
+      - key: COMPILE_TIMEOUT_MS
+        value: 15000
+      - key: JOB_WALL_MAX_MS
+        value: 60000

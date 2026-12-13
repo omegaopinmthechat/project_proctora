@@ -39,7 +39,17 @@ export class QuizDiscoveryRepository {
         checkVirtualMachine: true,
         requireNewTab: true,
         consoleLockdown: true,
-        _count: { select: { questions: true } },
+        sectionMode: true,
+        sectionOrder: true,
+        timingMode: true,
+        mcqDurationSeconds: true,
+        codingDurationSeconds: true,
+        _count: { select: { questions: true, codingQuestions: true } },
+        versions: {
+          orderBy: { versionNumber: "desc" },
+          take: 1,
+          select: { snapshot: true },
+        },
       },
     });
   }
@@ -70,8 +80,16 @@ export class QuizDiscoveryRepository {
         shareSlug: true,
         allowedEmailDomains: true,
         allowedEmails: true,
+        sectionMode: true,
+        sectionOrder: true,
+        timingMode: true,
         createdAt: true,
-        _count: { select: { questions: true } },
+        _count: { select: { questions: true, codingQuestions: true } },
+        versions: {
+          orderBy: { versionNumber: "desc" },
+          take: 1,
+          select: { snapshot: true },
+        },
       },
     });
   }

@@ -3,16 +3,9 @@ import { randomUUID } from "crypto";
 import { prisma } from "../../config/database.js";
 import { isEligible } from "../quiz/access.js";
 import { buildOrders } from "../quiz/order.js";
-import { scoreAttempt } from "../quiz/scoring.js";
+import { computeCodingScore, scoreAttempt } from "../quiz/scoring.js";
 import type { Snapshot } from "../quiz/snapshot.js";
 import {
-  QuizNotAvailableError,
-  QuizNotOpenError,
-  QuizClosedError,
-  NotEligibleError,
-  MaxAttemptsReachedError,
-  QuizValidationError,
-  AttemptExpiredError,
   AttemptNotActiveError,
   AttemptOnAnotherDeviceError,
   TerminateNotApplicableError,
@@ -21,7 +14,16 @@ import {
   ScreenCheckUnavailableError,
   MultipleScreensError,
   VirtualMachineDetectedError,
+  QuizNotAvailableError,
+  QuizNotOpenError,
+  QuizClosedError,
+  NotEligibleError,
+  MaxAttemptsReachedError,
+  QuizValidationError,
+  AttemptExpiredError,
 } from "../quiz/quiz.errors.js";
+import { computeManualSectionFinishDates, evaluateAttemptSections } from "./sectionTiming.js";
+import type { CodeLanguage } from "../coding/coding.constants.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import {
   classifyDetail,
@@ -133,6 +135,10 @@ async function finalizeAttemptInTx(
     submittedAt: Date;
     score: number;
     maxScore: number;
+    mcqScore: number;
+    mcqMaxScore: number;
+    codingScore: number;
+    codingMaxScore: number;
     terminationReason?: "proctor_violation_limit" | "terminated_from_other_device" | null;
     proctorFlagged?: boolean;
     answers: Array<{
@@ -149,6 +155,10 @@ async function finalizeAttemptInTx(
       submittedAt: data.submittedAt,
       score: data.score,
       maxScore: data.maxScore,
+      mcqScore: data.mcqScore,
+      mcqMaxScore: data.mcqMaxScore,
+      codingScore: data.codingScore,
+      codingMaxScore: data.codingMaxScore,
       ...(data.terminationReason !== undefined
         ? { terminationReason: data.terminationReason }
         : {}),
@@ -175,35 +185,60 @@ async function finalizeAttemptInTx(
   return true;
 }
 
-function scoreAttemptFromAnswers(
+async function scoreAttemptWithCodingInTx(
+  tx: Prisma.TransactionClient,
+  attemptId: string,
   quizVersion: { snapshot: unknown },
   saved: Array<{ questionId: string; selectedOptionIds: string[] }>,
 ) {
   const snapshot = quizVersion.snapshot as unknown as Snapshot;
   const savedAnswers = Object.fromEntries(saved.map((a) => [a.questionId, a.selectedOptionIds]));
-  return scoreAttempt(snapshot.questions, savedAnswers);
+  const mcq = scoreAttempt(snapshot.questions, savedAnswers);
+
+  const codingQuestions = snapshot.codingQuestions ?? [];
+  let codingScore = 0;
+  let codingMaxScore = 0;
+
+  if (codingQuestions.length > 0) {
+    const completedJobs = await tx.codeJob.findMany({
+      where: { attemptId, kind: "submit", status: "completed" },
+      select: { codingQuestionId: true, earnedWeight: true },
+    });
+    const coding = computeCodingScore(codingQuestions, completedJobs);
+    codingScore = coding.score;
+    codingMaxScore = coding.maxScore;
+  }
+
+  return {
+    score: mcq.score + codingScore,
+    maxScore: mcq.maxScore + codingMaxScore,
+    mcqScore: mcq.score,
+    mcqMaxScore: mcq.maxScore,
+    codingScore,
+    codingMaxScore,
+    answers: mcq.answers,
+  };
 }
+
+export const ATTEMPT_DETAIL_INCLUDE = {
+  quiz: true,
+  quizVersion: true,
+  answers: true,
+  codeDrafts: true,
+} satisfies Prisma.AttemptInclude;
 
 export class AttemptRepository {
   async findById(id: string) {
     return prisma.attempt.findUnique({
       where: { id },
-      include: {
-        quiz: true,
-        quizVersion: true,
-        answers: true,
-      },
+      include: ATTEMPT_DETAIL_INCLUDE,
     });
   }
 
   async findByIdForUser(id: string, userId: string) {
     return prisma.attempt.findFirst({
       where: { id, userId },
-      include: {
-        quiz: true,
-        quizVersion: true,
-        answers: true,
-      },
+      include: ATTEMPT_DETAIL_INCLUDE,
     });
   }
 
@@ -214,22 +249,14 @@ export class AttemptRepository {
         userId,
         status: "in_progress",
       },
-      include: {
-        quiz: true,
-        quizVersion: true,
-        answers: true,
-      },
+      include: ATTEMPT_DETAIL_INCLUDE,
     });
   }
 
   async findActiveAttemptsForUser(userId: string) {
     return prisma.attempt.findMany({
       where: { userId, status: "in_progress" },
-      include: {
-        quiz: true,
-        quizVersion: true,
-        answers: true,
-      },
+      include: ATTEMPT_DETAIL_INCLUDE,
     });
   }
 
@@ -403,25 +430,21 @@ export class AttemptRepository {
         // 4. Lazy-finalize any expired in_progress attempt of this user on this quiz
         const activeAttempt = await tx.attempt.findFirst({
           where: { quizId, userId, status: "in_progress" },
-          include: {
-            quiz: true,
-            quizVersion: true,
-            answers: true,
-          },
+          include: ATTEMPT_DETAIL_INCLUDE,
         });
 
         if (activeAttempt) {
           if (activeAttempt.expiresAt && now >= activeAttempt.expiresAt) {
-            const { score, maxScore, answers } = scoreAttemptFromAnswers(
+            const scored = await scoreAttemptWithCodingInTx(
+              tx,
+              activeAttempt.id,
               activeAttempt.quizVersion,
               activeAttempt.answers,
             );
             await finalizeAttemptInTx(tx, activeAttempt.id, {
               status: "auto_submitted",
               submittedAt: activeAttempt.expiresAt,
-              score,
-              maxScore,
-              answers,
+              ...scored,
             });
           } else {
             // 5. Active, non-expired attempt exists -> session bind + re-run gates + claim tab
@@ -442,11 +465,7 @@ export class AttemptRepository {
               const updatedAttempt = await tx.attempt.update({
                 where: { id: activeAttempt.id },
                 data: { activeTabId: context.examTabId },
-                include: {
-                  quiz: true,
-                  quizVersion: true,
-                  answers: true,
-                },
+                include: ATTEMPT_DETAIL_INCLUDE,
               });
               return { attempt: updatedAttempt, resumed: true };
             }
@@ -543,11 +562,7 @@ export class AttemptRepository {
             ...(body.device !== undefined ? { deviceReport: sanitizedReport } : {}),
             activeTabId: effRequireNewTab ? context.examTabId ?? null : null,
           },
-          include: {
-            quiz: true,
-            quizVersion: true,
-            answers: true,
-          },
+          include: ATTEMPT_DETAIL_INCLUDE,
         });
 
         return { attempt, resumed: false };
@@ -564,7 +579,7 @@ export class AttemptRepository {
             const claimed = await prisma.attempt.update({
               where: { id: existing.id },
               data: { activeTabId: context.examTabId },
-              include: { quiz: true, quizVersion: true, answers: true },
+              include: ATTEMPT_DETAIL_INCLUDE,
             });
             return { attempt: claimed, resumed: true };
           }
@@ -573,6 +588,179 @@ export class AttemptRepository {
       }
       throw error;
     }
+  }
+
+  async findCodingSubmitJobsForAttempt(attemptId: string) {
+    return prisma.codeJob.findMany({
+      where: { attemptId, kind: "submit" },
+      select: {
+        codingQuestionId: true,
+        status: true,
+        language: true,
+        code: true,
+        result: true,
+        earnedWeight: true,
+        totalWeight: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async applySectionAutoFinishIfNeeded(
+    attemptId: string,
+    firstSectionFinishedAt: Date,
+    updatedExpiresAt: Date | null,
+  ): Promise<boolean> {
+    const res = await prisma.attempt.updateMany({
+      where: {
+        id: attemptId,
+        status: "in_progress",
+        firstSectionFinishedAt: null,
+      },
+      data: {
+        firstSectionFinishedAt,
+        expiresAt: updatedExpiresAt,
+      },
+    });
+    return res.count > 0;
+  }
+
+  async finishFirstSection(
+    attemptId: string,
+    userId: string,
+    requestedSection: "mcq" | "coding",
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const outcome = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      const now = new Date();
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: ATTEMPT_DETAIL_INCLUDE,
+      });
+      if (!attempt) {
+        throw new NotFoundError("Attempt not found");
+      }
+
+      if (attempt.status === "in_progress" && attempt.expiresAt && now >= attempt.expiresAt) {
+      const scoredExpired = await scoreAttemptWithCodingInTx(
+        tx,
+        attempt.id,
+        attempt.quizVersion,
+        attempt.answers,
+      );
+      await finalizeAttemptInTx(tx, attempt.id, {
+        status: "auto_submitted",
+        submittedAt: attempt.expiresAt,
+        ...scoredExpired,
+      });
+        return { outcome: "expired" as const };
+      }
+
+      if (attempt.status !== "in_progress") {
+        return { outcome: "not_active" as const, terminationReason: attempt.terminationReason };
+      }
+
+      assertActiveAttemptAccess(attempt, context);
+
+      const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+      const evaluated = evaluateAttemptSections(snapshot, attempt, now);
+
+      if (evaluated.autoFinishNotice) {
+        await tx.attempt.update({
+          where: { id: attempt.id },
+          data: {
+            firstSectionFinishedAt: evaluated.autoFinishNotice.firstSectionFinishedAt,
+            expiresAt: evaluated.autoFinishNotice.updatedExpiresAt,
+          },
+        });
+      }
+
+      const hasBoth =
+        snapshot.questions.length > 0 && (snapshot.codingQuestions?.length ?? 0) > 0;
+      if (!hasBoth || snapshot.settings.sectionMode !== "sequential") {
+        return {
+          outcome: "invalid_request" as const,
+          message: "Sections can only be finished on sequential quizzes with MCQ and coding sections",
+        };
+      }
+
+      const firstSection =
+        snapshot.settings.sectionOrder === "coding_first" ? "coding" : "mcq";
+      if (requestedSection !== firstSection) {
+        return {
+          outcome: "invalid_request" as const,
+          message: `Only the first section ('${firstSection}') can be finished via sections/finish`,
+        };
+      }
+
+      if (attempt.firstSectionFinishedAt || evaluated.autoFinishNotice) {
+        const refreshed = await tx.attempt.findUnique({
+          where: { id: attempt.id },
+          include: ATTEMPT_DETAIL_INCLUDE,
+        });
+        return { outcome: "ok" as const, attempt: refreshed! };
+      }
+
+      const dates = computeManualSectionFinishDates(snapshot, attempt, now);
+      const updated = await tx.attempt.update({
+        where: { id: attempt.id },
+        data: {
+          firstSectionFinishedAt: dates.firstSectionFinishedAt,
+          expiresAt: dates.expiresAt,
+        },
+        include: ATTEMPT_DETAIL_INCLUDE,
+      });
+
+      return { outcome: "ok" as const, attempt: updated };
+    });
+
+    if (outcome.outcome === "expired") {
+      throw new AttemptExpiredError();
+    }
+    if (outcome.outcome === "not_active") {
+      throw new AttemptNotActiveError(
+        outcome.terminationReason ? { terminationReason: outcome.terminationReason } : undefined,
+      );
+    }
+    if (outcome.outcome === "invalid_request") {
+      throw new QuizValidationError(outcome.message, [
+        { path: "section", message: outcome.message },
+      ]);
+    }
+
+    return outcome.attempt;
+  }
+
+  async upsertCodeDraft(
+    attemptId: string,
+    codingQuestionId: string,
+    language: CodeLanguage,
+    code: string,
+  ) {
+    return prisma.codeDraft.upsert({
+      where: {
+        attemptId_codingQuestionId_language: {
+          attemptId,
+          codingQuestionId,
+          language,
+        },
+      },
+      update: { code },
+      create: {
+        attemptId,
+        codingQuestionId,
+        language,
+        code,
+      },
+    });
   }
 
   async updateAnswer(
@@ -595,11 +783,6 @@ export class AttemptRepository {
     attemptId: string,
     userId: string,
     selectedAnswers: Record<string, string[]>,
-    data: {
-      score: number;
-      maxScore: number;
-      answers: Array<{ questionId: string; isCorrect: boolean; pointsAwarded: number }>;
-    },
   ) {
     return prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -607,7 +790,10 @@ export class AttemptRepository {
       `;
       if (locked.length === 0) throw new NotFoundError("Attempt not found");
 
-      const attempt = await tx.attempt.findUnique({ where: { id: attemptId } });
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: { quizVersion: true, answers: true },
+      });
       if (!attempt) throw new NotFoundError("Attempt not found");
       if (attempt.status !== "in_progress") return false;
 
@@ -619,31 +805,62 @@ export class AttemptRepository {
         });
       }
 
+      const updatedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
+      const scored = await scoreAttemptWithCodingInTx(
+        tx,
+        attemptId,
+        attempt.quizVersion,
+        updatedAnswers,
+      );
+
       return finalizeAttemptInTx(tx, attemptId, {
         status: "auto_submitted",
         submittedAt: attempt.expiresAt ?? new Date(),
-        ...data,
+        ...scored,
       });
     });
   }
 
-  async finalizeAttemptIfInProgress(
+  async finalizeAttemptTransactional(
     attemptId: string,
-    data: {
+    options: {
       status: "submitted" | "auto_submitted";
       submittedAt: Date;
-      score: number;
-      maxScore: number;
       terminationReason?: "proctor_violation_limit" | "terminated_from_other_device" | null;
       proctorFlagged?: boolean;
-      answers: Array<{
-        questionId: string;
-        isCorrect: boolean;
-        pointsAwarded: number;
-      }>;
     },
   ): Promise<boolean> {
-    return prisma.$transaction((tx) => finalizeAttemptInTx(tx, attemptId, data));
+    return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Attempt" WHERE id = ${attemptId} FOR UPDATE
+      `;
+      if (locked.length === 0) return false;
+
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: { quizVersion: true, answers: true },
+      });
+      if (!attempt || attempt.status !== "in_progress") return false;
+
+      const scored = await scoreAttemptWithCodingInTx(
+        tx,
+        attemptId,
+        attempt.quizVersion,
+        attempt.answers,
+      );
+
+      return finalizeAttemptInTx(tx, attemptId, {
+        status: options.status,
+        submittedAt: options.submittedAt,
+        ...(options.terminationReason !== undefined
+          ? { terminationReason: options.terminationReason }
+          : {}),
+        ...(options.proctorFlagged !== undefined
+          ? { proctorFlagged: options.proctorFlagged }
+          : {}),
+        ...scored,
+      });
+    });
   }
 
   async listUserAttempts(
@@ -706,17 +923,17 @@ export class AttemptRepository {
       }
 
       if (attempt.status === "in_progress" && attempt.expiresAt && now >= attempt.expiresAt) {
-        const { score, maxScore, answers } = scoreAttemptFromAnswers(
-          attempt.quizVersion,
-          attempt.answers,
-        );
-        await finalizeAttemptInTx(tx, attempt.id, {
-          status: "auto_submitted",
-          submittedAt: attempt.expiresAt,
-          score,
-          maxScore,
-          answers,
-        });
+      const scoredExpired = await scoreAttemptWithCodingInTx(
+        tx,
+        attempt.id,
+        attempt.quizVersion,
+        attempt.answers,
+      );
+      await finalizeAttemptInTx(tx, attempt.id, {
+        status: "auto_submitted",
+        submittedAt: attempt.expiresAt,
+        ...scoredExpired,
+      });
         throw new AttemptExpiredError();
       }
 
@@ -730,18 +947,18 @@ export class AttemptRepository {
         );
       }
 
-      const { score, maxScore, answers } = scoreAttemptFromAnswers(
+      const scoredTerm = await scoreAttemptWithCodingInTx(
+        tx,
+        attempt.id,
         attempt.quizVersion,
         attempt.answers,
       );
       await finalizeAttemptInTx(tx, attempt.id, {
         status: "auto_submitted",
         submittedAt: now,
-        score,
-        maxScore,
         terminationReason: "terminated_from_other_device",
         proctorFlagged: true,
-        answers,
+        ...scoredTerm,
       });
 
       return { terminated: true as const };
@@ -786,17 +1003,17 @@ export class AttemptRepository {
 
       // 1. Run lazy expiration first inside the same transaction
       if (attempt.status === "in_progress" && attempt.expiresAt && now >= attempt.expiresAt) {
-        const { score, maxScore, answers } = scoreAttemptFromAnswers(
-          attempt.quizVersion,
-          attempt.answers,
-        );
-        await finalizeAttemptInTx(tx, attempt.id, {
-          status: "auto_submitted",
-          submittedAt: attempt.expiresAt,
-          score,
-          maxScore,
-          answers,
-        });
+      const scoredExpired = await scoreAttemptWithCodingInTx(
+        tx,
+        attempt.id,
+        attempt.quizVersion,
+        attempt.answers,
+      );
+      await finalizeAttemptInTx(tx, attempt.id, {
+        status: "auto_submitted",
+        submittedAt: attempt.expiresAt,
+        ...scoredExpired,
+      });
         return { outcome: "expired" as const };
       }
 
@@ -886,18 +1103,18 @@ export class AttemptRepository {
         isProctored && counted && shouldTerminate(nextViolationCount, attempt.maxViolations!);
 
       if (terminated) {
-        const { score, maxScore, answers } = scoreAttemptFromAnswers(
+        const scoredProctor = await scoreAttemptWithCodingInTx(
+          tx,
+          attempt.id,
           attempt.quizVersion,
           attempt.answers,
         );
         await finalizeAttemptInTx(tx, attempt.id, {
           status: "auto_submitted",
           submittedAt: now,
-          score,
-          maxScore,
           terminationReason: "proctor_violation_limit",
           proctorFlagged: true,
-          answers,
+          ...scoredProctor,
         });
       }
 

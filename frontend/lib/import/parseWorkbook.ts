@@ -1,4 +1,9 @@
-import { isBlankRow, trimTrailingEmptyCells } from "./normalize";
+import {
+  isBlankRow,
+  isBlankRowPreserveNewlines,
+  trimTrailingEmptyCells,
+  trimTrailingEmptyCellsPreserveNewlines,
+} from "./normalize";
 import type { ImportError, ParsedRow } from "./types";
 
 export interface ReadWorkbookSuccess {
@@ -17,6 +22,7 @@ export type ReadWorkbookResult =
  */
 export async function readWorkbookBuffer(
   buffer: ArrayBuffer,
+  options?: { preserveNewlines?: boolean },
 ): Promise<ReadWorkbookResult> {
   let XLSX: typeof import("xlsx");
   try {
@@ -58,10 +64,15 @@ export async function readWorkbookBuffer(
       defval: "",
     });
 
+    const preserve = options?.preserveNewlines === true;
     const rows: ParsedRow[] = [];
     aoa.forEach((rawRow, idx) => {
-      const cells = trimTrailingEmptyCells(Array.isArray(rawRow) ? rawRow : []);
-      if (!isBlankRow(cells)) {
+      const rawCells = Array.isArray(rawRow) ? rawRow : [];
+      const cells = preserve
+        ? trimTrailingEmptyCellsPreserveNewlines(rawCells)
+        : trimTrailingEmptyCells(rawCells);
+      const blank = preserve ? isBlankRowPreserveNewlines(cells) : isBlankRow(cells);
+      if (!blank) {
         rows.push({
           rowNumber: startRowOffset + idx + 1,
           cells,

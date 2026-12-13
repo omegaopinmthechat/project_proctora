@@ -20,6 +20,13 @@ import {
 } from "./keyGuard";
 import { createProctorReporter, type ProctorReporter } from "./reporter";
 import { createWakeLockManager, type WakeLockManager } from "./wakeLock";
+import {
+  canAllowEditorPaste,
+  isInsideAllowedEditorRegion,
+  readSelectedTextInRegion,
+  recordInternalEditorCopy,
+  resetInternalEditorClipboard,
+} from "../enforcement/editorClipboard";
 
 export type ProctorUiState = "inert" | "gate" | "running" | "warning" | "terminated";
 export type WarningKind = "fullscreen" | "other";
@@ -152,6 +159,7 @@ export function useProctor(options: {
     reporterRef.current = null;
     await wakeLockRef.current?.release();
     wakeLockRef.current = null;
+    resetInternalEditorClipboard();
     if (exitFullscreenAfterRemoval) {
       await exitAppFullscreen();
     }
@@ -227,13 +235,50 @@ export function useProctor(options: {
     const onWindowFocus = () => handleReportedEvent("window_focus");
 
     const onCopy = (e: ClipboardEvent) => {
+      if (isInsideAllowedEditorRegion(e.target)) {
+        const selected = readSelectedTextInRegion(e.target);
+        if (selected.length > 0) {
+          recordInternalEditorCopy(selected);
+        }
+        return;
+      }
       e.preventDefault();
       handleReportedEvent("copy");
     };
 
+    const onCut = (e: ClipboardEvent) => {
+      if (isInsideAllowedEditorRegion(e.target)) {
+        const selected = readSelectedTextInRegion(e.target);
+        if (selected.length > 0) {
+          recordInternalEditorCopy(selected);
+        }
+      }
+    };
+
     const onPaste = (e: ClipboardEvent) => {
+      if (isInsideAllowedEditorRegion(e.target)) {
+        const pasted = e.clipboardData?.getData("text/plain") ?? "";
+        if (canAllowEditorPaste(pasted)) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        handleReportedEvent("paste");
+        return;
+      }
       e.preventDefault();
       handleReportedEvent("paste");
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (isInsideAllowedEditorRegion(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
     };
 
     const onPageHide = () => {
@@ -252,8 +297,11 @@ export function useProctor(options: {
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("blur", onWindowBlur);
     window.addEventListener("focus", onWindowFocus);
-    document.addEventListener("copy", onCopy);
-    document.addEventListener("paste", onPaste);
+    document.addEventListener("copy", onCopy, true);
+    document.addEventListener("cut", onCut, true);
+    document.addEventListener("paste", onPaste, true);
+    document.addEventListener("drop", onDrop, true);
+    document.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("pagehide", onPageHide);
 
     const detachAll = () => {
@@ -263,9 +311,13 @@ export function useProctor(options: {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("focus", onWindowFocus);
-      document.removeEventListener("copy", onCopy);
-      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("copy", onCopy, true);
+      document.removeEventListener("cut", onCut, true);
+      document.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("drop", onDrop, true);
+      document.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("pagehide", onPageHide);
+      resetInternalEditorClipboard();
     };
     detachListenersRef.current = detachAll;
 

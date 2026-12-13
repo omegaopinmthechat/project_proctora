@@ -1,5 +1,10 @@
 import Papa from "papaparse";
-import { isBlankRow, trimTrailingEmptyCells } from "./normalize";
+import {
+  isBlankRow,
+  isBlankRowPreserveNewlines,
+  trimTrailingEmptyCells,
+  trimTrailingEmptyCellsPreserveNewlines,
+} from "./normalize";
 import type { ImportError, ParsedRow } from "./types";
 
 /**
@@ -7,6 +12,7 @@ import type { ImportError, ParsedRow } from "./types";
  */
 export function parseCsvBuffer(
   buffer: ArrayBuffer,
+  options?: { preserveNewlines?: boolean },
 ): { ok: true; rows: ParsedRow[] } | { ok: false; errors: ImportError[] } {
   let text: string;
   try {
@@ -49,10 +55,15 @@ export function parseCsvBuffer(
     }
   }
 
+  const preserve = options?.preserveNewlines === true;
   const rows: ParsedRow[] = [];
   parsed.data.forEach((rawRow, idx) => {
-    const cells = trimTrailingEmptyCells(Array.isArray(rawRow) ? rawRow : []);
-    if (!isBlankRow(cells)) {
+    const rawCells = Array.isArray(rawRow) ? rawRow : [];
+    const cells = preserve
+      ? trimTrailingEmptyCellsPreserveNewlines(rawCells)
+      : trimTrailingEmptyCells(rawCells);
+    const blank = preserve ? isBlankRowPreserveNewlines(cells) : isBlankRow(cells);
+    if (!blank) {
       rows.push({
         rowNumber: idx + 1,
         cells,

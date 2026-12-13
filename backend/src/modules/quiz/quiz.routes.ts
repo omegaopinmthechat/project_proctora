@@ -18,6 +18,10 @@ import {
   updateQuestionHandler,
   deleteQuestionHandler,
   reorderQuestionsHandler,
+  addCodingQuestionsHandler,
+  updateCodingQuestionHandler,
+  deleteCodingQuestionHandler,
+  reorderCodingQuestionsHandler,
 } from "./quiz.controller.js";
 import {
   publishQuizHandler,
@@ -37,6 +41,8 @@ import {
   grantFreshAttemptHandler,
 } from "./quiz.analytics.controller.js";
 import { startAttemptHandler } from "../attempts/attempt.controller.js";
+import { RATE_LIMIT_CODING_REFERENCE_RUN } from "../coding/coding.constants.js";
+import { referenceRunHandler } from "../coding/coding.controller.js";
 
 export const quizRouter = Router();
 
@@ -50,6 +56,7 @@ const validateUuidParam: RequestParamHandler = (_req, _res, next, val) => {
 
 quizRouter.param("id", validateUuidParam);
 quizRouter.param("questionId", validateUuidParam);
+quizRouter.param("cqId", validateUuidParam);
 quizRouter.param("attemptId", validateUuidParam);
 
 // All quiz routes require authentication
@@ -91,6 +98,25 @@ quizRouter.delete("/:id/questions/:questionId", quizWriteLimit, ...deleteQuestio
 
 // PUT /api/quizzes/:id/questions/order — reorder questions
 quizRouter.put("/:id/questions/order", quizWriteLimit, ...reorderQuestionsHandler);
+
+// POST /api/quizzes/:id/coding-questions — batch add coding questions
+quizRouter.post("/:id/coding-questions", quizWriteLimit, ...addCodingQuestionsHandler);
+
+// PUT /api/quizzes/:id/coding-questions/order — reorder coding questions (before :cqId)
+quizRouter.put("/:id/coding-questions/order", quizWriteLimit, ...reorderCodingQuestionsHandler);
+
+// PATCH /api/quizzes/:id/coding-questions/:cqId — update coding question & tests
+quizRouter.patch("/:id/coding-questions/:cqId", quizWriteLimit, ...updateCodingQuestionHandler);
+
+// DELETE /api/quizzes/:id/coding-questions/:cqId — delete coding question
+quizRouter.delete("/:id/coding-questions/:cqId", quizWriteLimit, ...deleteCodingQuestionHandler);
+
+// POST /api/quizzes/:id/coding-questions/:cqId/reference-run — run creator reference solution (6/min/user)
+quizRouter.post(
+  "/:id/coding-questions/:cqId/reference-run",
+  rateLimit("reference_run", RATE_LIMIT_CODING_REFERENCE_RUN),
+  referenceRunHandler,
+);
 
 // POST /api/quizzes/:id/publish — publish quiz
 quizRouter.post("/:id/publish", quizWriteLimit, idempotencyMiddleware, ...publishQuizHandler);

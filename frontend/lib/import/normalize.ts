@@ -22,6 +22,23 @@ export function isBlankRow(cells: readonly string[]): boolean {
   return cells.every((cell) => cell === "");
 }
 
+export function normalizeCellPreserveNewlines(value: unknown): string {
+  return String(value ?? "").replace(/\r\n/g, "\n");
+}
+
+export function trimTrailingEmptyCellsPreserveNewlines(row: unknown[]): string[] {
+  const normalized = row.map((cell) => normalizeCellPreserveNewlines(cell));
+  let end = normalized.length;
+  while (end > 0 && normalized[end - 1].trim() === "") {
+    end--;
+  }
+  return normalized.slice(0, end);
+}
+
+export function isBlankRowPreserveNewlines(cells: readonly string[]): boolean {
+  return cells.every((cell) => cell.trim() === "");
+}
+
 /** Convert 0-based column index to spreadsheet column letter (0 -> "A", 26 -> "AA"). */
 export function columnIndexToLetter(index: number): string {
   let n = index + 1;

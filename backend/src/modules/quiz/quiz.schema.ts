@@ -10,6 +10,13 @@ import {
   PAGE_DEFAULT,
   PAGE_MAX,
 } from "./quiz.constants.js";
+import {
+  MAX_CODING_QUESTIONS_PER_QUIZ,
+  SECTION_MODES,
+  SECTION_ORDERS,
+  TIMING_MODES,
+} from "../coding/coding.constants.js";
+import { CodingQuestionInputSchema } from "../coding/coding.schema.js";
 
 // ---------------------------------------------------------------------------
 // Option & Question
@@ -109,13 +116,23 @@ const SettingsBase = z
     checkVirtualMachine: z.boolean().optional(),
     requireNewTab: z.boolean().optional(),
     consoleLockdown: z.boolean().optional(),
+    sectionMode: z.enum(SECTION_MODES).optional(),
+    sectionOrder: z.enum(SECTION_ORDERS).nullable().optional(),
+    timingMode: z.enum(TIMING_MODES).optional(),
+    mcqDurationSeconds: z.number().int().positive().nullable().optional(),
+    codingDurationSeconds: z.number().int().positive().nullable().optional(),
   })
   .strict();
 
-function refineTiming<T extends { timed: boolean; durationSeconds?: number }>(
+function refineTiming<
+  T extends { timed: boolean; durationSeconds?: number; timingMode?: "single" | "per_section" },
+>(
   val: T,
   ctx: z.RefinementCtx,
 ) {
+  if (val.timingMode === "per_section") {
+    return;
+  }
   if (val.timed) {
     if (val.durationSeconds === undefined) {
       ctx.addIssue({
@@ -167,6 +184,7 @@ export const SettingsSchema = SettingsBase.superRefine(refineTiming).superRefine
 
 export const CreateQuizBodySchema = SettingsBase.extend({
   questions: z.array(QuestionSchema).default([]),
+  codingQuestions: z.array(CodingQuestionInputSchema).max(MAX_CODING_QUESTIONS_PER_QUIZ).default([]),
 })
   .strict()
   .superRefine(refineTiming)
@@ -183,7 +201,7 @@ export const PatchQuizBodySchema = SettingsBase.partial()
     // Only re-apply timing rule if timed or durationSeconds is present
     if (val.timed !== undefined || val.durationSeconds !== undefined) {
       if (val.timed === undefined) return; // can't validate without timed flag
-      refineTiming(val as { timed: boolean; durationSeconds?: number }, ctx);
+      refineTiming(val as { timed: boolean; durationSeconds?: number; timingMode?: "single" | "per_section" }, ctx);
     }
     refineWindow(val, ctx);
   });

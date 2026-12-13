@@ -79,6 +79,11 @@ export class QuizAnalyticsRepository {
           status: true,
           score: true,
           maxScore: true,
+          mcqScore: true,
+          mcqMaxScore: true,
+          codingScore: true,
+          codingMaxScore: true,
+          quizVersion: { select: { snapshot: true } },
           startedAt: true,
           submittedAt: true,
           proctorMode: true,
@@ -156,6 +161,41 @@ export class QuizAnalyticsRepository {
             isCorrect: true,
           },
         },
+      },
+    });
+  }
+
+  async findSubmitJobsForAttempt(attemptId: string) {
+    return prisma.codeJob.findMany({
+      where: { attemptId, kind: "submit" },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        codingQuestionId: true,
+        status: true,
+        language: true,
+        code: true,
+        result: true,
+        earnedWeight: true,
+        totalWeight: true,
+        createdAt: true,
+        completedAt: true,
+      },
+    });
+  }
+
+  async findCompletedSubmitJobsForAttempts(attemptIds: string[]) {
+    if (attemptIds.length === 0) return [];
+    return prisma.codeJob.findMany({
+      where: {
+        attemptId: { in: attemptIds },
+        kind: "submit",
+        status: "completed",
+      },
+      select: {
+        attemptId: true,
+        codingQuestionId: true,
+        earnedWeight: true,
       },
     });
   }

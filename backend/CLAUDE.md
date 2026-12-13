@@ -9,7 +9,7 @@
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
 >
-> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`](../workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md) (proctor enforcement addendum: multi-screen, VM, new-tab, console lockdown, single-device sessions), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), and [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes).
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`](../workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md) (proctor enforcement addendum: multi-screen, VM, new-tab, console lockdown, single-device sessions), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes), and [`CODING_QUESTIONS_SPEC.md`](../CODING_QUESTIONS_SPEC.md) (coding questions, sections, Monaco/CodeMirror editor & Render `runner/` service).
 
 ---
 
@@ -101,8 +101,10 @@ backend/
 │  │  ├─ notifications/           ← launch waitlist email signup
 │  │  ├─ quiz/                    ← routes, controller, service, repository, schema, constants, errors,
 │  │  │                             lifecycle, discovery, analytics, access, order, scoring, snapshot
-│  │  └─ attempts/                ← attempt.{routes,controller,service,repository},
-│  │                                enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
+│  │  ├─ attempts/                ← attempt.{routes,controller,service,repository}, sectionTiming,
+│  │  │                             enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
+│  │  └─ coding/                  ← coding.{routes,controller,service,repository,schema,constants,errors},
+│  │                                runner.client.ts (X-Runner-Secret HTTP client to runner/)
 │  ├─ routes/index.ts             ← /api aggregator (/auth & /internal before visitorMiddleware)
 │  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user with sid)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
@@ -110,6 +112,20 @@ backend/
    ├─ postman/
    │  └─ postman_collection.json  ← Postman tests for the API
    └─                             ← Jest + Supertest (planned; see rule 14)
+
+runner/                            ← stateless Render Docker code-runner service (no Prisma/CORS)
+├─ Dockerfile                      ← Debian bookworm-slim + Node + python3 + OpenJDK 17 + g++ + util-linux
+├─ ../render.yaml                  ← Render Blueprint for runner web service (healthCheckPath: /health)
+└─ src/
+   ├─ app.ts, server.ts            ← helmet + pino-http (source/test redaction) + no CORS
+   ├─ config/env.ts                ← zod env validation (RUNNER_SECRET, capacity, uid pool, work root)
+   ├─ middleware/                  ← secretAuth (`X-Runner-Secret`), validate, error/notFound handlers
+   └─ modules/{health,jobs}/       ← toolchain probe (`/ready`), FIFO queue, prlimit sandbox, executors
+
+frontend/ (related coding modules)
+├─ lib/coding/                     ← constants, templates, themes (Monokai dark/bright), verdicts, useRunnerStatus
+├─ lib/enforcement/editorClipboard ← memory-only internal copy/cut tracking for proctored editors
+└─ components/coding/              ← CodeEditor, Monaco/CodeMirror backends, RunnerGate, CodingWorkspace
 ```
 
 ## 5. Data model
@@ -136,13 +152,13 @@ and [`07-consent.md`](.claude/rules/07-consent.md).
 - **`ConsentEvent`** — append-only audit: `id`, `scope`, `visitorId?`, `userId?`,
   `category`, `status` (`granted` | `denied`), `source?`, `policyVersion`, `createdAt`;
   indexed by `[visitorId, category, createdAt]` and `[userId, category, createdAt]`.
-- **`Quiz`** — owner-created assessment: `id`, `ownerId`, `title`, `description?`, `topic?`, `subtopics[]`, `difficulty?`, `status` (`QuizStatus`), `durationSeconds?`, `opensAt?`, `closesAt?`, `maxAttempts?`, `shuffleQuestions`, `shuffleOptions`, `resultDisplay`, `shareSlug` `@unique`, `listedPublicly`, `allowedEmailDomains[]`, `allowedEmails[]`, `revision`, `publishedRevision?`, `currentVersionNumber?`, `proctoringEnabled`, `maxViolations?`, `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`, `deleted`, timestamps.
-- **`Question` & `QuizVersion`** — `Question` (`quizId`, 0-based `position`, `type`, `prompt`, `options` Json, `points`) and immutable `QuizVersion` snapshots (`quizId`, `versionNumber`, `snapshot` Json, `publishedAt`).
-- **`Attempt` & `AttemptAnswer`** — taker attempt state: `id`, `quizId`, `quizVersionId`, `userId`, `attemptNumber`, `status` (`AttemptStatus`), `startedAt`, `expiresAt?`, `submittedAt?`, `score?`, `maxScore?`, `questionOrder` Json, `optionOrders` Json, proctor fields (`proctorMode?`, `maxViolations?`, `violationCount`, `lastCountedViolationAt?`, `terminationReason?`, `proctorFlagged`, `flagDismissedAt?`), enforcement fields (`sessionId?`, `deviceClass?`, `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`, `vmVerdict?`, `deviceReport?`, `activeTabId?`, `flagsReviewedAt?`).
+- **`Quiz`** — owner-created assessment: `id`, `ownerId`, `title`, `description?`, `topic?`, `subtopics[]`, `difficulty?`, `status` (`QuizStatus`), `durationSeconds?`, `opensAt?`, `closesAt?`, `maxAttempts?`, `shuffleQuestions`, `shuffleOptions`, `resultDisplay`, `shareSlug` `@unique`, `listedPublicly`, `allowedEmailDomains[]`, `allowedEmails[]`, `revision`, `publishedRevision?`, `currentVersionNumber?`, `proctoringEnabled`, `maxViolations?`, `checkMultiScreen`, `checkVirtualMachine`, `requireNewTab`, `consoleLockdown`, `sectionMode` (`free` | `sequential`), `sectionOrder?` (`mcq_first` | `coding_first`), `timingMode` (`single` | `per_section`), `mcqDurationSeconds?`, `codingDurationSeconds?`, `deleted`, timestamps.
+- **`Question`, `CodingQuestion`, `CodingTestCase` & `QuizVersion`** — `Question` (`quizId`, 0-based `position`, `type`, `prompt`, `options` Json, `points`), `CodingQuestion` (`quizId`, `position`, `title`, `statement`, `inputFormat`, `outputFormat`, `constraints?`, `timeLimitMs`, `memoryLimitMb`, `points`, `starterCode` Json, `referenceSolution?` Json), `CodingTestCase` (`codingQuestionId`, `position`, `input`, `expectedOutput`, `isSample`, `weight`), and immutable `QuizVersion` snapshots (`quizId`, `versionNumber`, `snapshot` Json, `publishedAt`; reference solutions excluded).
+- **`Attempt`, `AttemptAnswer`, `CodingDraft`, `CodeJob` & `RunnerStatusCache`** — taker attempt state: `id`, `quizId`, `quizVersionId`, `userId`, `attemptNumber`, `status` (`AttemptStatus`), `startedAt`, `expiresAt?`, `submittedAt?`, `score?`, `maxScore?`, `questionOrder` Json, `optionOrders` Json, `firstSectionFinishedAt?`, `firstSectionType?`, proctor & enforcement fields. `CodingDraft` (`[attemptId, codingQuestionId, language]`) persists per-language buffers; `CodeJob` stores `run_custom`/`run_samples`/`submit`/`reference_check` state, `earnedWeight`, `totalWeight`, and `result` JSON; `RunnerStatusCache` caches `/ready` probes for 30 s.
 - **`ProctorEvent` & `AttemptGrant`** — deduplicated (`[attemptId, clientEventId]`) proctoring events (`type`, `detail?`, `counted`, `clientOccurredAt?`, `createdAt`) and creator per-user `extraAttempts` grants (`[quizId, userId]`).
 - **`IdempotencyKey` & `RateLimitBucket`** — persistent idempotency responses and Postgres-backed fixed-window rate-limit counters.
 
-Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`).
+Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`), `SectionMode`, `SectionOrder`, `TimingMode`, `CodeLanguage` (`python`, `java`, `cpp`), `CodeJobKind`, `CodeJobStatus`.
 
 ## 6. API reference
 
@@ -189,7 +205,16 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `PUT` | `/api/attempts/:attemptId/answers/:questionId` | **requireAuth** (`120/min`, `X-Exam-Tab`) | `{ selectedOptionIds }` | saved answer (`409` on conflict/end) |
 | `POST` | `/api/attempts/:attemptId/{submit,auto-submit}` | **requireAuth** (`X-Exam-Tab`) | optional `answers` on `auto-submit` | finalized scored result |
 | `POST` | `/api/attempts/:attemptId/events` | **requireAuth** (`120/min`, `X-Exam-Tab`) | `{ type, clientEventId, detail?, clientOccurredAt? }` | `{ counted, violationCount, autoSubmitted }` |
-| `GET` | `/api/attempts/:attemptId/result` | **requireAuth** | — | graded attempt result (`409` while `in_progress`) |
+| `GET` | `/api/attempts/:attemptId/result` | **requireAuth** | — | graded attempt result + section scores (`409` while `in_progress`) |
+| `POST` / `PATCH` / `DELETE` / `PUT` | `/api/quizzes/:id/coding-questions*` | **requireAuth** (owner) | coding questions, test cases, starter/reference code, order | updated quiz detail + coding questions |
+| `POST` | `/api/quizzes/:id/coding-questions/:cqId/reference-run` | **requireAuth** (owner) | — | `{ jobId }` (runs creator reference solution against tests) |
+| `POST` | `/api/attempts/:attemptId/sections/finish` | **requireAuth** (`X-Exam-Tab`) | `{ section }` | updated `TakerAttempt` (unlocks second sequential section) |
+| `PUT` | `/api/attempts/:attemptId/coding/:cqId/drafts/:lang` | **requireAuth** (`X-Exam-Tab`) | `{ code }` | `{ updatedAt }` (per-language draft autosave) |
+| `POST` | `/api/attempts/:attemptId/coding/:cqId/{runs,sample-runs,submissions}` | **requireAuth** (`X-Exam-Tab`) | `{ language, code, stdin? }` | `202 { jobId }` (custom run, sample tests, or full judging) |
+| `GET` | `/api/coding/runner-status` | **requireAuth** | — | `{ state: "ready" \| "starting", checkedAt, cached, serverNow }` |
+| `GET` | `/api/coding/jobs/:jobId` | **requireAuth** | — | `JobView` (queued/running/completed/failed; hidden data stripped on `submit`) |
+
+**Runner-internal endpoints (`runner/`, never called by browser):** `GET /health` (open), `GET /ready` (`X-Runner-Secret`), `POST /jobs` (`X-Runner-Secret`, returns `202 { runnerJobId }`), `GET /jobs/:runnerJobId` (`X-Runner-Secret`, `JOB_NOT_FOUND` 404 after TTL).
 
 **Security & CORS headers:**
 - Backend CORS (`src/app.ts`) allows `["Content-Type", "Authorization", "Idempotency-Key", "X-Exam-Tab"]` (`EXAM_TAB_HEADER`).
@@ -233,10 +258,15 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `CRON_SECRET` | prod **yes** | — | Bearer secret required by `GET /api/internal/cleanup` daily Vercel cron |
 | `NEXT_PUBLIC_API_URL` | frontend | `""` | frontend public API base URL (empty uses Next.js `/api` rewrite) |
 | `BACKEND_API_URL` | frontend | `NEXT_PUBLIC_API_URL` / dev/prod URL | `frontend/next.config.ts` `/api/:path*` rewrite origin |
+| `RUNNER_URL` | prod **yes** | `""` | Base URL of the Render `runner/` service (server-side only; never exposed to browser) |
+| `RUNNER_SECRET` | prod **yes** | `""` | Shared secret sent in `X-Runner-Secret` to `runner/` |
+
+**`runner/` service env (`runner/src/config/env.ts`):** `PORT` (`8080`), `RUNNER_SECRET` (required, ≥ 32 chars), `RUNNER_MAX_CONCURRENT` (`1`), `RUNNER_MAX_QUEUE` (`50`), `RUNNER_JOB_TTL_SECONDS` (`300`), `RUNNER_UID_POOL` (`65534`), `RUNNER_WORK_ROOT` (`/tmp/proctora-jobs`), `RUNNER_READY_CACHE_MS` (`30000`), `LOG_LEVEL` (`info`).
 
 ## 8. Commands
 
 ```bash
+# backend/
 pnpm dev                 # tsx watch (dev server)
 pnpm build               # prisma generate && tsc -p tsconfig.build.json
 pnpm start               # run dist/
@@ -246,7 +276,18 @@ pnpm db:generate         # prisma generate
 pnpm db:migrate          # prisma migrate dev (needs real DATABASE_URL)
 pnpm db:migrate:deploy   # prisma migrate deploy (CI/prod)
 pnpm db:studio           # prisma studio
+
+# runner/ (stateless Render Docker service)
+pnpm dev                 # tsx watch src/server.ts
+pnpm typecheck           # tsc --noEmit
+pnpm build               # tsc -p tsconfig.build.json
+pnpm start               # node dist/server.js
 ```
+
+**Runner Render / Docker deployment steps (`render.yaml`):**
+1. Build and smoke-test container locally when Docker daemon is running: `docker build -t proctora-runner ./runner` and verify `/health` and `/ready` (`X-Runner-Secret`).
+2. Deploy `render.yaml` Blueprint to Render (`runtime: docker`, `plan: free`, `rootDir: runner`, `dockerfilePath: ./Dockerfile`, `dockerContext: .`, `healthCheckPath: /health`).
+3. Set `RUNNER_SECRET` in Render dashboard (shared with main backend `RUNNER_SECRET`) and set backend `RUNNER_URL` to the deployed Render origin; verify `/api/coding/runner-status` transitions to `"ready"` and run CQ3 §7.4 isolation checks in the live container.
 
 ## 9. Key decisions (locked)
 
@@ -264,22 +305,172 @@ pnpm db:studio           # prisma studio
 7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
 
-> **Living journal note:** API table, directory map, and CORS/headers notes below will be synced on final docs completion (EN14); see `PROCTOR_ENFORCEMENT_SPEC.md` for planned enforcement endpoints, `X-Exam-Tab` header, and security headers.
+### 2026-12-13 — Fix local Windows Python runner probe & unbounded QuizBuilder runner polling
 
-## Feature Journal
+**Type:** fix
+**What & why:** Resolved local code-runner readiness failing (`503 missing: ["python"]`) on Windows hosts where Microsoft Store's `WindowsApps\python3.exe` alias shadows the real Python installation, and eliminated the unbounded polling loop in `QuizBuilder` Step 2.
+**AI decisions / fixes:**
+- Added shared `resolvePythonBin()` helper in `runner/src/core/utils/pythonBin.ts` (skips `Microsoft\WindowsApps` stubs, searches real `PATH` entries and standard Windows Python paths or optional `PYTHON_BIN`, verifies `Python 3.` via `--version`, and leaves Linux/Docker `"python3"` untouched). Wired into `HealthService.probePython` and `pythonExecutor`.
+- Replaced the untimed `useEffect` poll loop in `frontend/components/quiz/QuizBuilder.tsx` with `useRunnerStatus` (capped at `RUNNER_WAIT_MAX_MS = 120_000 ms` with `"Retry"` support in `CodingQuestionEditorCard.tsx`).
+- Fixed invalid placeholder/empty numeric entries in `runner/.env.example`.
+- Verified `http://localhost:5100/ready` returns `200` (`Python 3.14.7`, `javac 26.0.2.1`, `g++ 16.2.0`), executed Python/Java/C++ custom jobs (`202` + `accepted`), `runner` `pnpm typecheck && pnpm build` (`0`), and `frontend` `tsc --noEmit` + targeted ESLint (`0`).
+**Files:** `runner/src/core/utils/pythonBin.ts`, `runner/src/modules/health/health.service.ts`, `runner/src/modules/jobs/executors/python.ts`, `runner/.env.example`, `frontend/components/quiz/QuizBuilder.tsx`, `frontend/components/quiz/CodingQuestionEditorCard.tsx`, `backend/CLAUDE.md`.
+**Follow-ups:**
 
-> Newest first. One entry per feature/fix, recording **what**, **why**, and **the
-> decisions/fixes the AI made** (rule
-> [16](.claude/rules/16-documentation.md)). Template:
->
-> ```
-> ### <YYYY-MM-DD> — <Title>
-> **Type:** feature | fix | refactor
-> **What & why:** …
-> **AI decisions / fixes:** …
-> **Files:** …
-> **Follow-ups:** …
-> ```
+### 2026-12-13 — CQ12–CQ15: Frontend runner wait gate, coding workspace, results, analytics & docs sync (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Completed frontend modules `CQ12–CQ14` and documentation/final audit (`CQ15`): added pre-start runner readiness gate & keep-warm (`CQ12`), section tabs / sequential locks / per-section timers / split-pane Monaco coding workspace with Run/Samples/Submit (`CQ13`), student section/coding breakdown & creator analytics/submission inspector (`CQ14`), and synced `backend/CLAUDE.md` + `CODING_QUESTIONS_SPEC.md` (`CQ15`).
+**AI decisions / fixes:**
+- **CQ12:** Added `useRunnerStatus` hook (`RUNNER_POLL_MS ± RUNNER_POLL_JITTER_MS`, `RUNNER_WAIT_MAX_MS`, `RUNNER_KEEPWARM_MS`) and `RunnerGate` component. Wired `"Code runner"` row into `SetupChecks` for new-tab proctored exams, `RunnerGate` before Start in `RulesScreen` / unproctored `q/[slug]` quiz cards (never waiting after `requestAppFullscreen()`), compact runner status badge + keep-warm in `AttemptTakingClient` while coding attempt is open, and zero polling when `requiresRunner` is false.
+- **CQ13:** Built `CodingWorkspace` (`components/coding/CodingWorkspace.tsx`) with desktop split pane and narrow-screen stacked tabs (`Problem` / `Code` / `Output`), per-language draft buffers with `1000 ms` + blur + switch autosave, Dark/Bright Monokai toggle, Run / Run samples / Submit job polling (`JOB_POLL_MS = 1500 ms`), queue position, verdict badges (`lib/coding/verdicts.ts`), compile/sample output, best-of point tally, and Retry banner for `RUNNER_UNAVAILABLE`/`RUNNER_BUSY` (timer continues unaffected). Updated `AttemptTakingClient` & `QuizTakingWorkspace` with MCQ/Coding tabs, sequential locking, Finish-section confirmation (listing unanswered MCQs and unsubmitted coding questions), and dual countdown/refresh when first section expires in `per_section` mode.
+- **CQ14:** Updated `app/attempts/[attemptId]/result/page.tsx` (`sections` summary cards + conditional `Coding Breakdown` on `score_and_answers` only) and `app/dashboard/quizzes/[id]/results/page.tsx` (section scores in attempts table & detail modal, `codingPerQuestion` table, and per-submission code + verdict inspection).
+- **CQ15:** Updated `backend/CLAUDE.md` directory map, data model, API table, env vars, and Render deployment commands; verified static security invariants (zero browser→runner secrets/calls, zero `fetch` outside `lib/api.ts`, zero WebSockets, zero Prisma in `runner/`). Note: live Docker build & Render deploy checks in `CQ2`/`CQ3` remain pending user Docker daemon / Render deployment.
+**Files:** `frontend/lib/coding/{useRunnerStatus,verdicts}.ts`, `frontend/components/coding/{RunnerGate,CodingWorkspace}.tsx`, `frontend/components/enforcement/SetupChecks.tsx`, `frontend/components/proctor/RulesScreen.tsx`, `frontend/app/q/[slug]/page.tsx`, `frontend/app/exam/[slug]/page.tsx`, `frontend/components/quiz/{AttemptTakingClient,QuizTakingWorkspace}.tsx`, `frontend/app/attempts/[attemptId]/result/page.tsx`, `frontend/app/dashboard/quizzes/[id]/results/page.tsx`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User to run Docker daemon + Render Blueprint deploy (`render.yaml`) to close remaining `CQ2`/`CQ3` container checks and execute §13 manual test plan.
+
+### 2026-12-13 — CQ2: Runner scaffold, health/ready, Dockerfile & Render config (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Created the stateless `runner/` TypeScript Express service (`GET /health`, `GET /ready` toolchain probe, constant-time `X-Runner-Secret` middleware, redacted pino logging, no CORS), `runner/Dockerfile`, `runner/.env.example`, and repo-root `render.yaml` Blueprint per `CODING_QUESTIONS_SPEC.md` §7.1–7.2 (`CQ2`), and added runner health/ready checks to Postman.
+**AI decisions / fixes:**
+- Verified Render Blueprint keys (`runtime: docker`, `plan: free`, `rootDir: runner`, `dockerfilePath: ./Dockerfile`, `dockerContext: .`, `healthCheckPath: /health`, `RUNNER_SECRET` with `sync: false`) against Render docs.
+- Added `runner/pnpm-workspace.yaml` and `runner/.npmrc` matching `backend/` so pnpm 11 approves `esbuild` build scripts cleanly; generated `runner/pnpm-lock.yaml`.
+- Verified `runner/` `pnpm typecheck` (`0`), `pnpm build` (`0`), `constantTimeEqual`, Postman JSON parse (`8` top-level folders), and built `node dist/server.js` HTTP smoke (`GET /health` `200` with no CORS header, `GET /missing` `404 NOT_FOUND`, `GET /ready` `503 NOT_READY` on host without Linux toolchains, no secret logged).
+**Files:** `runner/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,.npmrc,.env.example,.gitignore,.dockerignore,tsconfig.json,tsconfig.build.json,Dockerfile}`, `runner/src/**`, `render.yaml`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Start Docker Desktop to verify container build & Python/Java/g++ `/ready` versions (§11), deploy Blueprint to Render to record `/health` + cold-start timing, then close CQ2 and start `CQ3`.
+
+### 2026-12-13 — CQ8: Backend results, creator analytics & coding stats (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Extended `AttemptResult`, creator attempt list/detail, and quiz stats with per-section scores, `codingQuestions` breakdowns (`score_and_answers` best submission vs `score_only` hidden), creator submission history, and `codingPerQuestion` statistics (`CQ8`).
+**AI decisions / fixes:**
+- Updated `AttemptRepository.findCodingSubmitJobsForAttempt` and `AttemptService.buildResult` / `buildResultWithJobs` (`attempt.controller.ts`) to compute `sections` (`mcq`/`coding`), omit per-question coding breakdown on `score_only`, and return each question's `bestSubmission` (`language`, `code`, `tests: [{ index, verdict }]`) on `score_and_answers`.
+- Updated `QuizAnalyticsRepository` and `QuizAnalyticsService` (`listQuizAttempts`, `getQuizAttemptDetail`, `getQuizStats`) to include `sections` scores, full creator `codingQuestions` submission history with code/verdicts/earned/time, and `codingPerQuestion` stats (`codingQuestionId`, `title`, `attempted`, `averageEarned`, `total`).
+- Verified `pnpm typecheck` (`0` errors) and `ALL_CQ8_VERIFICATION_OK` against Postgres.
+**Files:** `backend/src/modules/attempts/{attempt.repository,attempt.service,attempt.controller}.ts`, `backend/src/modules/quiz/{quiz.analytics.repository,quiz.analytics.service}.ts`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Begin frontend workstream with `CQ9` (Monaco editor, Monokai dark/bright themes, CodeMirror 6 touch fallback, and clipboard/shortcut guards).
+
+---
+
+### 2026-12-13 — CQ11: Frontend coding bulk import (workbook + 2-CSV modes & templates) (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Extended the browser-side bulk-import library, templates, and quiz builder with coding question import (`CodingQuestions` + `CodingTestCases` workbook & Two-CSV modes), preserving line breaks in coding text/starter/test columns without altering existing MCQ/list imports (`CQ11`).
+**AI decisions / fixes:**
+- Added `IMPORT_MAX_CODING_QUESTIONS = 100`, `IMPORT_MAX_TESTCASE_ROWS = 2000`, `CodingQuestions` / `CodingTestCases` sheet & column constants, and `CodingImportData` in `frontend/lib/import/{constants,types}.ts`.
+- Added newline-preserving cell helpers in `frontend/lib/import/normalize.ts` gated behind `{ preserveNewlines: true }` on `parseCsvBuffer` and `readWorkbookBuffer` so existing MCQ/email/domain whitespace normalization remains unchanged (A6).
+- Implemented `parseCodingImport` (`frontend/lib/import/codingImport.ts`) and `importCodingWorkbookFile` / `importCodingCsvFiles` (`frontend/lib/import/index.ts`) validating unique/known `ref`, missing tests, `sample`/`hidden` visibility, positive integer weights, and byte/length limits, rejecting the entire upload cleanly on any error.
+- Extended `frontend/lib/import/templates.ts`, `frontend/components/quiz/import/FormatGuide.tsx`, built `CodingImportDialog.tsx`, wired **Import coding questions** into `QuizBuilder.tsx`, and updated `preview/page.tsx` to display coding questions in preview.
+- Verified `CODING_CSV_ROUNDTRIP_OK`, `CODING_XLSX_ROUNDTRIP_OK`, `CODING_IMPORT_ERRORS_OK`, `MCQ_UNCHANGED_OK`, `tsc --noEmit` (`0` errors), and targeted ESLint (`0` errors in all newly created/edited CQ9–CQ11 code; 1 pre-existing `react-hooks/set-state-in-effect` error on untouched `preview/page.tsx:48`).
+**Files:** `frontend/lib/import/{constants,types,normalize,parseCsv,parseWorkbook,codingImport,templates,index}.ts`, `frontend/components/quiz/import/{FormatGuide,CodingImportDialog}.tsx`, `frontend/components/quiz/QuizBuilder.tsx`, `frontend/app/dashboard/quizzes/[id]/preview/page.tsx`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Stop at `CQ11` per user instruction; remaining modules are `CQ12–CQ15` plus Docker/Render live deploy checks for `CQ2`/`CQ3`.
+
+### 2026-12-13 — CQ10: Frontend coding quiz builder & reference runner (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Extended frontend API types, client wrappers, builder validation, and `QuizBuilder` / `CodingQuestionEditorCard` with Step 1 section/timing controls, Step 2 Coding tab, test-case table, starter-code editors, and creator reference-solution runner with confirmable output application (`CQ10`).
+**AI decisions / fixes:**
+- Updated `frontend/lib/types.ts` and `frontend/lib/quizApi.ts` with all §6.1–§6.3 coding/section contracts (`codingApi`, `quizCreatorApi` coding CRUD/reorder/reference-run, and `quizTakerApi` coding/section methods).
+- Updated `frontend/lib/quizValidation.ts` (`validateSettings`, `validateCodingQuestions`, `validateQuizBuilder`) enforcing §5.1/§5.2 section/timing combinations, derived `per_section` durations, plain-text/byte limits, and test weights.
+- Built `frontend/components/quiz/CodingQuestionEditorCard.tsx` and updated `frontend/components/quiz/QuizBuilder.tsx` with Step 1 Free/Sequential & Single/Per-section controls (nothing preselected for Timed/Untimed, empty per-section inputs), Step 2 `MCQ questions` / `Coding questions` tabs, derived question points, optional starter `CodeEditor`s, and **Run reference** polling + **Apply outputs as expected** (`ConfirmDialog`), plus zero AI/regenerate UI.
+- Verified `tsc --noEmit` (`0` errors) and targeted ESLint across all CQ10 files (`0` errors, `0` warnings).
+**Files:** `frontend/lib/{types,quizApi,quizValidation}.ts`, `frontend/components/quiz/{CodingQuestionEditorCard,QuizBuilder}.tsx`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ11` (bulk import of coding questions with workbook + two-CSV modes and text-preserving newlines).
+
+### 2026-12-13 — CQ9: Frontend editor foundation (Monaco, CodeMirror fallback, themes & proctor hooks) (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Installed self-hosted `monaco-editor@0.58.0` and modular CodeMirror 6 touch fallback, implemented Monokai Dark and WCAG AA-compliant Bright palettes, starter templates, in-memory proctored editor clipboard/shortcut exemptions, selection lockdown exemption, and the `/coding-preview` theme preview (`CQ9`).
+**AI decisions / fixes:**
+- Verified `monaco-editor@0.58.0` option name `dropIntoEditor: { enabled: false }` (`IDropIntoEditorOptions`) and ESM export layout (`monaco-editor/editor.js`, `languages/definitions/{python,java,cpp}/register.js`, `editor/editor.worker.js`), recording them in `CODING_QUESTIONS_SPEC.md` §11.
+- Created `frontend/lib/coding/{constants,templates,themes}.ts` (`proctora-monokai-dark`, `proctora-monokai-light`, try/catch `localStorage["proctora.editorTheme"]`) and `frontend/components/coding/{CodeEditor,MonacoCodeEditor,TouchCodeMirrorEditor,ThemePreviewPanel}.tsx` + `frontend/app/coding-preview/page.tsx`.
+- Created `frontend/lib/enforcement/editorClipboard.ts` and hooked `[data-allow-editor-shortcuts]` shortcut exemptions, internal copy/cut-vs-paste comparison, silent external drop blocking, everywhere right-click suppression, and text-selection exemptions into `keyGuard.ts`, `useProctor.ts`, `lockdown.ts`, and `globals.css`.
+- Verified `tsc --noEmit` (`0` errors), targeted ESLint across all 12 CQ9 files (`0` errors, `0` warnings), `CONTRAST_AA_OK`, and `CLIPBOARD_MEMORY_OK`.
+**Files:** `frontend/package.json`, `frontend/app/{globals.css,coding-preview/page.tsx}`, `frontend/lib/coding/{constants,templates,themes}.ts`, `frontend/lib/enforcement/{editorClipboard,lockdown}.ts`, `frontend/lib/proctor/{keyGuard,useProctor}.ts`, `frontend/components/coding/{CodeEditor,MonacoCodeEditor,TouchCodeMirrorEditor,ThemePreviewPanel}.tsx`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ10` (quiz builder sections, coding questions tab, tests table & reference solution runner).
+
+### 2026-12-13 — CQ7: Backend coding jobs, judging, scoring & reference runs (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented custom runs, sample runs, submissions, creator reference runs, `GET /api/coding/jobs/:jobId` polling/persistence, language time-limit multipliers, single in-flight submit locking, and best-of coding scoring + section scores across all attempt finalization paths (`CQ7`).
+**AI decisions / fixes:**
+- Added `computeCodingScore` in `src/modules/quiz/scoring.ts` and `RunCustomBodySchema` / `RunTestsBodySchema` / `EmptyStrictBodySchema` / `JobView` in `src/modules/coding/coding.schema.ts` with 422 `VALIDATION_ERROR` responses on oversized `code`/`stdin`.
+- Extended `coding.repository.ts`, `coding.service.ts`, `coding.controller.ts`, `coding.routes.ts`, `attempt.routes.ts`, and `quiz.routes.ts` with `POST /runs`, `POST /sample-runs`, `POST /submissions` (guarded by `codejob_one_inflight_submit` `409 JOB_IN_PROGRESS`), `POST /reference-run`, and `GET /api/coding/jobs/:jobId` (owner-only 404, `submit` strictly stripped to `{ index, verdict, timeMs }`, `runner_restarted`, `RUNNER_UNAVAILABLE`, `RUNNER_BUSY`).
+- Integrated transactional `scoreAttemptWithCodingInTx` (`mcqScore`, `mcqMaxScore`, `codingScore`, `codingMaxScore`, `score`, `maxScore`) across `finalizeAttemptTransactional`, `saveAnswersAndFinalizeExpired`, lazy expiry, `terminateAttemptFromOtherDevice`, and proctor termination in `attempt.repository.ts` & `attempt.service.ts`.
+- Updated `backend/tests/postman/postman_collection.json` and verified `pnpm typecheck` (`0` errors) plus `ALL_CQ7_VERIFICATION_OK`.
+**Files:** `backend/src/modules/quiz/{scoring,quiz.routes}.ts`, `backend/src/modules/coding/{coding.schema,coding.repository,coding.service,coding.controller,coding.routes}.ts`, `backend/src/modules/attempts/{attempt.repository,attempt.service,attempt.routes}.ts`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ8` (AttemptResult, creator attempt list/detail, and coding stats).
+
+### 2026-12-13 — CQ6: Backend attempt sections, drafts & section timing (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented sequential/free section gating, per-section deadline tracking and manual `POST /api/attempts/:attemptId/sections/finish`, code draft persistence (`PUT /api/attempts/:attemptId/coding/:cqId/drafts/:language`), and `TakerAttempt` section/coding payloads (`CQ6`).
+**AI decisions / fixes:**
+- Created `src/modules/attempts/sectionTiming.ts` (`evaluateAttemptSections`, `computeManualSectionFinishDates`) handling free vs sequential gating, `mcq_first`/`coding_first` order, lazy first-section deadline notices (`firstSectionFinishedAt = firstDeadline`), and downward `expiresAt` updates on early section finish.
+- Added `AttemptRepository.finishFirstSection` (transactional row-lock, idempotent finish, lazy expiry & section deadline sync), `applySectionAutoFinishIfNeeded`, `upsertCodeDraft`, and `findCodingSubmitJobsForAttempt`.
+- Updated `AttemptService.autosaveAnswer` and `AttemptService.saveCodeDraft` to enforce `409 SECTION_LOCKED` / `409 SECTION_NOT_AVAILABLE`, `CODE_MAX_BYTES` (422 `VALIDATION_ERROR`), and all active attempt guards (`sid`, `X-Exam-Tab`).
+- Updated `AttemptService.buildTakerAttempt` with `sections`, accessible-only `questions` / `codingQuestions` (samples only, no hidden tests or `referenceSolution`), `drafts`, and `codingProgress`.
+- Updated `backend/tests/postman/postman_collection.json` and verified `pnpm typecheck` (`0` errors) plus `ALL_CQ6_VERIFICATION_OK`.
+**Files:** `backend/src/modules/coding/coding.schema.ts`, `backend/src/modules/attempts/{sectionTiming,attempt.repository,attempt.service,attempt.controller,attempt.routes}.ts`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ7` (run/submit/reference jobs, judging, scoring & lazy finalization integration).
+
+### 2026-12-13 — CQ5: Backend coding-question authoring & section settings (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented coding-question CRUD/reorder/test-replacement endpoints, `createQuiz` support for `codingQuestions[]`, merged-state & publish section/timing validation (`sectionConfig.ts`), snapshot updates (excluding `referenceSolution`), and `TakerQuizInfo` coding/section fields (`CQ5`).
+**AI decisions / fixes:**
+- Created `src/modules/coding/coding.schema.ts` and `src/modules/quiz/sectionConfig.ts` (`resolveSectionSettings` validating `sectionMode`/`sectionOrder`/`timingMode`, deriving `durationSeconds = mcqDurationSeconds + codingDurationSeconds`, and rejecting client-supplied `durationSeconds` or invalid combinations with `422 INVALID_SECTION_CONFIG`).
+- Updated `quiz.schema.ts`, `quiz.repository.ts`, `quiz.service.ts`, `quiz.controller.ts`, and `quiz.routes.ts` with `POST /coding-questions`, `PATCH /coding-questions/:cqId`, `DELETE /coding-questions/:cqId`, and `PUT /coding-questions/order`, all with `revision` optimistic locking and full `QUIZ_CREATOR_INCLUDE` responses.
+- Updated `snapshot.ts` (`buildSnapshot`), `quiz.lifecycle.service.ts` (enforcing `422 NO_CODING_TESTS`, empty-quiz rejection, and excluding `referenceSolution` from `QuizVersion.snapshot`), and `quiz.discovery.{repository,service}.ts` (`hasMcq`, `hasCoding`, `sectionMode`, `sectionOrder`, `timingMode`, `requiresRunner`).
+- Updated `backend/tests/postman/postman_collection.json` and verified `pnpm typecheck` (`0` errors) plus `ALL_CQ5_VERIFICATION_OK` against Postgres.
+**Files:** `backend/src/modules/coding/coding.schema.ts`, `backend/src/modules/quiz/{sectionConfig,quiz.schema,quiz.repository,quiz.service,quiz.lifecycle.service,quiz.controller,quiz.routes,snapshot,quiz.discovery.repository,quiz.discovery.service}.ts`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ6` (attempt sections, drafts & section timing).
+
+### 2026-12-13 — CQ4: Backend runner client & `runner-status` API (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added server-only HTTP client for `runner/`, production-enforced `RUNNER_URL`/`RUNNER_SECRET` env config, coding domain constants/errors, and rate-limited `GET /api/coding/runner-status` backed by `RunnerStatusCache` (`CQ4`).
+**AI decisions / fixes:**
+- Extended `backend/src/config/env.ts` and `backend/.env.example` with `RUNNER_URL`, `RUNNER_SECRET`, `RUNNER_STATUS_TIMEOUT_MS` (`8000`), and `RUNNER_STATUS_CACHE_MS` (`30000`), failing fast in `NODE_ENV=production` if URL/secret are absent or `RUNNER_SECRET < 32` chars.
+- Created `src/modules/coding/{coding.constants,coding.errors,runnerClient,coding.repository,coding.service,coding.controller,coding.routes}.ts` and mounted `/coding` in `src/routes/index.ts`.
+- Implemented `GET /api/coding/runner-status` (`requireAuth`, `rateLimit("runner_status", 30)`) returning `{ state: "ready" | "starting", checkedAt, cached, serverNow }` using `RunnerStatusCache` (`id = 1`) 30s TTL and graceful fallback to `"starting"` without throwing when cold or unreachable.
+- Updated `backend/tests/postman/postman_collection.json` and verified `pnpm typecheck` (`0` errors) plus `PROD_FAIL_FAST_OK` and `RUNNER_STATUS_CACHE_OK` assertions.
+**Files:** `backend/src/config/env.ts`, `backend/.env.example`, `backend/src/routes/index.ts`, `backend/src/modules/coding/*`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Proceed to `CQ5` (coding-question authoring & section settings).
+
+### 2026-12-13 — CQ2 & CQ3 (Local Build): Stateless `runner/` service, queue, executors & Postman (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented the standalone `runner/` TypeScript Express service (`CQ2` health/ready/Docker/Render scaffold and `CQ3` `POST /jobs`, `GET /jobs/:jobId`, queue manager, sandbox isolation helper, Python/Java/C++ executors, and D12 output comparison) per `CODING_QUESTIONS_SPEC.md` §7.1–§7.5 (Docker daemon & Render deploy checks remain pending until Docker Desktop / Render deploy).
+**AI decisions / fixes:**
+- Scaffolded `runner/` (`Dockerfile` with Node 22 + `python3` + `openjdk-17-jdk-headless` + `g++` + `util-linux` + `procps`, root `render.yaml`, strict `env.ts`, constant-time `X-Runner-Secret` middleware, Helmet + no CORS, Pino logger redacting secrets/code/stdin/tests, `GET /health` & lifetime-cached `GET /ready` toolchain probe).
+- Implemented `JobQueueManager` (`RUNNER_MAX_CONCURRENT`, `RUNNER_MAX_QUEUE`, `503 RUNNER_BUSY`, `404 JOB_NOT_FOUND` after `JOB_TTL_MS`), D12 `outputsMatch` normalization (CRLF, trailing line spaces, trailing blank lines), sandbox UID slot / `prlimit` / timeout / stdout+stderr cap helpers, Python/Java/C++ executors, and `returnOutput: false` omission of test outputs on `submit` jobs.
+- Updated `backend/tests/postman/postman_collection.json` with `8. Code Runner` (`GET /health`, `GET /ready`, `POST /jobs`, `GET /jobs/:runnerJobId`).
+- Verified `runner` `pnpm typecheck` (`0` errors), `pnpm build` (`0` errors), D12 `outputsMatch` unit checks, `RUNNER_BUSY`/`JOB_NOT_FOUND` queue checks, and local `dist/server.js` HTTP smoke (`401`, `404`, `422`, `202` + `completed` without `stdout`/`expectedOutput`, no secrets/code logged); Docker build & live Render §7.4 deploy checks marked pending.
+**Files:** `render.yaml`, `runner/**`, `backend/tests/postman/postman_collection.json`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Build Docker image and deploy `runner/` to Render once Docker Desktop / Render access is used; proceed to `CQ4` (Main backend runner client & `GET /api/coding/runner-status`).
+
+### 2026-12-13 — CQ1: Prisma schema & migration (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** feature
+**What & why:** Added coding-question, test-case, section/timing configuration, code draft, async code job, and runner status cache models/enums to Postgres via committed Prisma migration per `CODING_QUESTIONS_SPEC.md` §4.1 (`CQ1`).
+**AI decisions / fixes:**
+- Added enums (`SectionMode`, `SectionOrder`, `TimingMode`, `CodeLanguage`, `CodeJobKind`, `CodeJobStatus`), new `Quiz` section/timing fields (defaulting existing quizzes to `sectionMode = 'free'` and `timingMode = 'single'`), new `Attempt` section/score fields (`firstSectionFinishedAt`, `mcqScore`, `mcqMaxScore`, `codingScore`, `codingMaxScore`), and new models `CodingQuestion`, `CodingTestCase`, `CodeDraft`, `CodeJob`, and `RunnerStatusCache`.
+- Verified migration `20261213154733_coding_questions_schema` via `prisma migrate deploy` on both the current database (`8/8` existing `Quiz` rows defaulted cleanly) and a fresh empty Postgres database, plus `pnpm db:generate` and `pnpm typecheck` (`0` errors).
+**Files:** `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261213154733_coding_questions_schema/migration.sql`, `CODING_QUESTIONS_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Scaffold the stateless `runner/` service (`CQ2`).
+
+### 2026-12-13 — CQ0: Discovery, baseline & amendments (`CODING_QUESTIONS_SPEC.md`)
+
+**Type:** docs
+**What & why:** Completed Module `CQ0` discovery and baseline audit before starting coding questions, sections, editor, and Render runner implementation per `CODING_QUESTIONS_SPEC.md`.
+**AI decisions / fixes:**
+- Verified base codebase and recorded exact spec tracker states in `CODING_QUESTIONS_SPEC.md` §11 (`PROCTOR_ENFORCEMENT_SPEC.md` `15/15` DONE; `PROCTOR_SPEC.md` `11/12` with `PM11`/`P12` unit tests skipped; `QUIZ_SPEC.md` `4/14` tracker despite shipped `M4–M12` code; `BULK_IMPORT_SPEC.md` `5/7` tracker with `BM5–BM6` pending; `auth_fix.md` `12/14` with `AF7`/`AF13` pending).
+- Recorded Node `v24.19.0`, pnpm `10.33.3`, backend `tsc --noEmit` (`0` errors), frontend `tsc --noEmit` (`0` errors), and frontend ESLint baseline (`19` problems: `13` errors, `6` warnings), plus all §11 implementation file locations.
+- Applied amendments `A1–A7` across `workflows/ai/quiz_service.md`, `workflows/ai/PROCTOR_SPEC.md`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `workflows/ai/BULK_IMPORT_SPEC.md`, and `backend/CLAUDE.md`.
+**Files:** `CODING_QUESTIONS_SPEC.md`, `workflows/ai/quiz_service.md`, `workflows/ai/PROCTOR_SPEC.md`, `workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`, `workflows/ai/BULK_IMPORT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Await user confirmation of open decisions `P1–P17` (and base tracker proceed confirmation) before starting `CQ1`.
 
 ### 2026-12-05 — EN14: Docs sync & final audit (`PROCTOR_ENFORCEMENT_SPEC.md`)
 

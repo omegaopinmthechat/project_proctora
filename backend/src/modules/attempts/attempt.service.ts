@@ -7,6 +7,12 @@ import {
   AttemptNotSubmittedError,
   QuizValidationError,
 } from "../quiz/quiz.errors.js";
+import {
+  SectionLockedError,
+  SectionNotAvailableError,
+} from "../coding/coding.errors.js";
+import { evaluateAttemptSections } from "./sectionTiming.js";
+import type { CodeLanguage } from "../coding/coding.constants.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import type { ProctorEventType } from "./proctorRules.js";
 import type { DeviceClassHeadersInput } from "./enforcement.rules.js";
@@ -32,7 +38,27 @@ export class AttemptService {
       headers?: DeviceClassHeadersInput;
     } = {},
   ) {
-    return this.attemptRepo.startOrResumeAttempt(quizId, userId, body, context);
+    const res = await this.attemptRepo.startOrResumeAttempt(quizId, userId, body, context);
+    const synced = await this.syncSectionDeadlineIfNeeded(res.attempt, new Date());
+    return { attempt: synced, resumed: res.resumed };
+  }
+
+  private async syncSectionDeadlineIfNeeded(attempt: LoadedAttempt, now: Date): Promise<LoadedAttempt> {
+    if (attempt.status !== "in_progress") return attempt;
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const evaluated = evaluateAttemptSections(snapshot, attempt, now);
+    if (!evaluated.autoFinishNotice) return attempt;
+
+    await this.attemptRepo.applySectionAutoFinishIfNeeded(
+      attempt.id,
+      evaluated.autoFinishNotice.firstSectionFinishedAt,
+      evaluated.autoFinishNotice.updatedExpiresAt,
+    );
+    return {
+      ...attempt,
+      firstSectionFinishedAt: evaluated.autoFinishNotice.firstSectionFinishedAt,
+      expiresAt: evaluated.autoFinishNotice.updatedExpiresAt,
+    };
   }
 
   /**
@@ -53,18 +79,9 @@ export class AttemptService {
     const expiresAt = new Date(attempt.expiresAt);
     if (now < expiresAt) return false;
 
-    const snapshot = attempt.quizVersion.snapshot as Snapshot;
-    const savedAnswers = Object.fromEntries(
-      attempt.answers.map((a) => [a.questionId, a.selectedOptionIds]),
-    );
-    const { score, maxScore, answers } = scoreAttempt(snapshot.questions, savedAnswers);
-
-    return this.attemptRepo.finalizeAttemptIfInProgress(attempt.id, {
+    return this.attemptRepo.finalizeAttemptTransactional(attempt.id, {
       status: "auto_submitted",
       submittedAt: expiresAt,
-      score,
-      maxScore,
-      answers,
     });
   }
 
@@ -88,9 +105,10 @@ export class AttemptService {
     userId: string,
     context: { sid?: string; examTabId?: string } = {},
   ) {
-    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
+    let attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
     if (attempt.status === "in_progress") {
       assertActiveAttemptAccess(attempt, context);
+      attempt = await this.syncSectionDeadlineIfNeeded(attempt, new Date());
     }
     return attempt;
   }
@@ -159,6 +177,21 @@ export class AttemptService {
     assertActiveAttemptAccess(attempt, context);
 
     const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const evaluated = evaluateAttemptSections(snapshot, attempt, now);
+    if (evaluated.autoFinishNotice) {
+      await this.attemptRepo.applySectionAutoFinishIfNeeded(
+        attempt.id,
+        evaluated.autoFinishNotice.firstSectionFinishedAt,
+        evaluated.autoFinishNotice.updatedExpiresAt,
+      );
+    }
+    if (evaluated.locked.has("mcq")) {
+      throw new SectionLockedError();
+    }
+    if (evaluated.unavailable.has("mcq")) {
+      throw new SectionNotAvailableError();
+    }
+
     const question = snapshot.questions.find((q) => q.id === questionId);
     if (!question) {
       throw new QuizValidationError("Question not found in this attempt");
@@ -217,15 +250,11 @@ export class AttemptService {
       }
     }
 
-    const savedAnswers = Object.fromEntries(
-      snapshot.questions.map((question) => [question.id, selectedAnswers[question.id] ?? []]),
-    );
-    const scored = scoreAttempt(snapshot.questions, savedAnswers);
-    await this.attemptRepo.saveAnswersAndFinalizeExpired(attemptId, userId, selectedAnswers, scored);
+    await this.attemptRepo.saveAnswersAndFinalizeExpired(attemptId, userId, selectedAnswers);
 
     const updated = await this.attemptRepo.findByIdForUser(attemptId, userId);
     if (!updated) throw new NotFoundError("Attempt not found");
-    return this.buildResult(updated);
+    return this.buildResultWithJobs(updated);
   }
 
   async submitAttempt(
@@ -239,28 +268,19 @@ export class AttemptService {
         throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
       }
       // Idempotent — already submitted or auto_submitted
-      return this.buildResult(attempt);
+      return this.buildResultWithJobs(attempt);
     }
     assertActiveAttemptAccess(attempt, context);
 
     const now = new Date();
-    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
-    const savedAnswers = Object.fromEntries(
-      attempt.answers.map((a) => [a.questionId, a.selectedOptionIds]),
-    );
-    const { score, maxScore, answers } = scoreAttempt(snapshot.questions, savedAnswers);
-
-    await this.attemptRepo.finalizeAttemptIfInProgress(attempt.id, {
+    await this.attemptRepo.finalizeAttemptTransactional(attempt.id, {
       status: "submitted",
       submittedAt: now,
-      score,
-      maxScore,
-      answers,
     });
 
     const updated = await this.attemptRepo.findByIdForUser(attemptId, userId);
     if (!updated) throw new NotFoundError("Attempt not found");
-    return this.buildResult(updated);
+    return this.buildResultWithJobs(updated);
   }
 
   async getAttemptResult(attemptId: string, userId: string) {
@@ -268,7 +288,7 @@ export class AttemptService {
     if (attempt.status === "in_progress") {
       throw new AttemptNotSubmittedError();
     }
-    return this.buildResult(attempt);
+    return this.buildResultWithJobs(attempt);
   }
 
   async listUserAttempts(userId: string, options: { page: number; pageSize: number }) {
@@ -295,12 +315,100 @@ export class AttemptService {
     return this.attemptRepo.recordProctorEvent(attemptId, userId, input, context);
   }
 
+  async finishSection(
+    attemptId: string,
+    userId: string,
+    section: "mcq" | "coding",
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const attempt = await this.attemptRepo.finishFirstSection(
+      attemptId,
+      userId,
+      section,
+      context,
+    );
+    return this.buildTakerAttemptWithJobs(attempt);
+  }
+
+  async saveCodeDraft(
+    attemptId: string,
+    cqId: string,
+    language: CodeLanguage,
+    userId: string,
+    code: string,
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
+    const now = new Date();
+    if (attempt.status !== "in_progress") {
+      if (attempt.terminationReason === "terminated_from_other_device") {
+        throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
+      }
+      if (attempt.status === "auto_submitted" && attempt.expiresAt && now >= attempt.expiresAt) {
+        throw new AttemptExpiredError();
+      }
+      throw new AttemptNotActiveError(
+        attempt.terminationReason ? { terminationReason: attempt.terminationReason } : undefined,
+      );
+    }
+
+    assertActiveAttemptAccess(attempt, context);
+
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const evaluated = evaluateAttemptSections(snapshot, attempt, now);
+    if (evaluated.autoFinishNotice) {
+      await this.attemptRepo.applySectionAutoFinishIfNeeded(
+        attempt.id,
+        evaluated.autoFinishNotice.firstSectionFinishedAt,
+        evaluated.autoFinishNotice.updatedExpiresAt,
+      );
+    }
+
+    if (evaluated.locked.has("coding")) {
+      throw new SectionLockedError();
+    }
+    if (evaluated.unavailable.has("coding")) {
+      throw new SectionNotAvailableError();
+    }
+
+    const codingQ = snapshot.codingQuestions?.find((c) => c.id === cqId);
+    if (!codingQ) {
+      throw new QuizValidationError("Coding question not found in this attempt");
+    }
+
+    const saved = await this.attemptRepo.upsertCodeDraft(attemptId, cqId, language, code);
+    return { updatedAt: saved.updatedAt.toISOString() };
+  }
+
+  async buildTakerAttemptWithJobs(attempt: LoadedAttempt, resumed?: boolean) {
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const hasCoding = (snapshot.codingQuestions?.length ?? 0) > 0;
+    const codingJobs = hasCoding
+      ? await this.attemptRepo.findCodingSubmitJobsForAttempt(attempt.id)
+      : [];
+    return this.buildTakerAttempt(attempt, resumed, codingJobs);
+  }
+
   /**
    * Build taker-safe active attempt payload ordered by `questionOrder` / `optionOrders`.
-   * NEVER includes `isCorrect` or `pointsAwarded`.
+   * NEVER includes `isCorrect`, `pointsAwarded`, hidden tests, or `referenceSolution`.
    */
-  buildTakerAttempt(attempt: LoadedAttempt, resumed?: boolean) {
+  buildTakerAttempt(
+    attempt: LoadedAttempt,
+    resumed?: boolean,
+    codingSubmitJobs: Array<{
+      codingQuestionId: string;
+      status: string;
+      earnedWeight: number | null;
+      totalWeight: number | null;
+    }> = [],
+  ) {
     const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const now = new Date();
+    const evaluated = evaluateAttemptSections(snapshot, attempt, now);
+    const mcqAccessible = evaluated.accessible.has("mcq");
+    const codingAccessible = evaluated.accessible.has("coding");
+
     const questionOrder = Array.isArray(attempt.questionOrder)
       ? (attempt.questionOrder as string[])
       : snapshot.questions.map((q) => q.id);
@@ -310,29 +418,87 @@ export class AttemptService {
         : {};
 
     const questionById = new Map(snapshot.questions.map((q) => [q.id, q]));
-    const orderedQuestions = questionOrder
-      .map((qId) => questionById.get(qId))
-      .filter((q): q is NonNullable<typeof q> => Boolean(q))
-      .map((q) => {
-        const optById = new Map(q.options.map((o) => [o.id, o]));
-        const optOrder = optionOrders[q.id] ?? q.options.map((o) => o.id);
-        const orderedOptions = optOrder
-          .map((oId) => optById.get(oId))
-          .filter((o): o is NonNullable<typeof o> => Boolean(o))
-          .map((o) => ({ id: o.id, text: o.text }));
+    const orderedQuestions = mcqAccessible
+      ? questionOrder
+          .map((qId) => questionById.get(qId))
+          .filter((q): q is NonNullable<typeof q> => Boolean(q))
+          .map((q) => {
+            const optById = new Map(q.options.map((o) => [o.id, o]));
+            const optOrder = optionOrders[q.id] ?? q.options.map((o) => o.id);
+            const orderedOptions = optOrder
+              .map((oId) => optById.get(oId))
+              .filter((o): o is NonNullable<typeof o> => Boolean(o))
+              .map((o) => ({ id: o.id, text: o.text }));
 
-        return {
-          id: q.id,
-          type: q.type,
-          prompt: q.prompt,
-          points: q.points,
-          options: orderedOptions,
-        };
-      });
+            return {
+              id: q.id,
+              type: q.type,
+              prompt: q.prompt,
+              points: q.points,
+              options: orderedOptions,
+            };
+          })
+      : [];
 
-    const answers = Object.fromEntries(
-      attempt.answers.map((a) => [a.questionId, a.selectedOptionIds]),
+    const answers = mcqAccessible
+      ? Object.fromEntries(attempt.answers.map((a) => [a.questionId, a.selectedOptionIds]))
+      : {};
+
+    const snapshotCoding = [...(snapshot.codingQuestions ?? [])].sort(
+      (a, b) => a.position - b.position,
     );
+    const codingQuestions = codingAccessible
+      ? snapshotCoding.map((cq) => ({
+          id: cq.id,
+          title: cq.title,
+          statement: cq.statement,
+          inputFormat: cq.inputFormat,
+          outputFormat: cq.outputFormat,
+          constraints: cq.constraints,
+          timeLimitMs: cq.timeLimitMs,
+          memoryLimitMb: cq.memoryLimitMb,
+          points: cq.tests.reduce((acc, t) => acc + t.weight, 0),
+          starterCode: cq.starterCode ?? {},
+          sampleTests: [...cq.tests]
+            .filter((t) => t.isSample)
+            .sort((a, b) => a.position - b.position)
+            .map((t) => ({ input: t.input, expectedOutput: t.expectedOutput })),
+        }))
+      : [];
+
+    const accessibleCodingIds = new Set(codingQuestions.map((c) => c.id));
+    const drafts: Record<string, Record<string, string>> = {};
+    if (codingAccessible && Array.isArray(attempt.codeDrafts)) {
+      for (const draft of attempt.codeDrafts) {
+        if (!accessibleCodingIds.has(draft.codingQuestionId)) continue;
+        if (!drafts[draft.codingQuestionId]) {
+          drafts[draft.codingQuestionId] = {};
+        }
+        drafts[draft.codingQuestionId][draft.language] = draft.code;
+      }
+    }
+
+    const codingProgress: Record<
+      string,
+      { bestEarned: number; total: number; submissions: number }
+    > = {};
+    if (codingAccessible) {
+      for (const cq of snapshotCoding) {
+        const total = cq.tests.reduce((acc, t) => acc + t.weight, 0);
+        const qJobs = codingSubmitJobs.filter((j) => j.codingQuestionId === cq.id);
+        const bestEarned = qJobs.reduce((best, j) => {
+          if (j.status === "completed" && typeof j.earnedWeight === "number") {
+            return Math.max(best, j.earnedWeight);
+          }
+          return best;
+        }, 0);
+        codingProgress[cq.id] = {
+          bestEarned,
+          total,
+          submissions: qJobs.length,
+        };
+      }
+    }
 
     return {
       attemptId: attempt.id,
@@ -341,7 +507,7 @@ export class AttemptService {
       status: attempt.status as "in_progress",
       startedAt: attempt.startedAt.toISOString(),
       expiresAt: attempt.expiresAt?.toISOString() ?? null,
-      serverNow: new Date().toISOString(),
+      serverNow: now.toISOString(),
       ...(resumed !== undefined ? { resumed } : {}),
       proctor:
         attempt.proctorMode !== null && attempt.maxViolations !== null
@@ -361,16 +527,67 @@ export class AttemptService {
               consoleLockdown: attempt.consoleLockdown,
             }
           : null,
+      sections: evaluated.sections,
       questions: orderedQuestions,
       answers,
+      codingQuestions,
+      drafts,
+      codingProgress,
     };
   }
 
-  buildResult(attempt: LoadedAttempt) {
+  async buildResultWithJobs(attempt: LoadedAttempt) {
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    const hasCoding = (snapshot.codingQuestions?.length ?? 0) > 0;
+    const codingJobs =
+      hasCoding && snapshot.settings.resultDisplay === "score_and_answers"
+        ? await this.attemptRepo.findCodingSubmitJobsForAttempt(attempt.id)
+        : [];
+    return this.buildResult(attempt, codingJobs);
+  }
+
+  buildResult(
+    attempt: LoadedAttempt,
+    codingSubmitJobs: Array<{
+      codingQuestionId: string;
+      status: string;
+      language: CodeLanguage;
+      code: string | null;
+      result: unknown;
+      earnedWeight: number | null;
+      totalWeight: number | null;
+    }> = [],
+  ) {
     const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
     const answersByQuestionId = new Map(
       attempt.answers.map((a) => [a.questionId, a]),
     );
+
+    const hasMcq = snapshot.questions.length > 0;
+    const hasCoding = (snapshot.codingQuestions?.length ?? 0) > 0;
+    const sections = {
+      ...(hasMcq
+        ? {
+            mcq: {
+              score: attempt.mcqScore ?? attempt.score ?? 0,
+              max: attempt.mcqMaxScore ?? attempt.maxScore ?? 0,
+            },
+          }
+        : {}),
+      ...(hasCoding
+        ? {
+            coding: {
+              score: attempt.codingScore ?? 0,
+              max:
+                attempt.codingMaxScore ??
+                snapshot.codingQuestions.reduce(
+                  (sum, cq) => sum + cq.tests.reduce((tSum, t) => tSum + t.weight, 0),
+                  0,
+                ),
+            },
+          }
+        : {}),
+    };
 
     const base = {
       attemptId: attempt.id,
@@ -379,6 +596,7 @@ export class AttemptService {
       status: attempt.status as "submitted" | "auto_submitted",
       score: attempt.score ?? 0,
       maxScore: attempt.maxScore ?? 0,
+      sections,
       submittedAt: attempt.submittedAt!.toISOString(),
       resultDisplay: snapshot.settings.resultDisplay,
       terminationReason: attempt.terminationReason ?? null,
@@ -422,6 +640,43 @@ export class AttemptService {
         };
       });
 
-    return { ...base, questions };
+    const sortedCoding = [...(snapshot.codingQuestions ?? [])].sort(
+      (a, b) => a.position - b.position,
+    );
+    const codingQuestions = sortedCoding.map((cq) => {
+      const points = cq.tests.reduce((acc, t) => acc + t.weight, 0);
+      const completed = codingSubmitJobs.filter(
+        (j) => j.codingQuestionId === cq.id && j.status === "completed",
+      );
+
+      let bestJob: (typeof completed)[number] | undefined;
+      for (const job of completed) {
+        if (!bestJob || (job.earnedWeight ?? 0) > (bestJob.earnedWeight ?? 0)) {
+          bestJob = job;
+        }
+      }
+
+      const rawTests =
+        ((bestJob?.result as { tests?: Array<{ index: number; verdict: string }> } | null)
+          ?.tests) ?? [];
+
+      return {
+        id: cq.id,
+        title: cq.title,
+        points,
+        earned: bestJob ? (bestJob.earnedWeight ?? 0) : 0,
+        ...(bestJob
+          ? {
+              bestSubmission: {
+                language: bestJob.language,
+                code: bestJob.code ?? "",
+                tests: rawTests.map((t) => ({ index: t.index, verdict: t.verdict })),
+              },
+            }
+          : {}),
+      };
+    });
+
+    return { ...base, questions, codingQuestions };
   }
 }

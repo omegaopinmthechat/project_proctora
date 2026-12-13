@@ -8,11 +8,17 @@ import { RevisionConflictBanner } from "../ui/StateViews";
 import AccessListManager from "./import/AccessListManager";
 import ListImportDialog from "./import/ListImportDialog";
 import QuestionImportDialog from "./import/QuestionImportDialog";
+import CodingImportDialog from "./import/CodingImportDialog";
+import CodingQuestionEditorCard, {
+  toCodingQuestionPayload,
+  totalCodingQuestionPoints,
+} from "./CodingQuestionEditorCard";
 import { checkQuizPayloadSize } from "../../lib/import";
 import { ApiError, generateIdempotencyKey } from "../../lib/api";
 import { quizCreatorApi } from "../../lib/quizApi";
-import type { QuizDetail } from "../../lib/types";
+import type { QuizDetail, SectionMode, SectionOrder, TimingMode } from "../../lib/types";
 import {
+  type BuilderCodingQuestionInput,
   type BuilderQuestionInput,
   type BuilderSettingsInput,
   type ValidationIssue,
@@ -20,13 +26,17 @@ import {
   MAX_OPTIONS_PER_QUESTION,
   MAX_VIOLATIONS_MAX,
   MAX_VIOLATIONS_MIN,
+  MEMORY_LIMIT_MB_DEFAULT,
   MIN_OPTIONS_PER_QUESTION,
+  TIME_LIMIT_MS_DEFAULT,
   normalizeDomainEntry,
   parseCsvList,
+  validateCodingQuestions,
   validateQuestions,
   validateQuizBuilder,
   validateSettings,
 } from "../../lib/quizValidation";
+import { useRunnerStatus } from "../../lib/coding/useRunnerStatus";
 
 function buildSettingsPayloadFrom(settings: BuilderSettingsInput): Record<string, unknown> {
   const subtopics = parseCsvList(settings.subtopicsText);
@@ -37,16 +47,34 @@ function buildSettingsPayloadFrom(settings: BuilderSettingsInput): Record<string
     e.toLowerCase(),
   );
 
+  const timingFields =
+    settings.timed === true
+      ? settings.timingMode === "per_section"
+        ? {
+            timed: true,
+            timingMode: "per_section",
+            mcqDurationSeconds: Math.round(Number(settings.mcqDurationMinutes.trim()) * 60),
+            codingDurationSeconds: Math.round(Number(settings.codingDurationMinutes.trim()) * 60),
+          }
+        : {
+            timed: true,
+            timingMode: "single",
+            durationSeconds: Math.round(Number(settings.durationMinutes.trim()) * 60),
+          }
+      : {
+          timed: false,
+          timingMode: "single",
+        };
+
   return {
     title: settings.title.trim(),
     ...(settings.description.trim() ? { description: settings.description.trim() } : {}),
     ...(settings.topic.trim() ? { topic: settings.topic.trim() } : {}),
     subtopics,
     ...(settings.difficulty ? { difficulty: settings.difficulty } : {}),
-    timed: settings.timed === true,
-    ...(settings.timed === true
-      ? { durationSeconds: Math.round(Number(settings.durationMinutes.trim()) * 60) }
-      : {}),
+    sectionMode: settings.sectionMode,
+    sectionOrder: settings.sectionMode === "sequential" ? settings.sectionOrder : null,
+    ...timingFields,
     ...(settings.opensAt ? { opensAt: new Date(settings.opensAt).toISOString() } : {}),
     ...(settings.closesAt ? { closesAt: new Date(settings.closesAt).toISOString() } : {}),
     maxAttempts: settings.maxAttempts.trim()
@@ -120,6 +148,31 @@ function createBlankQuestion(): BuilderQuestionInput {
   };
 }
 
+function createBlankCodingQuestion(): BuilderCodingQuestionInput {
+  return {
+    localId: generateIdempotencyKey(),
+    title: "",
+    statement: "",
+    inputFormat: "",
+    outputFormat: "",
+    constraints: "",
+    timeLimitMs: String(TIME_LIMIT_MS_DEFAULT),
+    memoryLimitMb: String(MEMORY_LIMIT_MB_DEFAULT),
+    starterCode: { python: "", java: "", cpp: "" },
+    referenceLanguage: "",
+    referenceCode: "",
+    tests: [
+      {
+        localId: generateIdempotencyKey(),
+        input: "",
+        expectedOutput: "",
+        isSample: true,
+        weight: "1",
+      },
+    ],
+  };
+}
+
 function toDatetimeLocalValue(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -139,6 +192,11 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
       difficulty: "",
       timed: null,
       durationMinutes: "",
+      sectionMode: "free",
+      sectionOrder: "mcq_first",
+      timingMode: "single",
+      mcqDurationMinutes: "",
+      codingDurationMinutes: "",
       opensAt: "",
       closesAt: "",
       maxAttempts: "",
@@ -166,6 +224,17 @@ function initialSettingsFromQuiz(quiz?: QuizDetail): BuilderSettingsInput {
     timed: quiz.durationSeconds !== null,
     durationMinutes:
       quiz.durationSeconds !== null ? String(quiz.durationSeconds / 60) : "",
+    sectionMode: quiz.sectionMode ?? "free",
+    sectionOrder: quiz.sectionOrder ?? "mcq_first",
+    timingMode: quiz.timingMode ?? "single",
+    mcqDurationMinutes:
+      quiz.mcqDurationSeconds !== null && quiz.mcqDurationSeconds !== undefined
+        ? String(quiz.mcqDurationSeconds / 60)
+        : "",
+    codingDurationMinutes:
+      quiz.codingDurationSeconds !== null && quiz.codingDurationSeconds !== undefined
+        ? String(quiz.codingDurationSeconds / 60)
+        : "",
     opensAt: toDatetimeLocalValue(quiz.opensAt),
     closesAt: toDatetimeLocalValue(quiz.closesAt),
     maxAttempts: quiz.maxAttempts !== null ? String(quiz.maxAttempts) : "",
@@ -212,6 +281,39 @@ function initialQuestionsFromQuiz(quiz?: QuizDetail): BuilderQuestionInput[] {
     }));
 }
 
+function initialCodingQuestionsFromQuiz(quiz?: QuizDetail): BuilderCodingQuestionInput[] {
+  if (!quiz || !Array.isArray(quiz.codingQuestions)) return [];
+  return [...quiz.codingQuestions]
+    .sort((a, b) => a.position - b.position)
+    .map((cq) => ({
+      localId: cq.id,
+      serverId: cq.id,
+      title: cq.title,
+      statement: cq.statement,
+      inputFormat: cq.inputFormat,
+      outputFormat: cq.outputFormat,
+      constraints: cq.constraints ?? "",
+      timeLimitMs: String(cq.timeLimitMs),
+      memoryLimitMb: String(cq.memoryLimitMb),
+      starterCode: {
+        python: cq.starterCode?.python ?? "",
+        java: cq.starterCode?.java ?? "",
+        cpp: cq.starterCode?.cpp ?? "",
+      },
+      referenceLanguage: cq.referenceSolution?.language ?? "",
+      referenceCode: cq.referenceSolution?.code ?? "",
+      tests: [...cq.tests]
+        .sort((a, b) => a.position - b.position)
+        .map((t) => ({
+          localId: t.id,
+          input: t.input,
+          expectedOutput: t.expectedOutput,
+          isSample: t.isSample,
+          weight: String(t.weight),
+        })),
+    }));
+}
+
 export default function QuizBuilder({
   initialQuiz,
   onReloadQuiz,
@@ -223,6 +325,7 @@ export default function QuizBuilder({
   const isEditMode = Boolean(initialQuiz);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step2Tab, setStep2Tab] = useState<"mcq" | "coding">("mcq");
   const [settings, setSettings] = useState<BuilderSettingsInput>(() =>
     initialSettingsFromQuiz(initialQuiz),
   );
@@ -232,7 +335,18 @@ export default function QuizBuilder({
   const [questions, setQuestions] = useState<BuilderQuestionInput[]>(() =>
     initialQuestionsFromQuiz(initialQuiz),
   );
+  const [codingQuestions, setCodingQuestions] = useState<BuilderCodingQuestionInput[]>(() =>
+    initialCodingQuestionsFromQuiz(initialQuiz),
+  );
   const [revision, setRevision] = useState<number>(initialQuiz?.revision ?? 1);
+  const runner = useRunnerStatus({
+    enabled: isEditMode && step === 2 && step2Tab === "coding" && codingQuestions.length > 0,
+  });
+  const runnerReady = runner.status === "ready";
+  const runnerTimedOut = runner.status === "timeout";
+  const runnerStatusText = runnerTimedOut
+    ? "The code runner didn't start."
+    : "Checking code runner...";
 
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
   const [serverError, setServerError] = useState("");
@@ -241,6 +355,7 @@ export default function QuizBuilder({
   const [saving, setSaving] = useState(false);
   const [activeListImport, setActiveListImport] = useState<"domains" | "emails" | null>(null);
   const [activeQuestionImport, setActiveQuestionImport] = useState(false);
+  const [activeCodingImport, setActiveCodingImport] = useState(false);
 
   // Per-action Idempotency-Key for Save Draft (§9 M10)
   const draftIdempotencyKeyRef = useRef<string | null>(null);
@@ -329,6 +444,39 @@ export default function QuizBuilder({
     );
   };
 
+  const validateCodingImportPayloadSize = (
+    imported: readonly BuilderCodingQuestionInput[],
+  ): string | null => {
+    const nextPayload = isEditMode
+      ? {
+          revision,
+          questions: [
+            ...codingQuestions.filter((c) => !c.serverId),
+            ...imported,
+          ].map(toCodingQuestionPayload),
+        }
+      : {
+          ...buildSettingsPayload(),
+          questions: buildQuestionBodies(questions),
+          codingQuestions: [...codingQuestions, ...imported].map(
+            toCodingQuestionPayload,
+          ),
+        };
+    const sizeCheck = checkQuizPayloadSize(nextPayload);
+    return sizeCheck.ok
+      ? null
+      : (sizeCheck.message ?? "This import would make the quiz too large to save.");
+  };
+
+  const applyCodingImport = (imported: readonly BuilderCodingQuestionInput[]) => {
+    invalidateDraftKey();
+    setCodingQuestions((prev) => [...prev, ...imported]);
+    setActiveCodingImport(false);
+    setStatusMessage(
+      `Appended ${imported.length} coding question${imported.length === 1 ? "" : "s"} for review. ${isEditMode ? "Click Save Unsaved Coding to persist." : "Save as Draft to persist."}`,
+    );
+  };
+
   const handleSaveUnsavedQuestionsInEdit = async () => {
     if (!initialQuiz) return;
     const unsaved = questions.filter((q) => !q.serverId);
@@ -370,6 +518,9 @@ export default function QuizBuilder({
 
   const jumpToIssue = (issue: ValidationIssue) => {
     setStep(issue.step);
+    if (issue.step === 2) {
+      setStep2Tab(issue.fieldId.startsWith("coding-") ? "coding" : "mcq");
+    }
     setTimeout(() => {
       const el = document.getElementById(issue.fieldId);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -392,7 +543,10 @@ export default function QuizBuilder({
   // Step 2 -> Step 3
   const handleNextFromQuestions = () => {
     setServerError("");
-    const step2Issues = validateQuestions(questions, false);
+    const step2Issues = [
+      ...validateQuestions(questions, false),
+      ...validateCodingQuestions(codingQuestions),
+    ];
     if (step2Issues.length > 0) {
       setIssues(step2Issues);
       return;
@@ -404,7 +558,7 @@ export default function QuizBuilder({
   // Create draft (new quiz)
   const handleSaveNewDraft = async () => {
     setServerError("");
-    const allIssues = validateQuizBuilder(settings, questions);
+    const allIssues = validateQuizBuilder(settings, questions, codingQuestions);
     setIssues(allIssues);
     if (allIssues.length > 0) return;
 
@@ -425,7 +579,15 @@ export default function QuizBuilder({
             isCorrect: o.isCorrect,
           })),
         })),
+        codingQuestions: codingQuestions.map(toCodingQuestionPayload),
       };
+
+      const sizeCheck = checkQuizPayloadSize(payload);
+      if (!sizeCheck.ok) {
+        setServerError(sizeCheck.message ?? "Quiz payload is too large to save.");
+        setSaving(false);
+        return;
+      }
 
       const created = await quizCreatorApi.create(
         payload,
@@ -604,8 +766,175 @@ export default function QuizBuilder({
     setQuestions((prev) => prev.map((q, i) => (i === idx ? updater(q) : q)));
   };
 
-  const allCurrentIssues = validateQuizBuilder(settings, questions);
+  const updateCodingQuestionField = (
+    idx: number,
+    updater: (prev: BuilderCodingQuestionInput) => BuilderCodingQuestionInput,
+  ) => {
+    invalidateDraftKey();
+    setCodingQuestions((prev) => prev.map((cq, i) => (i === idx ? updater(cq) : cq)));
+  };
+
+  const handleSaveUnsavedCodingInEdit = async () => {
+    if (!initialQuiz) return;
+    const unsaved = codingQuestions.filter((c) => !c.serverId);
+    if (unsaved.length === 0) return;
+
+    setServerError("");
+    setStatusMessage("");
+    setRevisionConflict(false);
+
+    const unsavedIssues = validateCodingQuestions(unsaved);
+    if (unsavedIssues.length > 0) {
+      setIssues(validateCodingQuestions(codingQuestions));
+      return;
+    }
+    setIssues([]);
+
+    setSaving(true);
+    try {
+      const updated = await quizCreatorApi.addCodingQuestions(
+        initialQuiz.id,
+        revision,
+        unsaved.map(toCodingQuestionPayload),
+      );
+      setRevision(updated.revision);
+      setCodingQuestions(initialCodingQuestionsFromQuiz(updated));
+      setStatusMessage(
+        `Saved ${unsaved.length} new coding question${unsaved.length === 1 ? "" : "s"}.`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+        setRevisionConflict(true);
+      } else {
+        setServerError(formatBuilderApiError(err, "Failed to save new coding questions."));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCodingInEdit = async (idx: number): Promise<string | null> => {
+    if (!initialQuiz) return null;
+    const cq = codingQuestions[idx];
+    if (!cq) return null;
+
+    setServerError("");
+    setStatusMessage("");
+    setRevisionConflict(false);
+
+    const cqIssues = validateCodingQuestions([cq]);
+    if (cqIssues.length > 0) {
+      setIssues(cqIssues);
+      return null;
+    }
+    setIssues([]);
+
+    setSaving(true);
+    try {
+      const body = toCodingQuestionPayload(cq);
+      const updated = cq.serverId
+        ? await quizCreatorApi.updateCodingQuestion(initialQuiz.id, cq.serverId, {
+            revision,
+            ...body,
+          })
+        : await quizCreatorApi.addCodingQuestions(initialQuiz.id, revision, [body]);
+
+      setRevision(updated.revision);
+      const synced = initialCodingQuestionsFromQuiz(updated);
+      setCodingQuestions(synced);
+      setStatusMessage(`Coding question ${idx + 1} saved.`);
+      return synced[idx]?.serverId ?? null;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+        setRevisionConflict(true);
+      } else {
+        setServerError(formatBuilderApiError(err, "Failed to save coding question."));
+      }
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveCoding = async (idx: number) => {
+    const cq = codingQuestions[idx];
+    if (!cq) return;
+    invalidateDraftKey();
+
+    if (!isEditMode || !cq.serverId || !initialQuiz) {
+      setCodingQuestions((prev) => prev.filter((_, i) => i !== idx));
+      return;
+    }
+
+    setSaving(true);
+    setServerError("");
+    setStatusMessage("");
+    setRevisionConflict(false);
+    try {
+      const updated = await quizCreatorApi.deleteCodingQuestion(
+        initialQuiz.id,
+        cq.serverId,
+        revision,
+      );
+      setRevision(updated.revision);
+      setCodingQuestions(initialCodingQuestionsFromQuiz(updated));
+      setStatusMessage("Coding question deleted.");
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+        setRevisionConflict(true);
+      } else {
+        setServerError(formatBuilderApiError(err, "Failed to delete coding question."));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMoveCoding = async (idx: number, direction: -1 | 1) => {
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= codingQuestions.length) return;
+    invalidateDraftKey();
+
+    const reordered = [...codingQuestions];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(targetIdx, 0, moved);
+    setCodingQuestions(reordered);
+
+    if (
+      isEditMode &&
+      initialQuiz &&
+      reordered.every((item) => Boolean(item.serverId))
+    ) {
+      setSaving(true);
+      setServerError("");
+      setRevisionConflict(false);
+      try {
+        const updated = await quizCreatorApi.reorderCodingQuestions(
+          initialQuiz.id,
+          revision,
+          reordered.map((item) => item.serverId!),
+        );
+        setRevision(updated.revision);
+        setCodingQuestions(initialCodingQuestionsFromQuiz(updated));
+        setStatusMessage("Coding question order updated.");
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "REVISION_CONFLICT") {
+          setRevisionConflict(true);
+        } else {
+          setServerError(formatBuilderApiError(err, "Failed to reorder coding questions."));
+        }
+      } finally {
+        setSaving(false);
+      }
+    }
+  };
+
+  const allCurrentIssues = validateQuizBuilder(settings, questions, codingQuestions);
   const settingsChanged = isEditMode && hasSettingsChanged(settings, savedSettings);
+  const totalCodingPoints = codingQuestions.reduce(
+    (sum, cq) => sum + totalCodingQuestionPoints(cq),
+    0,
+  );
 
   return (
     <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
@@ -831,24 +1160,155 @@ export default function QuizBuilder({
               </div>
 
               {settings.timed === true && (
-                <div>
-                  <label
-                    htmlFor="quiz-duration"
-                    className="block font-label-sm text-label-sm mb-1"
-                  >
-                    Duration (minutes) *
-                  </label>
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <p id="quiz-timing-mode" className="font-label-sm font-bold mb-1.5">
+                      Timer mode
+                    </p>
+                    <div className="flex flex-wrap gap-4">
+                      <label className="flex items-center gap-2 cursor-pointer font-body-sm">
+                        <input
+                          type="radio"
+                          name="quiz-timing-mode"
+                          checked={settings.timingMode === "single"}
+                          onChange={() => {
+                            updateSettings("timingMode", "single" as TimingMode);
+                            updateSettings("mcqDurationMinutes", "");
+                            updateSettings("codingDurationMinutes", "");
+                          }}
+                          className="w-4 h-4 accent-[#5003C0]"
+                        />
+                        <span>Single timer for entire quiz</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer font-body-sm">
+                        <input
+                          type="radio"
+                          name="quiz-timing-mode"
+                          checked={settings.timingMode === "per_section"}
+                          onChange={() => {
+                            updateSettings("timingMode", "per_section" as TimingMode);
+                            updateSettings("durationMinutes", "");
+                          }}
+                          className="w-4 h-4 accent-[#5003C0]"
+                        />
+                        <span>Separate timer per section (requires sequential mode)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {settings.timingMode === "single" ? (
+                    <div>
+                      <label
+                        htmlFor="quiz-duration"
+                        className="block font-label-sm text-label-sm mb-1"
+                      >
+                        Duration (minutes) *
+                      </label>
+                      <input
+                        id="quiz-duration"
+                        type="number"
+                        min={1}
+                        max={480}
+                        step={1}
+                        value={settings.durationMinutes}
+                        onChange={(e) => updateSettings("durationMinutes", e.target.value)}
+                        placeholder="Enter duration in minutes"
+                        className="w-full max-w-xs px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-md"
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg">
+                      <div>
+                        <label
+                          htmlFor="quiz-mcq-duration"
+                          className="block font-label-sm text-label-sm mb-1"
+                        >
+                          MCQ duration (minutes) *
+                        </label>
+                        <input
+                          id="quiz-mcq-duration"
+                          type="number"
+                          min={1}
+                          max={480}
+                          step={1}
+                          value={settings.mcqDurationMinutes}
+                          onChange={(e) => updateSettings("mcqDurationMinutes", e.target.value)}
+                          placeholder="Minutes for MCQ"
+                          className="w-full px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-md"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="quiz-coding-duration"
+                          className="block font-label-sm text-label-sm mb-1"
+                        >
+                          Coding duration (minutes) *
+                        </label>
+                        <input
+                          id="quiz-coding-duration"
+                          type="number"
+                          min={1}
+                          max={480}
+                          step={1}
+                          value={settings.codingDurationMinutes}
+                          onChange={(e) => updateSettings("codingDurationMinutes", e.target.value)}
+                          placeholder="Minutes for Coding"
+                          className="w-full px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-md"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Section Mode & Order (§8.5) */}
+            <div
+              id="quiz-section-mode"
+              className="p-4 rounded-2xl bg-surface-container border-2 border-on-surface space-y-3"
+            >
+              <p className="font-label-md text-label-md text-on-surface font-bold">
+                Sections (applies when quiz has both MCQ and Coding questions)
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 cursor-pointer font-body-md">
                   <input
-                    id="quiz-duration"
-                    type="number"
-                    min={1}
-                    max={480}
-                    step={1}
-                    value={settings.durationMinutes}
-                    onChange={(e) => updateSettings("durationMinutes", e.target.value)}
-                    placeholder="Enter duration in minutes"
-                    className="w-full max-w-xs px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-md"
+                    type="radio"
+                    name="quiz-section-mode"
+                    checked={settings.sectionMode === "free"}
+                    onChange={() => updateSettings("sectionMode", "free" as SectionMode)}
+                    className="w-4 h-4 accent-[#5003C0]"
                   />
+                  <span>Free switching</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer font-body-md">
+                  <input
+                    type="radio"
+                    name="quiz-section-mode"
+                    checked={settings.sectionMode === "sequential"}
+                    onChange={() => updateSettings("sectionMode", "sequential" as SectionMode)}
+                    className="w-4 h-4 accent-[#5003C0]"
+                  />
+                  <span>Sequential (lock first section once finished)</span>
+                </label>
+              </div>
+
+              {settings.sectionMode === "sequential" && (
+                <div>
+                  <label htmlFor="quiz-section-order" className="block font-label-sm mb-1">
+                    Section order
+                  </label>
+                  <select
+                    id="quiz-section-order"
+                    value={settings.sectionOrder}
+                    onChange={(e) =>
+                      updateSettings("sectionOrder", e.target.value as SectionOrder)
+                    }
+                    className="w-full max-w-xs px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
+                  >
+                    <option value="mcq_first">MCQ first, then Coding</option>
+                    <option value="coding_first">Coding first, then MCQ</option>
+                  </select>
                 </div>
               )}
             </div>
@@ -1151,39 +1611,87 @@ export default function QuizBuilder({
         {step === 2 && (
           <section id="questions-list" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-headline-md text-headline-md text-on-surface">
-                Questions ({questions.length})
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {isEditMode && questions.some((q) => !q.serverId) && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveUnsavedQuestionsInEdit()}
-                    className="px-4 py-2.5 rounded-full bg-secondary-container text-white border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    {saving
-                      ? "Saving..."
-                      : `Save Unsaved Questions (${questions.filter((q) => !q.serverId).length})`}
-                  </button>
-                )}
+              <div className="inline-flex rounded-full border-2 border-on-surface bg-surface-container-lowest p-1 gap-1">
                 <button
                   type="button"
-                  onClick={() => setActiveQuestionImport(true)}
-                  className="px-4 py-2.5 rounded-full bg-surface-container-lowest text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer hover:bg-surface-container"
+                  onClick={() => setStep2Tab("mcq")}
+                  className={`px-4 py-1.5 rounded-full font-label-md font-bold text-sm cursor-pointer transition-colors ${
+                    step2Tab === "mcq"
+                      ? "bg-primary-container text-on-surface border border-on-surface"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
                 >
-                  <span className="material-symbols-outlined text-[18px]">upload_file</span>
-                  Import questions
+                  MCQ questions ({questions.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep2Tab("coding")}
+                  className={`px-4 py-1.5 rounded-full font-label-md font-bold text-sm cursor-pointer transition-colors ${
+                    step2Tab === "coding"
+                      ? "bg-primary-container text-on-surface border border-on-surface"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  Coding questions ({codingQuestions.length})
                 </button>
               </div>
+
+              {step2Tab === "mcq" ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isEditMode && questions.some((q) => !q.serverId) && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveUnsavedQuestionsInEdit()}
+                      className="px-4 py-2.5 rounded-full bg-secondary-container text-white border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {saving
+                        ? "Saving..."
+                        : `Save Unsaved Questions (${questions.filter((q) => !q.serverId).length})`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveQuestionImport(true)}
+                    className="px-4 py-2.5 rounded-full bg-surface-container-lowest text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer hover:bg-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                    Import questions
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isEditMode && codingQuestions.some((c) => !c.serverId) && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveUnsavedCodingInEdit()}
+                      className="px-4 py-2.5 rounded-full bg-secondary-container text-white border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {saving
+                        ? "Saving..."
+                        : `Save Unsaved Coding (${codingQuestions.filter((c) => !c.serverId).length})`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveCodingImport(true)}
+                    className="px-4 py-2.5 rounded-full bg-surface-container-lowest text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold flex items-center gap-1.5 cursor-pointer hover:bg-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">upload_file</span>
+                    Import coding questions
+                  </button>
+                </div>
+              )}
             </div>
 
-            {questions.length === 0 && (
-              <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-8 text-center text-on-surface-variant">
-                No questions added yet. Click &ldquo;Add Question&rdquo; to create your first
-                single-choice or multi-choice question.
-              </div>
-            )}
+            {step2Tab === "mcq" && (
+              <>
+                {questions.length === 0 && (
+                  <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-8 text-center text-on-surface-variant">
+                    No MCQ questions added yet. Click &ldquo;Add Question&rdquo; to create one.
+                  </div>
+                )}
 
             {questions.map((q, qIdx) => (
               <div
@@ -1405,6 +1913,53 @@ export default function QuizBuilder({
                 Add Question
               </button>
             </div>
+              </>
+            )}
+
+            {step2Tab === "coding" && (
+              <div className="space-y-4">
+                {codingQuestions.length === 0 && (
+                  <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-8 text-center text-on-surface-variant">
+                    No coding questions added yet. Click &ldquo;Add Coding Question&rdquo; to create one.
+                  </div>
+                )}
+
+                {codingQuestions.map((cq, cqIdx) => (
+                  <CodingQuestionEditorCard
+                    key={cq.localId}
+                    index={cqIdx}
+                    totalCount={codingQuestions.length}
+                    cq={cq}
+                    isEditMode={isEditMode}
+                    quizId={initialQuiz?.id}
+                    saving={saving}
+                    runnerReady={runnerReady}
+                    runnerTimedOut={runnerTimedOut}
+                    runnerStatusText={runnerStatusText}
+                    onChange={(updater) => updateCodingQuestionField(cqIdx, updater)}
+                    onMove={(dir) => void handleMoveCoding(cqIdx, dir)}
+                    onRemove={() => void handleRemoveCoding(cqIdx)}
+                    onSaveSingle={() => void handleSaveCodingInEdit(cqIdx)}
+                    onEnsureSavedForReferenceRun={() => handleSaveCodingInEdit(cqIdx)}
+                    onRefreshRunnerStatus={runner.retry}
+                  />
+                ))}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      invalidateDraftKey();
+                      setCodingQuestions((prev) => [...prev, createBlankCodingQuestion()]);
+                    }}
+                    className="px-5 py-2.5 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">add</span>
+                    Add Coding Question
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-2">
               <button
@@ -1439,13 +1994,24 @@ export default function QuizBuilder({
               <div>
                 <strong>Timing:</strong>{" "}
                 {settings.timed === true
-                  ? `Timed (${settings.durationMinutes} min)`
+                  ? settings.timingMode === "per_section"
+                    ? `Per-section (MCQ ${settings.mcqDurationMinutes || "—"} min + Coding ${settings.codingDurationMinutes || "—"} min)`
+                    : `Timed (${settings.durationMinutes} min)`
                   : settings.timed === false
                   ? "Untimed"
                   : "Not chosen"}
               </div>
               <div>
-                <strong>Questions:</strong> {questions.length}
+                <strong>Sections:</strong>{" "}
+                {settings.sectionMode === "sequential"
+                  ? `Sequential (${settings.sectionOrder === "coding_first" ? "Coding first" : "MCQ first"})`
+                  : "Free switching"}
+              </div>
+              <div>
+                <strong>MCQ Questions:</strong> {questions.length}
+              </div>
+              <div>
+                <strong>Coding Questions:</strong> {codingQuestions.length} ({totalCodingPoints} pts)
               </div>
               <div>
                 <strong>Result Policy:</strong> {settings.resultDisplay}
@@ -1492,7 +2058,7 @@ export default function QuizBuilder({
             ) : (
               <div className="bg-green-100 border-2 border-on-surface rounded-xl p-4 font-label-md">
                 All validation checks pass.{" "}
-                {questions.length === 0
+                {questions.length === 0 && codingQuestions.length === 0
                   ? "You can save as a draft now and add questions before publishing."
                   : "Ready to save and preview."}
               </div>
@@ -1556,6 +2122,13 @@ export default function QuizBuilder({
         validatePayloadSize={validateQuestionImportPayloadSize}
         onClose={() => setActiveQuestionImport(false)}
         onConfirm={applyQuestionsImport}
+      />
+
+      <CodingImportDialog
+        open={activeCodingImport}
+        validatePayloadSize={validateCodingImportPayloadSize}
+        onClose={() => setActiveCodingImport(false)}
+        onConfirm={applyCodingImport}
       />
     </DoodleBackground>
   );

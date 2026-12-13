@@ -3,6 +3,7 @@ import { isEligible } from "./access.js";
 import { NotEligibleError } from "./quiz.errors.js";
 import { NotFoundError, UnauthorizedError } from "../../core/errors/index.js";
 import { AttemptService } from "../attempts/attempt.service.js";
+import type { Snapshot } from "./snapshot.js";
 
 export class QuizDiscoveryService {
   private repository = new QuizDiscoveryRepository();
@@ -64,6 +65,20 @@ export class QuizDiscoveryService {
       blockedReason = "MAX_ATTEMPTS_REACHED";
     }
 
+    const snapshot = (quiz.versions[0]?.snapshot as unknown as Snapshot | undefined) ?? undefined;
+    const mcqCount = snapshot ? snapshot.questions.length : quiz._count.questions;
+    const codingCount = snapshot
+      ? (snapshot.codingQuestions?.length ?? 0)
+      : quiz._count.codingQuestions;
+    const hasMcq = mcqCount > 0;
+    const hasCoding = codingCount > 0;
+    const sectionMode = snapshot?.settings?.sectionMode ?? quiz.sectionMode;
+    const sectionOrder = snapshot?.settings?.sectionOrder ?? quiz.sectionOrder;
+    const timingMode = snapshot?.settings?.timingMode ?? quiz.timingMode;
+    const effectiveDurationSeconds = snapshot
+      ? snapshot.settings.durationSeconds
+      : quiz.durationSeconds;
+
     return {
       id: quiz.id,
       title: quiz.title,
@@ -71,8 +86,8 @@ export class QuizDiscoveryService {
       topic: quiz.topic,
       subtopics: quiz.subtopics,
       difficulty: quiz.difficulty,
-      timed: quiz.durationSeconds !== null,
-      durationSeconds: quiz.durationSeconds,
+      timed: effectiveDurationSeconds !== null,
+      durationSeconds: effectiveDurationSeconds,
       opensAt: quiz.opensAt,
       closesAt: quiz.closesAt,
       maxAttempts: allowedAttempts,
@@ -91,7 +106,14 @@ export class QuizDiscoveryService {
             newTab: false,
             consoleLockdown: false,
           },
-      questionCount: quiz._count.questions,
+      questionCount: mcqCount,
+      codingQuestionCount: codingCount,
+      hasMcq,
+      hasCoding,
+      sectionMode,
+      sectionOrder,
+      timingMode,
+      requiresRunner: hasCoding,
       attemptsUsed,
       hasActiveAttempt: Boolean(activeAttempt),
       canStart,
@@ -120,25 +142,42 @@ export class QuizDiscoveryService {
     const offset = (options.page - 1) * options.pageSize;
     const quizzes = eligible.slice(offset, offset + options.pageSize);
 
-    const enriched = quizzes.map((quiz) => ({
-      id: quiz.id,
-      title: quiz.title,
-      description: quiz.description,
-      topic: quiz.topic,
-      subtopics: quiz.subtopics,
-      difficulty: quiz.difficulty,
-      timed: quiz.durationSeconds !== null,
-      durationSeconds: quiz.durationSeconds,
-      opensAt: quiz.opensAt,
-      closesAt: quiz.closesAt,
-      maxAttempts: quiz.maxAttempts,
-      shuffleQuestions: quiz.shuffleQuestions,
-      shuffleOptions: quiz.shuffleOptions,
-      resultDisplay: quiz.resultDisplay,
-      shareSlug: quiz.shareSlug,
-      questionCount: quiz._count.questions,
-      createdAt: quiz.createdAt,
-    }));
+    const enriched = quizzes.map((quiz) => {
+      const snapshot = (quiz.versions[0]?.snapshot as unknown as Snapshot | undefined) ?? undefined;
+      const mcqCount = snapshot ? snapshot.questions.length : quiz._count.questions;
+      const codingCount = snapshot
+        ? (snapshot.codingQuestions?.length ?? 0)
+        : quiz._count.codingQuestions;
+      const hasMcq = mcqCount > 0;
+      const hasCoding = codingCount > 0;
+
+      return {
+        id: quiz.id,
+        title: quiz.title,
+        description: quiz.description,
+        topic: quiz.topic,
+        subtopics: quiz.subtopics,
+        difficulty: quiz.difficulty,
+        timed: quiz.durationSeconds !== null,
+        durationSeconds: quiz.durationSeconds,
+        opensAt: quiz.opensAt,
+        closesAt: quiz.closesAt,
+        maxAttempts: quiz.maxAttempts,
+        shuffleQuestions: quiz.shuffleQuestions,
+        shuffleOptions: quiz.shuffleOptions,
+        resultDisplay: quiz.resultDisplay,
+        shareSlug: quiz.shareSlug,
+        questionCount: mcqCount,
+        codingQuestionCount: codingCount,
+        hasMcq,
+        hasCoding,
+        sectionMode: snapshot?.settings?.sectionMode ?? quiz.sectionMode,
+        sectionOrder: snapshot?.settings?.sectionOrder ?? quiz.sectionOrder,
+        timingMode: snapshot?.settings?.timingMode ?? quiz.timingMode,
+        requiresRunner: hasCoding,
+        createdAt: quiz.createdAt,
+      };
+    });
 
     return { quizzes: enriched, total };
   }

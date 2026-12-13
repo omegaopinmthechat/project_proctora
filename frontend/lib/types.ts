@@ -4,6 +4,21 @@ export type Difficulty = "easy" | "medium" | "hard";
 export type ResultDisplay = "score_and_answers" | "score_only";
 export type AttemptStatus = "in_progress" | "submitted" | "auto_submitted";
 export type ProctorMode = "fullscreen" | "monitor_only";
+export type SectionMode = "free" | "sequential";
+export type SectionOrder = "mcq_first" | "coding_first";
+export type TimingMode = "single" | "per_section";
+export type CodeLanguage = "python" | "java" | "cpp";
+export type CodeJobKind = "run_custom" | "run_samples" | "submit" | "reference_check";
+export type CodeJobStatus = "queued" | "running" | "completed" | "failed";
+export type Verdict =
+  | "accepted"
+  | "wrong_answer"
+  | "time_limit_exceeded"
+  | "memory_limit_exceeded"
+  | "runtime_error"
+  | "compile_error"
+  | "output_limit_exceeded"
+  | "internal_error";
 export type TerminationReason =
   | "proctor_violation_limit"
   | "terminated_from_other_device";
@@ -117,6 +132,34 @@ export interface QuizQuestion {
   updatedAt: string;
 }
 
+export interface CodingTestCase {
+  id: string;
+  codingQuestionId?: string;
+  position: number;
+  input: string;
+  expectedOutput: string;
+  isSample: boolean;
+  weight: number;
+}
+
+export interface CodingQuestion {
+  id: string;
+  quizId: string;
+  position: number;
+  title: string;
+  statement: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string | null;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  starterCode: Partial<Record<CodeLanguage, string>> | null;
+  referenceSolution: { language: CodeLanguage; code: string } | null;
+  tests: CodingTestCase[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface QuizSummary {
   id: string;
   title: string;
@@ -139,6 +182,11 @@ export interface QuizSummary {
   checkVirtualMachine?: boolean;
   requireNewTab?: boolean;
   consoleLockdown?: boolean;
+  sectionMode?: SectionMode;
+  sectionOrder?: SectionOrder | null;
+  timingMode?: TimingMode;
+  mcqDurationSeconds?: number | null;
+  codingDurationSeconds?: number | null;
   revision: number;
   publishedRevision: number | null;
   currentVersionNumber: number | null;
@@ -147,6 +195,7 @@ export interface QuizSummary {
   updatedAt: string;
   _count: {
     questions: number;
+    codingQuestions?: number;
     attempts: number;
   };
 }
@@ -158,6 +207,7 @@ export interface QuizDetail extends Omit<QuizSummary, "_count"> {
   allowedEmails: string[];
   deleted: boolean;
   questions: QuizQuestion[];
+  codingQuestions?: CodingQuestion[];
 }
 
 export interface TakerQuizSummary {
@@ -177,6 +227,13 @@ export interface TakerQuizSummary {
   resultDisplay: ResultDisplay;
   shareSlug: string;
   questionCount: number;
+  codingQuestionCount?: number;
+  hasMcq?: boolean;
+  hasCoding?: boolean;
+  sectionMode?: SectionMode;
+  sectionOrder?: SectionOrder | null;
+  timingMode?: TimingMode;
+  requiresRunner?: boolean;
   createdAt: string;
 }
 
@@ -196,6 +253,13 @@ export interface TakerQuizInfo {
   maxViolations: number | null;
   checks?: EnforcementChecks;
   questionCount: number;
+  codingQuestionCount?: number;
+  hasMcq: boolean;
+  hasCoding: boolean;
+  sectionMode: SectionMode;
+  sectionOrder: SectionOrder | null;
+  timingMode: TimingMode;
+  requiresRunner: boolean;
   attemptsUsed: number;
   hasActiveAttempt: boolean;
   canStart: boolean;
@@ -233,6 +297,68 @@ export interface ProctorEventResponse {
   proctor: ProctorEventResponseProctor | null;
 }
 
+export interface RunnerStatusResponse {
+  state: "ready" | "starting";
+  checkedAt: string;
+  cached: boolean;
+  serverNow: string;
+}
+
+export interface JobView {
+  jobId: string;
+  kind: CodeJobKind;
+  status: CodeJobStatus;
+  language?: CodeLanguage;
+  queuePosition?: number;
+  error?: "runner_restarted" | "runner_unavailable" | "timeout" | "runner_busy";
+  earnedWeight?: number;
+  totalWeight?: number;
+  result?: {
+    compile: { ok: boolean; output: string };
+    custom?: {
+      verdict: Verdict;
+      stdout: string;
+      stderr: string;
+      exitCode: number | null;
+      timeMs: number;
+    };
+    tests?: Array<{
+      index: number;
+      verdict: Verdict;
+      timeMs: number;
+      input?: string;
+      expectedOutput?: string;
+      stdout?: string;
+      stderr?: string;
+    }>;
+  };
+}
+
+export interface TakerAttemptCodingQuestion {
+  id: string;
+  title: string;
+  statement: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string | null;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  points: number;
+  starterCode: Partial<Record<CodeLanguage, string>>;
+  sampleTests: Array<{ input: string; expectedOutput: string }>;
+}
+
+export interface TakerAttemptSections {
+  mode: SectionMode;
+  order: SectionOrder | null;
+  timingMode: TimingMode;
+  hasMcq: boolean;
+  hasCoding: boolean;
+  firstSectionFinished: boolean;
+  current: "mcq" | "coding" | "both";
+  currentExpiresAt: string | null;
+}
+
 export interface TakerAttempt {
   attemptId: string;
   quizId: string;
@@ -244,8 +370,12 @@ export interface TakerAttempt {
   resumed?: boolean;
   proctor: TakerProctorState | null;
   enforcement: TakerEnforcement | null;
+  sections?: TakerAttemptSections;
   questions: TakerAttemptQuestion[];
   answers: Record<string, string[]>;
+  codingQuestions?: TakerAttemptCodingQuestion[];
+  drafts?: Record<string, Partial<Record<CodeLanguage, string>>>;
+  codingProgress?: Record<string, { bestEarned: number; total: number; submissions: number }>;
 }
 
 export interface AttemptResultQuestion {
@@ -259,6 +389,23 @@ export interface AttemptResultQuestion {
   options: Array<{ id: string; text: string }>;
 }
 
+export interface SectionScoreSummary {
+  mcq?: { score: number | null; max: number | null };
+  coding?: { score: number | null; max: number | null };
+}
+
+export interface AttemptResultCodingQuestion {
+  id: string;
+  title: string;
+  points: number;
+  earned: number;
+  bestSubmission?: {
+    language: CodeLanguage;
+    code: string;
+    tests: Array<{ index: number; verdict: Verdict }>;
+  };
+}
+
 export interface AttemptResult {
   attemptId: string;
   quizId: string;
@@ -266,10 +413,12 @@ export interface AttemptResult {
   status: "submitted" | "auto_submitted";
   score: number;
   maxScore: number;
+  sections?: SectionScoreSummary;
   submittedAt: string;
   resultDisplay: ResultDisplay;
   terminationReason: TerminationReason | null;
   questions?: AttemptResultQuestion[];
+  codingQuestions?: AttemptResultCodingQuestion[];
 }
 
 export interface AttemptHistoryItem {
@@ -296,6 +445,7 @@ export interface CreatorAttemptSummary {
   status: AttemptStatus;
   score: number | null;
   maxScore: number | null;
+  sections?: SectionScoreSummary;
   startedAt: string;
   submittedAt: string | null;
   proctorMode: ProctorMode | null;
@@ -343,6 +493,7 @@ export interface CreatorAttemptDetail {
   status: AttemptStatus;
   score: number | null;
   maxScore: number | null;
+  sections?: SectionScoreSummary;
   startedAt: string;
   expiresAt: string | null;
   submittedAt: string | null;
@@ -369,6 +520,26 @@ export interface CreatorAttemptDetail {
     correctOptionIds: string[];
     options: Array<{ id: string; text: string; isCorrect: boolean }>;
   }>;
+  codingQuestions?: Array<{
+    id: string;
+    position: number;
+    title: string;
+    points: number;
+    earned: number | null;
+    submissions: Array<{
+      jobId: string;
+      status: CodeJobStatus;
+      language: CodeLanguage;
+      code: string;
+      earnedWeight: number;
+      totalWeight: number;
+      timeMs: number;
+      compile: { ok: boolean; output: string } | null;
+      tests: Array<{ index: number; verdict: Verdict; timeMs: number }>;
+      createdAt: string;
+      completedAt: string | null;
+    }>;
+  }>;
   events?: ProctorEventItem[];
   proctorEvents: ProctorEventItem[];
 }
@@ -386,5 +557,12 @@ export interface QuizStats {
     correctCount: number;
     correctRate: number;
     optionCounts: Record<string, number>;
+  }>;
+  codingPerQuestion?: Array<{
+    codingQuestionId: string;
+    title: string;
+    attempted: number;
+    averageEarned: number;
+    total: number;
   }>;
 }

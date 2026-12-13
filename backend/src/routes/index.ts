@@ -7,6 +7,7 @@ import { internalRouter } from "../modules/internal/internal.routes.js";
 import { notificationRouter } from "../modules/notifications/notification.routes.js";
 import { quizRouter } from "../modules/quiz/quiz.routes.js";
 import { attemptRouter } from "../modules/attempts/attempt.routes.js";
+import { codingRouter } from "../modules/coding/coding.routes.js";
 
 /**
  * The /api aggregator.
@@ -28,6 +29,7 @@ apiRouter.use(visitorMiddleware);
 apiRouter.use("/consent", consentRouter);
 apiRouter.use("/visitors", visitorRouter);
 apiRouter.use("/notifications", notificationRouter);
+apiRouter.use("/coding", codingRouter);
 apiRouter.use("/quizzes", quizRouter);
 apiRouter.use("/attempts", attemptRouter);
 

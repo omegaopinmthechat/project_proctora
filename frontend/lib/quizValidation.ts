@@ -1,4 +1,22 @@
-import type { Difficulty, QuestionType, ResultDisplay } from "./types";
+import type {
+  CodeLanguage,
+  Difficulty,
+  QuestionType,
+  ResultDisplay,
+  SectionMode,
+  SectionOrder,
+  TimingMode,
+} from "./types";
+import {
+  CODE_MAX_BYTES,
+  MEMORY_LIMIT_MB_DEFAULT,
+  MEMORY_LIMIT_MB_MAX,
+  MEMORY_LIMIT_MB_MIN,
+  TEST_IO_MAX_BYTES,
+  TIME_LIMIT_MS_DEFAULT,
+  TIME_LIMIT_MS_MAX,
+  TIME_LIMIT_MS_MIN,
+} from "./coding/constants";
 
 export const DURATION_MIN_SECONDS = 60;
 export const DURATION_MAX_SECONDS = 28800; // 8 hours (480 min)
@@ -11,6 +29,20 @@ export const MULTI_MAX_CORRECT = 3;
 export const MAX_VIOLATIONS_MIN = 1;
 export const MAX_VIOLATIONS_MAX = 10;
 export const DEFAULT_MAX_VIOLATIONS = 3;
+export const MAX_CODING_TITLE_LENGTH = 200;
+export const MAX_CODING_STATEMENT_LENGTH = 20000;
+export const MAX_CODING_FORMAT_LENGTH = 5000;
+export const MAX_CODING_CONSTRAINTS_LENGTH = 5000;
+export const MAX_TEST_CASES_PER_QUESTION = 50;
+
+export {
+  MEMORY_LIMIT_MB_DEFAULT,
+  MEMORY_LIMIT_MB_MAX,
+  MEMORY_LIMIT_MB_MIN,
+  TIME_LIMIT_MS_DEFAULT,
+  TIME_LIMIT_MS_MAX,
+  TIME_LIMIT_MS_MIN,
+};
 
 export interface BuilderOptionInput {
   text: string;
@@ -26,6 +58,30 @@ export interface BuilderQuestionInput {
   options: BuilderOptionInput[];
 }
 
+export interface BuilderCodingTestInput {
+  localId: string;
+  input: string;
+  expectedOutput: string;
+  isSample: boolean;
+  weight: string;
+}
+
+export interface BuilderCodingQuestionInput {
+  localId: string;
+  serverId?: string;
+  title: string;
+  statement: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string;
+  timeLimitMs: string;
+  memoryLimitMb: string;
+  starterCode: Record<CodeLanguage, string>;
+  referenceLanguage: "" | CodeLanguage;
+  referenceCode: string;
+  tests: BuilderCodingTestInput[];
+}
+
 export interface BuilderSettingsInput {
   title: string;
   description: string;
@@ -34,6 +90,11 @@ export interface BuilderSettingsInput {
   difficulty: "" | Difficulty;
   timed: boolean | null; // D35: must start null on /new (neither preselected)
   durationMinutes: string; // D35: empty "" by default
+  sectionMode: SectionMode;
+  sectionOrder: SectionOrder;
+  timingMode: TimingMode;
+  mcqDurationMinutes: string;
+  codingDurationMinutes: string;
   opensAt: string;
   closesAt: string;
   maxAttempts: string;
@@ -126,27 +187,68 @@ export function validateSettings(settings: BuilderSettingsInput): ValidationIssu
       message: "You must explicitly choose Timed or Untimed.",
     });
   } else if (settings.timed === true) {
-    const trimmed = settings.durationMinutes.trim();
-    if (!trimmed) {
-      issues.push({
-        step: 1,
-        fieldId: "quiz-duration",
-        message: "Duration in minutes is required when Timed is selected.",
-      });
+    if (settings.timingMode === "per_section") {
+      if (settings.sectionMode !== "sequential") {
+        issues.push({
+          step: 1,
+          fieldId: "quiz-section-mode",
+          message: "Per-section timing requires sequential section mode.",
+        });
+      }
+      const checkSectionMins = (raw: string, fieldId: string, label: string) => {
+        const trimmed = raw.trim();
+        if (!trimmed) {
+          issues.push({
+            step: 1,
+            fieldId,
+            message: `${label} is required when per-section timing is selected.`,
+          });
+          return;
+        }
+        const mins = Number(trimmed);
+        const seconds = Math.round(mins * 60);
+        if (
+          !Number.isFinite(mins) ||
+          !Number.isInteger(mins * 60) ||
+          seconds < DURATION_MIN_SECONDS ||
+          seconds > DURATION_MAX_SECONDS
+        ) {
+          issues.push({
+            step: 1,
+            fieldId,
+            message: `${label} must be between ${DURATION_MIN_SECONDS / 60} and ${DURATION_MAX_SECONDS / 60} minutes.`,
+          });
+        }
+      };
+      checkSectionMins(settings.mcqDurationMinutes, "quiz-mcq-duration", "MCQ duration (minutes)");
+      checkSectionMins(
+        settings.codingDurationMinutes,
+        "quiz-coding-duration",
+        "Coding duration (minutes)",
+      );
     } else {
-      const mins = Number(trimmed);
-      const seconds = Math.round(mins * 60);
-      if (
-        !Number.isFinite(mins) ||
-        !Number.isInteger(mins * 60) ||
-        seconds < DURATION_MIN_SECONDS ||
-        seconds > DURATION_MAX_SECONDS
-      ) {
+      const trimmed = settings.durationMinutes.trim();
+      if (!trimmed) {
         issues.push({
           step: 1,
           fieldId: "quiz-duration",
-          message: `Duration must be between ${DURATION_MIN_SECONDS / 60} and ${DURATION_MAX_SECONDS / 60} minutes.`,
+          message: "Duration in minutes is required when Timed is selected.",
         });
+      } else {
+        const mins = Number(trimmed);
+        const seconds = Math.round(mins * 60);
+        if (
+          !Number.isFinite(mins) ||
+          !Number.isInteger(mins * 60) ||
+          seconds < DURATION_MIN_SECONDS ||
+          seconds > DURATION_MAX_SECONDS
+        ) {
+          issues.push({
+            step: 1,
+            fieldId: "quiz-duration",
+            message: `Duration must be between ${DURATION_MIN_SECONDS / 60} and ${DURATION_MAX_SECONDS / 60} minutes.`,
+          });
+        }
       }
     }
   }
@@ -314,9 +416,190 @@ export function validateQuestions(
   return issues;
 }
 
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+export function validateCodingQuestions(
+  codingQuestions: BuilderCodingQuestionInput[],
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+
+  codingQuestions.forEach((cq, idx) => {
+    const num = idx + 1;
+    const prefix = `coding-${idx}`;
+
+    const title = cq.title.trim();
+    if (!title) {
+      issues.push({ step: 2, fieldId: `${prefix}-title`, message: `Coding Q${num}: title is required.` });
+    } else if (title.length > MAX_CODING_TITLE_LENGTH) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-title`,
+        message: `Coding Q${num}: title cannot exceed ${MAX_CODING_TITLE_LENGTH} characters.`,
+      });
+    }
+
+    const statement = cq.statement.trim();
+    if (!statement) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-statement`,
+        message: `Coding Q${num}: problem statement is required.`,
+      });
+    } else if (statement.length > MAX_CODING_STATEMENT_LENGTH) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-statement`,
+        message: `Coding Q${num}: statement cannot exceed ${MAX_CODING_STATEMENT_LENGTH} characters.`,
+      });
+    }
+
+    const inputFormat = cq.inputFormat.trim();
+    if (!inputFormat) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-input-format`,
+        message: `Coding Q${num}: input format is required.`,
+      });
+    } else if (inputFormat.length > MAX_CODING_FORMAT_LENGTH) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-input-format`,
+        message: `Coding Q${num}: input format cannot exceed ${MAX_CODING_FORMAT_LENGTH} characters.`,
+      });
+    }
+
+    const outputFormat = cq.outputFormat.trim();
+    if (!outputFormat) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-output-format`,
+        message: `Coding Q${num}: output format is required.`,
+      });
+    } else if (outputFormat.length > MAX_CODING_FORMAT_LENGTH) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-output-format`,
+        message: `Coding Q${num}: output format cannot exceed ${MAX_CODING_FORMAT_LENGTH} characters.`,
+      });
+    }
+
+    if (cq.constraints.trim().length > MAX_CODING_CONSTRAINTS_LENGTH) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-constraints`,
+        message: `Coding Q${num}: constraints cannot exceed ${MAX_CODING_CONSTRAINTS_LENGTH} characters.`,
+      });
+    }
+
+    const tl = Number(cq.timeLimitMs.trim());
+    if (!Number.isInteger(tl) || tl < TIME_LIMIT_MS_MIN || tl > TIME_LIMIT_MS_MAX) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-time-limit`,
+        message: `Coding Q${num}: time limit must be between ${TIME_LIMIT_MS_MIN} and ${TIME_LIMIT_MS_MAX} ms.`,
+      });
+    }
+
+    const ml = Number(cq.memoryLimitMb.trim());
+    if (!Number.isInteger(ml) || ml < MEMORY_LIMIT_MB_MIN || ml > MEMORY_LIMIT_MB_MAX) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-memory-limit`,
+        message: `Coding Q${num}: memory limit must be between ${MEMORY_LIMIT_MB_MIN} and ${MEMORY_LIMIT_MB_MAX} MB.`,
+      });
+    }
+
+    for (const lang of ["python", "java", "cpp"] as const) {
+      if (utf8ByteLength(cq.starterCode[lang] ?? "") > CODE_MAX_BYTES) {
+        issues.push({
+          step: 2,
+          fieldId: `${prefix}-starter`,
+          message: `Coding Q${num}: ${lang} starter code exceeds ${CODE_MAX_BYTES} bytes.`,
+        });
+      }
+    }
+
+    if (cq.referenceLanguage && !cq.referenceCode.trim()) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-reference`,
+        message: `Coding Q${num}: enter reference code or clear language selection.`,
+      });
+    } else if (utf8ByteLength(cq.referenceCode) > CODE_MAX_BYTES) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-reference`,
+        message: `Coding Q${num}: reference code exceeds ${CODE_MAX_BYTES} bytes.`,
+      });
+    }
+
+    if (cq.tests.length === 0) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-tests`,
+        message: `Coding Q${num}: at least one test case is required.`,
+      });
+    } else if (cq.tests.length > MAX_TEST_CASES_PER_QUESTION) {
+      issues.push({
+        step: 2,
+        fieldId: `${prefix}-tests`,
+        message: `Coding Q${num}: cannot exceed ${MAX_TEST_CASES_PER_QUESTION} test cases.`,
+      });
+    }
+
+    cq.tests.forEach((t, tIdx) => {
+      if (utf8ByteLength(t.input) > TEST_IO_MAX_BYTES) {
+        issues.push({
+          step: 2,
+          fieldId: `${prefix}-test-${tIdx}`,
+          message: `Coding Q${num}, Test ${tIdx + 1}: input exceeds ${TEST_IO_MAX_BYTES} bytes.`,
+        });
+      }
+      if (utf8ByteLength(t.expectedOutput) > TEST_IO_MAX_BYTES) {
+        issues.push({
+          step: 2,
+          fieldId: `${prefix}-test-${tIdx}`,
+          message: `Coding Q${num}, Test ${tIdx + 1}: expected output exceeds ${TEST_IO_MAX_BYTES} bytes.`,
+        });
+      }
+      const w = Number(t.weight.trim());
+      if (!Number.isInteger(w) || w <= 0) {
+        issues.push({
+          step: 2,
+          fieldId: `${prefix}-test-${tIdx}-weight`,
+          message: `Coding Q${num}, Test ${tIdx + 1}: weight must be a positive integer.`,
+        });
+      }
+    });
+  });
+
+  return issues;
+}
+
 export function validateQuizBuilder(
   settings: BuilderSettingsInput,
   questions: BuilderQuestionInput[],
+  codingQuestions: BuilderCodingQuestionInput[] = [],
 ): ValidationIssue[] {
-  return [...validateSettings(settings), ...validateQuestions(questions, false)];
+  const issues = [
+    ...validateSettings(settings),
+    ...validateQuestions(questions, false),
+    ...validateCodingQuestions(codingQuestions),
+  ];
+
+  if (
+    settings.timed === true &&
+    settings.timingMode === "per_section" &&
+    (questions.length === 0 || codingQuestions.length === 0)
+  ) {
+    issues.push({
+      step: 2,
+      fieldId: "questions-list",
+      message: "Per-section timing requires at least one MCQ and one coding question.",
+    });
+  }
+
+  return issues;
 }

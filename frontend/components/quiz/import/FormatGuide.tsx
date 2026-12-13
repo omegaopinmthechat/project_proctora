@@ -4,6 +4,8 @@ import { useState } from "react";
 import {
   TEMPLATE_DATA,
   type ImportType,
+  generateCodingQuestionsCsv,
+  generateCodingTestCasesCsv,
   generateDomainsCsv,
   generateEmailsCsv,
   generateImportWorkbookBytes,
@@ -60,6 +62,19 @@ const GUIDE_META: Record<
     ],
     exampleRows: TEMPLATE_DATA.questions.slice(0, 3),
   },
+  coding: {
+    recommendedText:
+      "Workbook needs sheets 'CodingQuestions' and 'CodingTestCases', linked by `ref`. CSV mode uploads both CSV files.",
+    csvFilename: "coding-questions-template.csv",
+    sheetName: "CodingQuestions + CodingTestCases",
+    rules: [
+      "Accepted: single .xlsx/.xls workbook or two UTF-8 .csv files (max 5 MB, 100 questions, 2000 test rows).",
+      "CodingQuestions columns: ref, title, statement, input_format, output_format; optional constraints, time_limit_ms, memory_limit_mb, starter_python, starter_java, starter_cpp.",
+      "CodingTestCases columns: ref, input, expected_output, visibility (sample | hidden), weight (positive int).",
+      "Line breaks are preserved in text, starter code, input, and expected output. Excel cells hold up to 32,767 chars (use CSV for larger tests).",
+    ],
+    exampleRows: TEMPLATE_DATA.codingQuestions.map((r) => r.slice(0, 5)),
+  },
 };
 
 export default function FormatGuide({ importType }: { importType: ImportType }) {
@@ -71,6 +86,11 @@ export default function FormatGuide({ importType }: { importType: ImportType }) 
 
   const handleDownloadCsv = () => {
     setDownloadError("");
+    if (importType === "coding") {
+      downloadTextFile(generateCodingQuestionsCsv(), "coding-questions-template.csv");
+      downloadTextFile(generateCodingTestCasesCsv(), "coding-test-cases-template.csv");
+      return;
+    }
     const csv =
       importType === "emails"
         ? generateEmailsCsv()
@@ -164,7 +184,9 @@ export default function FormatGuide({ importType }: { importType: ImportType }) 
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-lowest border border-on-surface font-label-sm font-bold hover:bg-primary-container transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[15px]">download</span>
-              Download template (CSV)
+              {importType === "coding"
+                ? "Download templates (2 CSVs)"
+                : "Download template (CSV)"}
             </button>
             <button
               type="button"

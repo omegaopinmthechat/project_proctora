@@ -4,10 +4,12 @@ import type {
   AttemptHistoryItem,
   AttemptResult,
   AuthUser,
+  CodeLanguage,
   CreatorAttemptDetail,
   CreatorAttemptSummary,
   DeviceReport,
   GrantAttemptResult,
+  JobView,
   PageMeta,
   ProctorEventResponse,
   ProctorEventType,
@@ -16,6 +18,7 @@ import type {
   QuizStats,
   QuizStatus,
   QuizSummary,
+  RunnerStatusResponse,
   TakerAttempt,
   TakerQuizInfo,
   TakerQuizSummary,
@@ -208,6 +211,41 @@ export const quizCreatorApi = {
     });
   },
 
+  addCodingQuestions(quizId: string, revision: number, questions: Array<Record<string, unknown>>) {
+    return apiRequest<QuizDetail>(`/api/quizzes/${quizId}/coding-questions`, {
+      method: "POST",
+      body: { revision, questions },
+    });
+  },
+
+  updateCodingQuestion(quizId: string, cqId: string, body: Record<string, unknown>) {
+    return apiRequest<QuizDetail>(`/api/quizzes/${quizId}/coding-questions/${cqId}`, {
+      method: "PATCH",
+      body,
+    });
+  },
+
+  deleteCodingQuestion(quizId: string, cqId: string, revision: number) {
+    return apiRequest<QuizDetail>(`/api/quizzes/${quizId}/coding-questions/${cqId}`, {
+      method: "DELETE",
+      body: { revision },
+    });
+  },
+
+  reorderCodingQuestions(quizId: string, revision: number, ids: string[]) {
+    return apiRequest<QuizDetail>(`/api/quizzes/${quizId}/coding-questions/order`, {
+      method: "PUT",
+      body: { revision, ids },
+    });
+  },
+
+  referenceRun(quizId: string, cqId: string) {
+    return apiRequest<{ jobId: string }>(
+      `/api/quizzes/${quizId}/coding-questions/${cqId}/reference-run`,
+      { method: "POST", body: {} },
+    );
+  },
+
   publish(quizId: string, revision: number, idempotencyKey = generateIdempotencyKey()) {
     return apiRequest<QuizDetail>(`/api/quizzes/${quizId}/publish`, {
       method: "POST",
@@ -361,5 +399,61 @@ export const quizTakerApi = {
         ...(opts.clientOccurredAt ? { clientOccurredAt: opts.clientOccurredAt } : {}),
       },
     });
+  },
+
+  finishSection(attemptId: string, section: "mcq" | "coding") {
+    return apiRequest<TakerAttempt>(`/api/attempts/${attemptId}/sections/finish`, {
+      method: "POST",
+      body: { section },
+    });
+  },
+
+  saveCodeDraft(attemptId: string, cqId: string, language: CodeLanguage, code: string) {
+    return apiRequest<{ updatedAt: string }>(
+      `/api/attempts/${attemptId}/coding/${cqId}/drafts/${language}`,
+      { method: "PUT", body: { code } },
+    );
+  },
+
+  runCustom(
+    attemptId: string,
+    cqId: string,
+    body: { language: CodeLanguage; code: string; stdin: string },
+  ) {
+    return apiRequest<{ jobId: string }>(`/api/attempts/${attemptId}/coding/${cqId}/runs`, {
+      method: "POST",
+      body,
+    });
+  },
+
+  runSamples(
+    attemptId: string,
+    cqId: string,
+    body: { language: CodeLanguage; code: string },
+  ) {
+    return apiRequest<{ jobId: string }>(
+      `/api/attempts/${attemptId}/coding/${cqId}/sample-runs`,
+      { method: "POST", body },
+    );
+  },
+
+  submitCoding(
+    attemptId: string,
+    cqId: string,
+    body: { language: CodeLanguage; code: string },
+  ) {
+    return apiRequest<{ jobId: string }>(
+      `/api/attempts/${attemptId}/coding/${cqId}/submissions`,
+      { method: "POST", body },
+    );
+  },
+};
+
+export const codingApi = {
+  getRunnerStatus() {
+    return apiRequest<RunnerStatusResponse>("/api/coding/runner-status");
+  },
+  getJobStatus(jobId: string) {
+    return apiRequest<JobView>(`/api/coding/jobs/${jobId}`);
   },
 };

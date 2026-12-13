@@ -5,6 +5,8 @@ import { useState, useSyncExternalStore } from "react";
 import { detectDeviceClass } from "../../lib/enforcement/device";
 import { isFullscreenSupported } from "../../lib/proctor/fullscreen";
 import type { TakerQuizInfo } from "../../lib/types";
+import type { RunnerGateStatus } from "../../lib/coding/useRunnerStatus";
+import { RunnerGate } from "../coding/RunnerGate";
 
 const subscribeNoop = () => () => {};
 
@@ -13,6 +15,9 @@ interface RulesScreenProps {
   blockedMessage: string | null;
   errorMsg: string;
   starting: boolean;
+  requiresRunner?: boolean;
+  runnerStatus?: RunnerGateStatus;
+  onRetryRunner?: () => void;
   onStart: () => void;
 }
 
@@ -21,6 +26,9 @@ export default function RulesScreen({
   blockedMessage,
   errorMsg,
   starting,
+  requiresRunner = false,
+  runnerStatus = "idle",
+  onRetryRunner,
   onStart,
 }: RulesScreenProps) {
   const [acknowledged, setAcknowledged] = useState(false);
@@ -347,9 +355,18 @@ export default function RulesScreen({
             </div>
           )}
 
+          {requiresRunner && !(isDesktop && checks.newTab) && onRetryRunner && (
+            <RunnerGate status={runnerStatus} onRetry={onRetryRunner} />
+          )}
+
           <button
             type="button"
-            disabled={!acknowledged || !info.canStart || starting}
+            disabled={
+              !acknowledged ||
+              !info.canStart ||
+              starting ||
+              (requiresRunner && !(isDesktop && checks.newTab) && runnerStatus !== "ready")
+            }
             onClick={onStart}
             className="w-full min-h-[48px] py-3.5 px-5 rounded-full bg-secondary text-on-secondary border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-lg font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed touch-manipulation"
           >

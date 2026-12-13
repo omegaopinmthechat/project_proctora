@@ -43,6 +43,7 @@ import {
   markProctorStartHandoff,
   requestAppFullscreen,
 } from "../../../lib/proctor/fullscreen";
+import { useRunnerStatus } from "../../../lib/coding/useRunnerStatus";
 import type {
   DeviceClass,
   DeviceReport,
@@ -119,6 +120,13 @@ function ExamTabContent() {
   });
 
   const lockdownRef = useRef<LockdownController | null>(null);
+
+  const runner = useRunnerStatus({
+    enabled:
+      (viewState === "setup" || viewState === "consent") &&
+      Boolean(info?.requiresRunner) &&
+      Boolean(info?.canStart),
+  });
 
   const stopLockdown = useCallback(() => {
     lockdownRef.current?.stop();
@@ -459,6 +467,9 @@ function ExamTabContent() {
             }
             beginError={beginError}
             starting={starting}
+            requiresRunner={Boolean(info.requiresRunner)}
+            runnerStatus={runner.status}
+            onRetryRunner={runner.retry}
             onRecheckBrowser={handleRecheckBrowser}
             onCheckScreens={() => void handleCheckScreens()}
             onRecheckVm={handleRecheckVm}

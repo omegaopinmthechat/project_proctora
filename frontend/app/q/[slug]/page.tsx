@@ -26,6 +26,8 @@ import {
   requestAppFullscreen,
 } from "../../../lib/proctor/fullscreen";
 import type { DeviceClass, DeviceReport, TakerQuizInfo } from "../../../lib/types";
+import { useRunnerStatus } from "../../../lib/coding/useRunnerStatus";
+import { RunnerGate } from "../../../components/coding/RunnerGate";
 
 const subscribeNoop = () => () => {};
 
@@ -63,6 +65,17 @@ export default function QuizEntryPage() {
   const [otherAttemptId, setOtherAttemptId] = useState<string | null>(null);
   const [terminateLoading, setTerminateLoading] = useState(false);
   const [terminateError, setTerminateError] = useState("");
+
+  const needsPreStartRunnerGate = Boolean(
+    state === "success" &&
+      blockedKind === null &&
+      launcherScreen === "none" &&
+      info &&
+      info.requiresRunner &&
+      info.canStart &&
+      (!info.proctored || !(deviceClass === "desktop" && (info.checks?.newTab ?? false))),
+  );
+  const runner = useRunnerStatus({ enabled: needsPreStartRunnerGate });
   const launchedAtRef = useRef<number>(0);
   const launchedAttemptIdRef = useRef<string | null>(null);
   const launcherRedirectedRef = useRef<boolean>(false);
@@ -371,6 +384,9 @@ export default function QuizEntryPage() {
                 }
                 errorMsg={errorMsg}
                 starting={starting}
+                requiresRunner={Boolean(info.requiresRunner)}
+                runnerStatus={runner.status}
+                onRetryRunner={runner.retry}
                 onStart={() => void handleStartOrResume()}
               />
             )}
@@ -461,6 +477,10 @@ export default function QuizEntryPage() {
                   </div>
                 )}
 
+                {info.requiresRunner && info.canStart && (
+                  <RunnerGate status={runner.status} onRetry={runner.retry} />
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <Link
                     href="/quizzes"
@@ -471,7 +491,11 @@ export default function QuizEntryPage() {
 
                   <button
                     type="button"
-                    disabled={!info.canStart || starting}
+                    disabled={
+                      !info.canStart ||
+                      starting ||
+                      (Boolean(info.requiresRunner) && runner.status !== "ready")
+                    }
                     onClick={() => void handleStartOrResume()}
                     className="px-7 py-3 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-lg font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >

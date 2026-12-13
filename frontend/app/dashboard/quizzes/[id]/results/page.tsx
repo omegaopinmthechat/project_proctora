@@ -9,6 +9,8 @@ import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../../../../components/ui/StateViews";
 import { ApiError } from "../../../../../lib/api";
 import { quizCreatorApi } from "../../../../../lib/quizApi";
+import { CODE_LANGUAGE_LABELS } from "../../../../../lib/coding/constants";
+import { CODING_VERDICT_META } from "../../../../../lib/coding/verdicts";
 import type {
   AttemptFlag,
   CreatorAttemptDetail,
@@ -345,11 +347,12 @@ export default function CreatorQuizResultsPage() {
               <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-6 space-y-4">
                 <h2 className="font-headline-md text-headline-md">Per-Question Performance</h2>
 
-                {stats.perQuestion.length === 0 ? (
+                {stats.perQuestion.length === 0 &&
+                (!stats.codingPerQuestion || stats.codingPerQuestion.length === 0) ? (
                   <p className="font-body-md text-on-surface-variant">
                     No published version statistics available yet.
                   </p>
-                ) : (
+                ) : stats.perQuestion.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
@@ -388,6 +391,46 @@ export default function CreatorQuizResultsPage() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                ) : (
+                  <p className="font-body-sm text-on-surface-variant">
+                    No MCQ questions in this version.
+                  </p>
+                )}
+
+                {stats.codingPerQuestion && stats.codingPerQuestion.length > 0 && (
+                  <div className="pt-4 border-t border-surface-container-highest space-y-3">
+                    <h3 className="font-headline-sm text-headline-sm">
+                      Coding Question Performance
+                    </h3>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b-2 border-on-surface font-label-sm uppercase text-on-surface-variant">
+                            <th className="py-2 pr-4">#</th>
+                            <th className="py-2 pr-4">Title</th>
+                            <th className="py-2 pr-4">Attempted</th>
+                            <th className="py-2 pr-4">Avg Earned</th>
+                            <th className="py-2">Max Points</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-container-highest font-body-sm">
+                          {stats.codingPerQuestion.map((cq, idx) => (
+                            <tr key={cq.codingQuestionId}>
+                              <td className="py-3 pr-4 font-bold">{idx + 1}</td>
+                              <td className="py-3 pr-4 font-semibold">{cq.title}</td>
+                              <td className="py-3 pr-4">{cq.attempted}</td>
+                              <td className="py-3 pr-4 font-bold">
+                                {Number.isFinite(cq.averageEarned)
+                                  ? cq.averageEarned.toFixed(2)
+                                  : "0.00"}
+                              </td>
+                              <td className="py-3">{cq.total}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </section>
@@ -492,9 +535,22 @@ export default function CreatorQuizResultsPage() {
                                 )}
                               </td>
                               <td className="py-3 pr-4 font-bold">
-                                {a.score !== null && a.maxScore !== null
-                                  ? `${a.score} / ${a.maxScore}`
-                                  : "—"}
+                                <div>
+                                  {a.score !== null && a.maxScore !== null
+                                    ? `${a.score} / ${a.maxScore}`
+                                    : "—"}
+                                </div>
+                                {(a.sections?.mcq || a.sections?.coding) && (
+                                  <div className="font-label-sm text-[11px] font-normal text-on-surface-variant">
+                                    {a.sections.mcq
+                                      ? `MCQ ${a.sections.mcq.score ?? 0}/${a.sections.mcq.max ?? 0}`
+                                      : ""}
+                                    {a.sections.mcq && a.sections.coding ? " · " : ""}
+                                    {a.sections.coding
+                                      ? `Code ${a.sections.coding.score ?? 0}/${a.sections.coding.max ?? 0}`
+                                      : ""}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-3 pr-4">
                                 {a.submittedAt
@@ -605,6 +661,19 @@ export default function CreatorQuizResultsPage() {
                       {attemptDetail.score !== null && attemptDetail.maxScore !== null
                         ? `${attemptDetail.score} / ${attemptDetail.maxScore}`
                         : "—"}
+                      {(attemptDetail.sections?.mcq || attemptDetail.sections?.coding) && (
+                        <span className="ml-2 text-xs text-on-surface-variant">
+                          (
+                          {attemptDetail.sections.mcq
+                            ? `MCQ: ${attemptDetail.sections.mcq.score ?? 0}/${attemptDetail.sections.mcq.max ?? 0}`
+                            : ""}
+                          {attemptDetail.sections.mcq && attemptDetail.sections.coding ? " · " : ""}
+                          {attemptDetail.sections.coding
+                            ? `Coding: ${attemptDetail.sections.coding.score ?? 0}/${attemptDetail.sections.coding.max ?? 0}`
+                            : ""}
+                          )
+                        </span>
+                      )}
                     </div>
                     {attemptDetail.proctorMode !== null && (
                       <>
@@ -833,6 +902,7 @@ export default function CreatorQuizResultsPage() {
                   </div>
 
                   {/* Per-Question Answers */}
+                  {attemptDetail.questions.length > 0 && (
                   <div className="space-y-3">
                     <h4 className="font-headline-sm text-headline-sm">Responses</h4>
                     {attemptDetail.questions.map((q, idx) => (
@@ -878,6 +948,90 @@ export default function CreatorQuizResultsPage() {
                       </div>
                     ))}
                   </div>
+                  )}
+
+                  {/* Coding Submissions */}
+                  {attemptDetail.codingQuestions && attemptDetail.codingQuestions.length > 0 && (
+                    <div className="space-y-3">
+                      <h4 className="font-headline-sm text-headline-sm">Coding Submissions</h4>
+                      {attemptDetail.codingQuestions.map((cq) => (
+                        <div
+                          key={cq.id}
+                          className="border border-on-surface/30 rounded-xl p-4 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span className="font-bold">
+                              C{cq.position + 1}: {cq.title}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full border border-on-surface bg-primary-container font-label-sm font-bold">
+                              {cq.earned ?? 0} / {cq.points} pts
+                            </span>
+                          </div>
+
+                          {cq.submissions.length === 0 ? (
+                            <p className="font-body-sm text-on-surface-variant">
+                              No submissions recorded.
+                            </p>
+                          ) : (
+                            <div className="space-y-3">
+                              {cq.submissions.map((sub, subIdx) => (
+                                <div
+                                  key={sub.jobId}
+                                  className="rounded-xl border border-on-surface/20 bg-surface-container-low p-3 space-y-2"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-label-sm font-bold text-on-surface">
+                                        Submission #{subIdx + 1}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full border border-on-surface bg-surface-container-lowest font-label-sm font-bold">
+                                        {CODE_LANGUAGE_LABELS[sub.language]}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full border border-on-surface bg-secondary-fixed text-on-secondary-fixed font-label-sm font-bold">
+                                        {sub.earnedWeight} / {sub.totalWeight} pts
+                                      </span>
+                                      <span className="font-mono text-on-surface-variant">
+                                        {sub.timeMs} ms · {sub.status}
+                                      </span>
+                                    </div>
+                                    <span className="font-mono text-on-surface-variant">
+                                      {new Date(sub.createdAt).toLocaleString()}
+                                    </span>
+                                  </div>
+
+                                  {sub.tests.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {sub.tests.map((test) => {
+                                        const meta = CODING_VERDICT_META[test.verdict];
+                                        return (
+                                          <span
+                                            key={test.index}
+                                            className={`px-2 py-0.5 rounded-full border font-label-sm font-bold ${meta.className}`}
+                                          >
+                                            Test {test.index + 1}: {meta.label} ({test.timeMs} ms)
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+
+                                  {sub.compile?.output && sub.compile.output.trim().length > 0 && (
+                                    <pre className="rounded-lg border border-on-surface/20 bg-surface-container-lowest p-2.5 font-mono text-xs whitespace-pre-wrap break-words">
+                                      {sub.compile.output}
+                                    </pre>
+                                  )}
+
+                                  <pre className="rounded-lg border border-on-surface bg-[#272822] text-[#F8F8F2] p-3 font-mono text-xs overflow-x-auto max-h-64 whitespace-pre">
+                                    {sub.code}
+                                  </pre>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
                 );
               })()}

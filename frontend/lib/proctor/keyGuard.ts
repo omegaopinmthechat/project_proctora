@@ -2,6 +2,7 @@
 
 import type { ProctorEventType, ProctorMode } from "../types";
 import { getFullscreenElement, requestAppFullscreen } from "./fullscreen";
+import { isAllowedEditorShortcut } from "../enforcement/editorClipboard";
 
 export type KeyDetailClass = "function" | "ctrl_meta" | "alt" | "printscreen";
 
@@ -125,6 +126,10 @@ export function attachKeyGuard(options: {
   let sawPrintScreenKeyDown = false;
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (isAllowedEditorShortcut(event)) {
+      return;
+    }
+
     const blocked = classifyKeyEvent(event);
     if (!blocked) return;
 

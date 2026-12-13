@@ -5,6 +5,7 @@
 
 import { DEVTOOLS_POLL_MS } from "./constants";
 import { detectDevToolsOpen, startDebuggerLoop } from "./devtools";
+import { isInsideAllowedEditorRegion } from "./editorClipboard";
 import {
   createConsoleFlooder,
   emitInitialConsoleBurst,
@@ -114,12 +115,18 @@ export function startConsoleLockdown(options?: {
     setDevToolsOpenState(detectDevToolsOpen(orig.log));
   }, DEVTOOLS_POLL_MS);
 
-  // Right-click & selection blocking (§6.5.5, D30: never counted)
+  // Right-click & selection blocking (§6.5.5, D30: never counted; selection allowed inside editor regions per §8.4 / A5)
   const preventEvent = (e: Event) => {
     e.preventDefault();
   };
+  const onSelectStart = (e: Event) => {
+    if (isInsideAllowedEditorRegion(e.target)) {
+      return;
+    }
+    e.preventDefault();
+  };
   document.addEventListener("contextmenu", preventEvent);
-  document.addEventListener("selectstart", preventEvent);
+  document.addEventListener("selectstart", onSelectStart);
   document.addEventListener("dragstart", preventEvent);
   const previousUserSelect = document.documentElement.style.userSelect;
   document.documentElement.style.userSelect = "none";
@@ -141,7 +148,7 @@ export function startConsoleLockdown(options?: {
         stopDebugLoop = null;
       }
       document.removeEventListener("contextmenu", preventEvent);
-      document.removeEventListener("selectstart", preventEvent);
+      document.removeEventListener("selectstart", onSelectStart);
       document.removeEventListener("dragstart", preventEvent);
       document.documentElement.style.userSelect = previousUserSelect;
 

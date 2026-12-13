@@ -65,12 +65,48 @@ export const TEMPLATE_DATA = {
     [""],
     ["Sheets in this workbook:"],
     ["- Questions: required columns prompt, option_a, option_b, option_c, option_d, correct; optional type, points."],
+    ["- CodingQuestions: required columns ref, title, statement, input_format, output_format; optional constraints, time_limit_ms, memory_limit_mb, starter_python, starter_java, starter_cpp."],
+    ["- CodingTestCases: required columns ref, input, expected_output, visibility (sample|hidden), weight."],
     ["- AllowedEmails: single column named 'email'. Delete example rows before importing your list."],
     ["- AllowedDomains: single column named 'domain'. Wildcards like *.vit.ac.in match subdomains only."],
     [""],
     ["Notes:"],
     ["- Delete the sample rows above/within each sheet before uploading your production data."],
+    ["- Line breaks are preserved inside CodingQuestions and CodingTestCases text columns."],
     ["- Files are parsed locally in your browser; nothing is uploaded until you save the quiz."],
+  ],
+  codingQuestions: [
+    [
+      "ref",
+      "title",
+      "statement",
+      "input_format",
+      "output_format",
+      "constraints",
+      "time_limit_ms",
+      "memory_limit_mb",
+      "starter_python",
+      "starter_java",
+      "starter_cpp",
+    ],
+    [
+      "add-two",
+      "Add Two Numbers",
+      "Read two integers from standard input.\nPrint their sum on a single line.",
+      "Two space-separated integers a and b.",
+      "A single integer equal to a + b.",
+      "-10^9 <= a, b <= 10^9",
+      "2000",
+      "256",
+      "a, b = map(int, input().split())\nprint(a + b)\n",
+      "",
+      "",
+    ],
+  ],
+  codingTestCases: [
+    ["ref", "input", "expected_output", "visibility", "weight"],
+    ["add-two", "2 3\n", "5\n", "sample", "4"],
+    ["add-two", "-10 25\n", "15\n", "hidden", "6"],
   ],
 } as const;
 
@@ -99,6 +135,14 @@ export function generateQuestionsCsv(): string {
   return rowsToBomCsv(TEMPLATE_DATA.questions);
 }
 
+export function generateCodingQuestionsCsv(): string {
+  return rowsToBomCsv(TEMPLATE_DATA.codingQuestions);
+}
+
+export function generateCodingTestCasesCsv(): string {
+  return rowsToBomCsv(TEMPLATE_DATA.codingTestCases);
+}
+
 export async function generateImportWorkbookBytes(): Promise<Uint8Array> {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
@@ -107,6 +151,16 @@ export async function generateImportWorkbookBytes(): Promise<Uint8Array> {
     wb,
     XLSX.utils.aoa_to_sheet(TEMPLATE_DATA.questions.map((r) => [...r])),
     "Questions",
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet(TEMPLATE_DATA.codingQuestions.map((r) => [...r])),
+    "CodingQuestions",
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet(TEMPLATE_DATA.codingTestCases.map((r) => [...r])),
+    "CodingTestCases",
   );
   XLSX.utils.book_append_sheet(
     wb,

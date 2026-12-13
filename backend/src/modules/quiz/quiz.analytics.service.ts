@@ -62,17 +62,32 @@ export class QuizAnalyticsService {
       pageSize: options.pageSize,
       quizVersionId,
     });
-    const data = attempts.map((a) => ({
-      attemptId: a.id,
-      user: a.user,
-      attemptNumber: a.attemptNumber,
-      status: a.status,
-      score: a.score,
-      maxScore: a.maxScore,
-      startedAt: a.startedAt.toISOString(),
-      submittedAt: a.submittedAt?.toISOString() ?? null,
-      ...formatCreatorProctorFields(a),
-    }));
+    const data = attempts.map((a) => {
+      const snap = a.quizVersion?.snapshot as unknown as Snapshot | undefined;
+      const hasMcq = (snap?.questions?.length ?? 0) > 0;
+      const hasCoding = (snap?.codingQuestions?.length ?? 0) > 0;
+      const sections = {
+        ...(hasMcq
+          ? { mcq: { score: a.mcqScore ?? null, max: a.mcqMaxScore ?? null } }
+          : {}),
+        ...(hasCoding
+          ? { coding: { score: a.codingScore ?? null, max: a.codingMaxScore ?? null } }
+          : {}),
+      };
+
+      return {
+        attemptId: a.id,
+        user: a.user,
+        attemptNumber: a.attemptNumber,
+        status: a.status,
+        score: a.score,
+        maxScore: a.maxScore,
+        sections,
+        startedAt: a.startedAt.toISOString(),
+        submittedAt: a.submittedAt?.toISOString() ?? null,
+        ...formatCreatorProctorFields(a),
+      };
+    });
 
     return { attempts: data, total };
   }
@@ -135,6 +150,86 @@ export class QuizAnalyticsService {
         };
       });
 
+    const submitJobs =
+      (snapshot.codingQuestions?.length ?? 0) > 0
+        ? await this.repository.findSubmitJobsForAttempt(attempt.id)
+        : [];
+    const sortedCoding = [...(snapshot.codingQuestions ?? [])].sort(
+      (a, b) => a.position - b.position,
+    );
+
+    const hasMcq = snapshot.questions.length > 0;
+    const hasCoding = sortedCoding.length > 0;
+    const mcqMaxFallback = snapshot.questions.reduce((s, q) => s + q.points, 0);
+    const codingMaxFallback = sortedCoding.reduce(
+      (s, cq) => s + cq.tests.reduce((ts, t) => ts + t.weight, 0),
+      0,
+    );
+    const sections = {
+      ...(hasMcq
+        ? {
+            mcq: {
+              score: attempt.mcqScore ?? null,
+              max: attempt.mcqMaxScore ?? (attempt.status === "in_progress" ? mcqMaxFallback : null),
+            },
+          }
+        : {}),
+      ...(hasCoding
+        ? {
+            coding: {
+              score: attempt.codingScore ?? null,
+              max:
+                attempt.codingMaxScore ??
+                (attempt.status === "in_progress" ? codingMaxFallback : null),
+            },
+          }
+        : {}),
+    };
+
+    const codingQuestions = sortedCoding.map((cq) => {
+      const cqSubmissions = submitJobs.filter((j) => j.codingQuestionId === cq.id);
+      const total = cq.tests.reduce((acc, t) => acc + t.weight, 0);
+      const bestEarned = cqSubmissions.reduce((best, j) => {
+        if (j.status === "completed" && typeof j.earnedWeight === "number") {
+          return Math.max(best, j.earnedWeight);
+        }
+        return best;
+      }, 0);
+
+      return {
+        id: cq.id,
+        position: cq.position,
+        title: cq.title,
+        points: total,
+        earned: attempt.status === "in_progress" ? null : bestEarned,
+        submissions: cqSubmissions.map((j) => {
+          const parsedResult = j.result as {
+            compile?: { ok: boolean; output: string };
+            tests?: Array<{ index: number; verdict: string; timeMs: number }>;
+          } | null;
+          const rawTests = parsedResult?.tests ?? [];
+          const timeMs = rawTests.reduce((acc, t) => acc + (t.timeMs ?? 0), 0);
+          return {
+            jobId: j.id,
+            status: j.status,
+            language: j.language,
+            code: j.code ?? "",
+            earnedWeight: j.earnedWeight ?? 0,
+            totalWeight: j.totalWeight ?? total,
+            timeMs,
+            compile: parsedResult?.compile ?? null,
+            tests: rawTests.map((t) => ({
+              index: t.index,
+              verdict: t.verdict,
+              timeMs: t.timeMs,
+            })),
+            createdAt: j.createdAt.toISOString(),
+            completedAt: j.completedAt?.toISOString() ?? null,
+          };
+        }),
+      };
+    });
+
     const formattedEvents = attempt.events.map((e) => ({
       id: e.id,
       type: e.type,
@@ -155,6 +250,7 @@ export class QuizAnalyticsService {
       status: attempt.status,
       score: attempt.score,
       maxScore: attempt.maxScore,
+      sections,
       startedAt: attempt.startedAt.toISOString(),
       expiresAt: attempt.expiresAt?.toISOString() ?? null,
       submittedAt: attempt.submittedAt?.toISOString() ?? null,
@@ -162,6 +258,7 @@ export class QuizAnalyticsService {
       deviceReport: attempt.deviceReport ?? null,
       resultDisplay: snapshot.settings.resultDisplay,
       questions,
+      codingQuestions,
       events: formattedEvents,
       proctorEvents: formattedEvents,
     };
@@ -199,6 +296,7 @@ export class QuizAnalyticsService {
         submittedCount: 0,
         averageScore: null,
         perQuestion: [],
+        codingPerQuestion: [],
       };
     }
 
@@ -256,12 +354,53 @@ export class QuizAnalyticsService {
       };
     });
 
+    const sortedCoding = [...(snapshot.codingQuestions ?? [])].sort(
+      (a, b) => a.position - b.position,
+    );
+    const finalizedIds = finalizedAttempts.map((a) => a.id);
+    const completedSubmitJobs =
+      sortedCoding.length > 0 && finalizedIds.length > 0
+        ? await this.repository.findCompletedSubmitJobsForAttempts(finalizedIds)
+        : [];
+
+    const codingPerQuestion = sortedCoding.map((cq) => {
+      const total = cq.tests.reduce((acc, t) => acc + t.weight, 0);
+      let attempted = 0;
+      let earnedSum = 0;
+
+      for (const a of finalizedAttempts) {
+        const qJobs = completedSubmitJobs.filter(
+          (j) => j.attemptId === a.id && j.codingQuestionId === cq.id,
+        );
+        if (qJobs.length > 0) {
+          attempted += 1;
+          const best = qJobs.reduce(
+            (m, j) => Math.max(m, j.earnedWeight ?? 0),
+            0,
+          );
+          earnedSum += Math.min(total, Math.max(0, best));
+        }
+      }
+
+      const averageEarned =
+        submittedCount > 0 ? Number((earnedSum / submittedCount).toFixed(2)) : 0;
+
+      return {
+        codingQuestionId: cq.id,
+        title: cq.title,
+        attempted,
+        averageEarned,
+        total,
+      };
+    });
+
     return {
       versionNumber: version.versionNumber,
       attemptCount,
       submittedCount,
       averageScore,
       perQuestion,
+      codingPerQuestion,
     };
   }
 }

@@ -107,6 +107,41 @@ enum VmVerdict {
   unknown
 }
 
+enum SectionMode {
+  free
+  sequential
+}
+
+enum SectionOrder {
+  mcq_first
+  coding_first
+}
+
+enum TimingMode {
+  single
+  per_section
+}
+
+enum CodeLanguage {
+  python
+  java
+  cpp
+}
+
+enum CodeJobKind {
+  run_custom
+  run_samples
+  submit
+  reference_check
+}
+
+enum CodeJobStatus {
+  queued
+  running
+  completed
+  failed
+}
+
 // ---------------------------------------------------------------------------
 // Auth / visitor models
 // ---------------------------------------------------------------------------
@@ -259,14 +294,20 @@ model Quiz {
   checkVirtualMachine  Boolean       @default(false)
   requireNewTab        Boolean       @default(false)
   consoleLockdown      Boolean       @default(false)
+  sectionMode           SectionMode  @default(free)
+  sectionOrder          SectionOrder?
+  timingMode            TimingMode   @default(single)
+  mcqDurationSeconds    Int?
+  codingDurationSeconds Int?
   deleted              Boolean       @default(false)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
-  questions     Question[]
-  versions      QuizVersion[]
-  attempts      Attempt[]
-  attemptGrants AttemptGrant[]
+  questions       Question[]
+  codingQuestions CodingQuestion[]
+  versions        QuizVersion[]
+  attempts        Attempt[]
+  attemptGrants   AttemptGrant[]
 
   @@index([ownerId, deleted, status])
   @@index([listedPublicly, status, deleted])
@@ -334,9 +375,15 @@ model Attempt {
   deviceReport           Json?
   activeTabId            String?
   flagsReviewedAt        DateTime?
+  firstSectionFinishedAt DateTime?
+  mcqScore               Int?
+  mcqMaxScore            Int?
+  codingScore            Int?
+  codingMaxScore         Int?
 
-  answers AttemptAnswer[]
-  events  ProctorEvent[]
+  answers    AttemptAnswer[]
+  events     ProctorEvent[]
+  codeDrafts CodeDraft[]
 
   @@unique([quizId, userId, attemptNumber])
   @@index([userId, startedAt])
@@ -404,4 +451,82 @@ model RateLimitBucket {
   count       Int      @default(0)
 
   @@unique([bucketKey, windowStart])
+}
+
+// ---------------------------------------------------------------------------
+// Coding questions, jobs & runner cache models
+// ---------------------------------------------------------------------------
+
+model CodingQuestion {
+  id                String           @id @default(uuid())
+  quizId            String
+  quiz              Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position          Int
+  title             String
+  statement         String
+  inputFormat       String
+  outputFormat      String
+  constraints       String?
+  timeLimitMs       Int
+  memoryLimitMb     Int
+  starterCode       Json?            // { python?: string, java?: string, cpp?: string }
+  referenceSolution Json?            // { language, code } — creator-only
+  tests             CodingTestCase[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([quizId, position])
+}
+
+model CodingTestCase {
+  id               String         @id @default(uuid())
+  codingQuestionId String
+  codingQuestion   CodingQuestion @relation(fields: [codingQuestionId], references: [id], onDelete: Cascade)
+  position         Int
+  input            String
+  expectedOutput   String
+  isSample         Boolean        @default(false)
+  weight           Int            @default(1)
+
+  @@index([codingQuestionId, position])
+}
+
+model CodeDraft {
+  id               String       @id @default(uuid())
+  attemptId        String
+  attempt          Attempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  codingQuestionId String
+  language         CodeLanguage
+  code             String
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([attemptId, codingQuestionId, language])
+}
+
+model CodeJob {
+  id               String        @id @default(uuid())
+  attemptId        String?       // null for creator reference runs
+  quizId           String
+  userId           String
+  codingQuestionId String
+  language         CodeLanguage
+  kind             CodeJobKind
+  code             String?       // stored for submit and reference_check only
+  runnerJobId      String?
+  status           CodeJobStatus @default(queued)
+  result           Json?         // student-safe result (§6.3)
+  earnedWeight     Int?
+  totalWeight      Int?
+  error            String?       // "runner_restarted" | "runner_unavailable" | "timeout" | "runner_busy"
+  createdAt        DateTime      @default(now())
+  completedAt      DateTime?
+
+  @@index([attemptId, codingQuestionId, kind])
+  @@index([userId, createdAt])
+}
+
+model RunnerStatusCache {
+  id        Int      @id
+  state     String   // "ready"
+  checkedAt DateTime
 }

@@ -35,7 +35,41 @@ export interface CreateQuizData {
   checkVirtualMachine?: boolean;
   requireNewTab?: boolean;
   consoleLockdown?: boolean;
+  sectionMode?: "free" | "sequential";
+  sectionOrder?: "mcq_first" | "coding_first" | null;
+  timingMode?: "single" | "per_section";
+  mcqDurationSeconds?: number | null;
+  codingDurationSeconds?: number | null;
 }
+
+export interface CreateCodingTestData {
+  position: number;
+  input: string;
+  expectedOutput: string;
+  isSample: boolean;
+  weight: number;
+}
+
+export interface CreateCodingQuestionData {
+  title: string;
+  statement: string;
+  inputFormat: string;
+  outputFormat: string;
+  constraints: string | null;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  starterCode?: { python?: string; java?: string; cpp?: string } | null;
+  referenceSolution?: { language: "python" | "java" | "cpp"; code: string } | null;
+  tests: CreateCodingTestData[];
+}
+
+export const QUIZ_CREATOR_INCLUDE = {
+  questions: { orderBy: { position: "asc" as const } },
+  codingQuestions: {
+    orderBy: { position: "asc" as const },
+    include: { tests: { orderBy: { position: "asc" as const } } },
+  },
+} satisfies Prisma.QuizInclude;
 
 export interface CreateQuestionData {
   quizId: string;
@@ -51,11 +85,37 @@ export class QuizRepository {
     data: CreateQuizData,
     questions: Array<Omit<CreateQuestionData, "quizId" | "position">>,
     idempotencyCreate?: Prisma.IdempotencyKeyCreateArgs["data"],
+    codingQuestions: CreateCodingQuestionData[] = [],
   ) {
     const slug = generateSlug();
     const questionsWithPositions = questions.map((q, idx) => ({
       ...q,
       position: idx,
+    }));
+    const codingWithPositions = codingQuestions.map((cq, idx) => ({
+      title: cq.title,
+      statement: cq.statement,
+      inputFormat: cq.inputFormat,
+      outputFormat: cq.outputFormat,
+      constraints: cq.constraints,
+      timeLimitMs: cq.timeLimitMs,
+      memoryLimitMb: cq.memoryLimitMb,
+      position: idx,
+      ...(cq.starterCode !== undefined
+        ? { starterCode: cq.starterCode as unknown as Prisma.InputJsonValue }
+        : {}),
+      ...(cq.referenceSolution !== undefined
+        ? { referenceSolution: cq.referenceSolution as unknown as Prisma.InputJsonValue }
+        : {}),
+      tests: {
+        create: cq.tests.map((t, tidx) => ({
+          position: tidx,
+          input: t.input,
+          expectedOutput: t.expectedOutput,
+          isSample: t.isSample,
+          weight: t.weight,
+        })),
+      },
     }));
 
     return prisma.$transaction(async (tx) => {
@@ -64,17 +124,20 @@ export class QuizRepository {
           ...data,
           shareSlug: slug,
           questions: { create: questionsWithPositions },
+          ...(codingWithPositions.length > 0
+            ? { codingQuestions: { create: codingWithPositions } }
+            : {}),
         },
-        include: { questions: { orderBy: { position: "asc" } } },
+        include: QUIZ_CREATOR_INCLUDE,
       });
 
       if (idempotencyCreate) {
         // Update the response body with the actual quiz
-        await tx.idempotencyKey.create({ 
-          data: { 
-            ...idempotencyCreate, 
-            responseBody: { data: quiz } 
-          } 
+        await tx.idempotencyKey.create({
+          data: {
+            ...idempotencyCreate,
+            responseBody: { data: quiz },
+          },
         });
       }
 
@@ -85,14 +148,14 @@ export class QuizRepository {
   async findById(id: string) {
     return prisma.quiz.findUnique({
       where: { id, deleted: false },
-      include: { questions: { orderBy: { position: "asc" } } },
+      include: QUIZ_CREATOR_INCLUDE,
     });
   }
 
   async findByIdForOwner(id: string, ownerId: string) {
     return prisma.quiz.findFirst({
       where: { id, ownerId, deleted: false },
-      include: { questions: { orderBy: { position: "asc" } } },
+      include: QUIZ_CREATOR_INCLUDE,
     });
   }
 
@@ -146,12 +209,17 @@ export class QuizRepository {
           checkVirtualMachine: true,
           requireNewTab: true,
           consoleLockdown: true,
+          sectionMode: true,
+          sectionOrder: true,
+          timingMode: true,
+          mcqDurationSeconds: true,
+          codingDurationSeconds: true,
           revision: true,
           publishedRevision: true,
           currentVersionNumber: true,
           createdAt: true,
           updatedAt: true,
-          _count: { select: { questions: true, attempts: true } },
+          _count: { select: { questions: true, codingQuestions: true, attempts: true } },
         },
       }),
       prisma.quiz.count({ where }),
@@ -169,7 +237,7 @@ export class QuizRepository {
     return prisma.quiz.update({
       where: { id, ownerId, deleted: false, revision },
       data: { ...data, revision: { increment: 1 } },
-      include: { questions: { orderBy: { position: "asc" } } },
+      include: QUIZ_CREATOR_INCLUDE,
     });
   }
 
@@ -202,7 +270,7 @@ export class QuizRepository {
             },
           },
         },
-        include: { questions: { orderBy: { position: "asc" } } },
+        include: QUIZ_CREATOR_INCLUDE,
       });
 
       const enriched = {
@@ -249,7 +317,7 @@ export class QuizRepository {
       return tx.quiz.update({
         where: { id: quizId, ownerId, deleted: false, revision },
         data: { revision: { increment: 1 } },
-        include: { questions: true },
+        include: QUIZ_CREATOR_INCLUDE,
       });
     });
   }
@@ -269,7 +337,7 @@ export class QuizRepository {
       return tx.quiz.update({
         where: { id: quizId, ownerId, deleted: false, revision },
         data: { revision: { increment: 1 } },
-        include: { questions: true },
+        include: QUIZ_CREATOR_INCLUDE,
       });
     });
   }
@@ -296,7 +364,7 @@ export class QuizRepository {
       return tx.quiz.update({
         where: { id: quizId, ownerId, deleted: false, revision },
         data: { revision: { increment: 1 } },
-        include: { questions: true },
+        include: QUIZ_CREATOR_INCLUDE,
       });
     });
   }
@@ -330,7 +398,173 @@ export class QuizRepository {
       return tx.quiz.update({
         where: { id: quizId, ownerId, deleted: false, revision },
         data: { revision: { increment: 1 } },
-        include: { questions: true },
+        include: QUIZ_CREATOR_INCLUDE,
+      });
+    });
+  }
+
+  async findCodingQuestionById(quizId: string, cqId: string) {
+    return prisma.codingQuestion.findFirst({
+      where: { id: cqId, quizId },
+      include: { tests: { orderBy: { position: "asc" } } },
+    });
+  }
+
+  async addCodingQuestions(
+    quizId: string,
+    ownerId: string,
+    codingQuestions: CreateCodingQuestionData[],
+    revision: number,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const existingCount = await tx.codingQuestion.count({ where: { quizId } });
+      for (let idx = 0; idx < codingQuestions.length; idx++) {
+        const cq = codingQuestions[idx];
+        await tx.codingQuestion.create({
+          data: {
+            quizId,
+            position: existingCount + idx,
+            title: cq.title,
+            statement: cq.statement,
+            inputFormat: cq.inputFormat,
+            outputFormat: cq.outputFormat,
+            constraints: cq.constraints,
+            timeLimitMs: cq.timeLimitMs,
+            memoryLimitMb: cq.memoryLimitMb,
+            ...(cq.starterCode !== undefined
+              ? { starterCode: cq.starterCode as unknown as Prisma.InputJsonValue }
+              : {}),
+            ...(cq.referenceSolution !== undefined
+              ? { referenceSolution: cq.referenceSolution as unknown as Prisma.InputJsonValue }
+              : {}),
+            tests: {
+              create: cq.tests.map((t, tidx) => ({
+                position: tidx,
+                input: t.input,
+                expectedOutput: t.expectedOutput,
+                isSample: t.isSample,
+                weight: t.weight,
+              })),
+            },
+          },
+        });
+      }
+
+      return tx.quiz.update({
+        where: { id: quizId, ownerId, deleted: false, revision },
+        data: { revision: { increment: 1 } },
+        include: QUIZ_CREATOR_INCLUDE,
+      });
+    });
+  }
+
+  async updateCodingQuestion(
+    quizId: string,
+    cqId: string,
+    ownerId: string,
+    data: Partial<CreateCodingQuestionData>,
+    revision: number,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const updateFields: Prisma.CodingQuestionUpdateInput = {};
+      if (data.title !== undefined) updateFields.title = data.title;
+      if (data.statement !== undefined) updateFields.statement = data.statement;
+      if (data.inputFormat !== undefined) updateFields.inputFormat = data.inputFormat;
+      if (data.outputFormat !== undefined) updateFields.outputFormat = data.outputFormat;
+      if (data.constraints !== undefined) updateFields.constraints = data.constraints;
+      if (data.timeLimitMs !== undefined) updateFields.timeLimitMs = data.timeLimitMs;
+      if (data.memoryLimitMb !== undefined) updateFields.memoryLimitMb = data.memoryLimitMb;
+      if (data.starterCode !== undefined) {
+        updateFields.starterCode = data.starterCode as unknown as Prisma.InputJsonValue;
+      }
+      if (data.referenceSolution !== undefined) {
+        updateFields.referenceSolution = data.referenceSolution as unknown as Prisma.InputJsonValue;
+      }
+
+      if (data.tests !== undefined) {
+        await tx.codingTestCase.deleteMany({ where: { codingQuestionId: cqId } });
+        if (data.tests.length > 0) {
+          await tx.codingTestCase.createMany({
+            data: data.tests.map((t, tidx) => ({
+              codingQuestionId: cqId,
+              position: tidx,
+              input: t.input,
+              expectedOutput: t.expectedOutput,
+              isSample: t.isSample,
+              weight: t.weight,
+            })),
+          });
+        }
+      }
+
+      if (Object.keys(updateFields).length > 0) {
+        await tx.codingQuestion.update({
+          where: { id: cqId, quizId },
+          data: updateFields,
+        });
+      }
+
+      return tx.quiz.update({
+        where: { id: quizId, ownerId, deleted: false, revision },
+        data: { revision: { increment: 1 } },
+        include: QUIZ_CREATOR_INCLUDE,
+      });
+    });
+  }
+
+  async deleteCodingQuestion(
+    quizId: string,
+    cqId: string,
+    ownerId: string,
+    revision: number,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      await tx.codingQuestion.delete({ where: { id: cqId, quizId } });
+      const remaining = await tx.codingQuestion.findMany({
+        where: { quizId },
+        orderBy: { position: "asc" },
+        select: { id: true },
+      });
+      for (let i = 0; i < remaining.length; i++) {
+        await tx.codingQuestion.update({
+          where: { id: remaining[i].id },
+          data: { position: i },
+        });
+      }
+      return tx.quiz.update({
+        where: { id: quizId, ownerId, deleted: false, revision },
+        data: { revision: { increment: 1 } },
+        include: QUIZ_CREATOR_INCLUDE,
+      });
+    });
+  }
+
+  async getCodingQuestionIds(quizId: string): Promise<string[]> {
+    const rows = await prisma.codingQuestion.findMany({
+      where: { quizId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
+  async reorderCodingQuestions(
+    quizId: string,
+    ownerId: string,
+    ids: string[],
+    revision: number,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      for (let i = 0; i < ids.length; i++) {
+        await tx.codingQuestion.update({
+          where: { id: ids[i], quizId },
+          data: { position: i },
+        });
+      }
+
+      return tx.quiz.update({
+        where: { id: quizId, ownerId, deleted: false, revision },
+        data: { revision: { increment: 1 } },
+        include: QUIZ_CREATOR_INCLUDE,
       });
     });
   }
@@ -355,12 +589,19 @@ export class QuizRepository {
       where: { id, ownerId, deleted: false },
       select: {
         revision: true,
+        durationSeconds: true,
         proctoringEnabled: true,
         maxViolations: true,
         checkMultiScreen: true,
         checkVirtualMachine: true,
         requireNewTab: true,
         consoleLockdown: true,
+        sectionMode: true,
+        sectionOrder: true,
+        timingMode: true,
+        mcqDurationSeconds: true,
+        codingDurationSeconds: true,
+        _count: { select: { questions: true, codingQuestions: true } },
       },
     });
   }
