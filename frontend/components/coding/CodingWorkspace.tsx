@@ -63,6 +63,12 @@ export interface CodingWorkspaceProps {
 
 type DraftSaveState = "idle" | "saving" | "saved" | "failed";
 
+const LANGUAGE_FILENAMES: Record<CodeLanguage, string> = {
+  python: "solution.py",
+  java: "Main.java",
+  cpp: "solution.cpp",
+};
+
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).length;
 }
@@ -131,9 +137,7 @@ export default function CodingWorkspace({
   const [activeIdx, setActiveIdx] = useState(initialActiveIdx);
   const [visitedSet, setVisitedSet] = useState<Set<number>>(() => new Set(initialVisited));
   const [reviewSet, setReviewSet] = useState<Set<string>>(() => new Set(initialReviewIds));
-  const [mobileTab, setMobileTab] = useState<"questions" | "problem" | "code" | "output">(
-    "problem",
-  );
+  const [mobileTab, setMobileTab] = useState<"problem" | "code" | "output">("code");
   const [outputTab, setOutputTab] = useState<"custom" | "output" | "results">(initialOutputTab);
   const [editorTheme, setEditorTheme] = useState<EditorThemeMode>(() => loadEditorTheme());
   const [editorReady, setEditorReady] = useState(false);
@@ -412,7 +416,6 @@ export default function CodingWorkspace({
       onVisitedChange?.(Array.from(next));
       return next;
     });
-    setMobileTab("problem");
   };
 
   const handleToggleMarkForReview = () => {
@@ -745,47 +748,73 @@ export default function CodingWorkspace({
         </div>
       )}
 
-      {/* Narrow-screen stacked navigation tabs */}
-      <div
-        role="tablist"
-        aria-label="Coding workspace views"
-        className="flex lg:hidden items-center gap-1.5 bg-surface-container-lowest border-b-2 border-on-surface px-3 py-2 shrink-0"
-      >
-        {(
-          [
-            ["questions", "Questions"],
-            ["problem", "Problem"],
-            ["code", "Code"],
-            ["output", "Output"],
-          ] as const
-        ).map(([tabKey, tabLabel]) => (
+      {/* Mobile Question Selector Strip & Score/Review Bar (`coding_ui_mobile`) */}
+      <section className="lg:hidden bg-surface-container-low px-4 py-3 border-b-2 border-on-surface shrink-0">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2">
+          {questions.map((q, idx) => {
+            const prog = codingProgress[q.id] ?? { bestEarned: 0, total: q.points, submissions: 0 };
+            const isSelected = idx === safeIdx;
+            const isRev = reviewSet.has(q.id);
+            const isAtt = prog.submissions > 0;
+            const isVis = visitedSet.has(idx);
+
+            let dotClass = "bg-outline-variant";
+            if (isRev) dotClass = "bg-secondary";
+            else if (isAtt) dotClass = "bg-on-surface";
+            else if (isVis) dotClass = "bg-tertiary";
+
+            return (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => handleSelectProblem(idx)}
+                className={`flex-shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-full font-label-sm text-xs cursor-pointer transition-all ${
+                  isSelected
+                    ? "bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-bold"
+                    : isVis || isRev || isAtt
+                    ? "bg-surface-container-lowest text-on-surface border-2 border-on-surface font-semibold"
+                    : "bg-surface-container text-on-surface-variant border border-outline font-medium"
+                }`}
+              >
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />
+                <span>
+                  Q{idx + 1}: {q.title}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="inline-flex items-center gap-1.5 bg-primary-fixed text-on-primary-fixed px-3 py-1 rounded-full border border-on-surface">
+            <span className="material-symbols-outlined text-sm">workspace_premium</span>
+            <span className="font-label-sm text-xs font-bold">
+              Best: {activeProgress.bestEarned} / {activeProgress.total} pts
+            </span>
+          </div>
+
           <button
-            key={tabKey}
             type="button"
-            role="tab"
-            aria-selected={mobileTab === tabKey}
-            onClick={() => setMobileTab(tabKey)}
-            className={`flex-1 py-1.5 px-2 rounded border-2 font-label-sm font-bold transition-colors cursor-pointer ${
-              mobileTab === tabKey
-                ? "bg-secondary text-white border-on-surface shadow-[2px_2px_0px_#1c1a24]"
-                : "border-transparent text-on-surface-variant hover:bg-surface-container"
+            onClick={handleToggleMarkForReview}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm text-xs font-bold transition-all cursor-pointer ${
+              isMarkedForReview
+                ? "bg-secondary-fixed text-on-secondary-fixed"
+                : "bg-surface-container-lowest text-on-surface"
             }`}
           >
-            {tabLabel}
+            <span className="material-symbols-outlined text-sm text-secondary">bookmark</span>
+            <span>{isMarkedForReview ? "Marked" : "Mark for Review"}</span>
           </button>
-        ))}
-      </div>
+        </div>
+      </section>
 
-      {/* Three-Pane Edge-to-Edge Workspace (`frontend/public/new_coding_ui/code.html` + MCQ Question Palette) */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0 w-full overflow-hidden">
-        {/* Column 1: MCQ-style Left Question Palette + 4-Stat Counters + Number Matrix + Problem List + Legend */}
+      {/* Main Split Workspace */}
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 w-full lg:overflow-hidden">
+        {/* Desktop Column 1: MCQ-style Left Question Palette (`new_coding_ui` + MCQ Palette) */}
         <aside
           aria-label="Question Palette"
-          className={`w-full lg:w-72 shrink-0 lg:h-full lg:border-r-2 border-on-surface bg-surface-container-lowest flex-col min-h-0 ${
-            mobileTab === "questions" ? "flex flex-1" : "hidden lg:flex"
-          }`}
+          className="hidden lg:flex w-72 shrink-0 h-full border-r-2 border-on-surface bg-surface-container-lowest flex-col min-h-0"
         >
-          {/* Palette Header (mirrors MCQ Question Palette) */}
           <div className="px-4 py-3 border-b-2 border-on-surface bg-surface shrink-0 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px] text-secondary">apps</span>
@@ -798,7 +827,7 @@ export default function CodingWorkspace({
             </span>
           </div>
 
-          {/* 4-Stat Summary Bar (Attempted / Review / Visited / Remaining — matches MCQ attempts) */}
+          {/* 4-Stat Summary Bar */}
           <div className="grid grid-cols-4 gap-1 py-2 mx-3 mt-3 bg-surface-container rounded-lg px-2 border border-on-surface/15 shrink-0">
             <div className="flex flex-col items-center">
               <span className="font-label-md font-bold text-on-surface tabular-nums">
@@ -840,7 +869,7 @@ export default function CodingWorkspace({
             </div>
           </div>
 
-          {/* Number Matrix (matches MCQ Question Palette grid-cols-5) */}
+          {/* Number Matrix */}
           <div className="grid grid-cols-5 gap-2 px-3 pt-3 shrink-0">
             {questions.map((q, idx) => {
               const isCurrent = idx === safeIdx;
@@ -879,7 +908,7 @@ export default function CodingWorkspace({
             })}
           </div>
 
-          {/* Detailed Question Cards List (`new_coding_ui`) */}
+          {/* Detailed Question Cards List */}
           <div className="flex-1 overflow-y-auto p-3 space-y-2 mt-1">
             {questions.map((q, idx) => {
               const prog = codingProgress[q.id] ?? { bestEarned: 0, total: q.points, submissions: 0 };
@@ -943,7 +972,7 @@ export default function CodingWorkspace({
             })}
           </div>
 
-          {/* Legend Matrix (matches MCQ Question Palette) */}
+          {/* Legend Matrix */}
           <div className="p-3 border-t-2 border-on-surface bg-surface space-y-1.5 shrink-0">
             <div className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
               Legend Matrix
@@ -981,21 +1010,78 @@ export default function CodingWorkspace({
           </div>
         </aside>
 
-        {/* Column 2: Middle Problem Statement Pane */}
+        {/* Middle Problem Statement Pane (Desktop Split + Mobile "Problem" tab) */}
         <section
           aria-label="Problem Statement"
           className={`flex-1 lg:h-full lg:border-r-2 border-on-surface bg-surface flex-col min-h-0 ${
             mobileTab === "problem" ? "flex" : "hidden lg:flex"
           }`}
         >
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+          <div className="flex-1 lg:overflow-y-auto p-4 sm:p-6 space-y-5">
+            {/* Compact Mobile Question Palette Card when viewing Problem tab */}
+            {questions.length > 1 && (
+              <div className="lg:hidden rounded-xl border-2 border-on-surface bg-surface-container-lowest p-3 space-y-2.5 shadow-[3px_3px_0px_#1c1a24]">
+                <div className="grid grid-cols-4 gap-1 py-1.5 bg-surface-container rounded-lg px-2 text-center">
+                  <div>
+                    <div className="font-label-md font-bold text-on-surface text-xs">
+                      {paletteStats.attempted}
+                    </div>
+                    <div className="text-[9px] uppercase text-on-surface-variant">Attempted</div>
+                  </div>
+                  <div>
+                    <div className="font-label-md font-bold text-xs" style={{ color: "rgb(80, 3, 192)" }}>
+                      {paletteStats.review}
+                    </div>
+                    <div className="text-[9px] uppercase text-on-surface-variant">Review</div>
+                  </div>
+                  <div>
+                    <div className="font-label-md font-bold text-xs" style={{ color: "#BE185D" }}>
+                      {paletteStats.visitedUnattempted}
+                    </div>
+                    <div className="text-[9px] uppercase text-on-surface-variant">Visited</div>
+                  </div>
+                  <div>
+                    <div className="font-label-md font-bold text-on-surface-variant text-xs">
+                      {paletteStats.remaining}
+                    </div>
+                    <div className="text-[9px] uppercase text-on-surface-variant">Remaining</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {questions.map((q, idx) => {
+                    const isAtt = (codingProgress[q.id]?.submissions ?? 0) > 0;
+                    const isRev = reviewSet.has(q.id);
+                    const isVis = visitedSet.has(idx);
+                    let cls = "bg-surface-container-highest text-on-surface-variant";
+                    let st: React.CSSProperties | undefined;
+                    if (isRev) st = { backgroundColor: "rgb(80, 3, 192)", color: "#fff" };
+                    else if (isAtt) cls = "bg-primary-container text-on-primary-container";
+                    else if (isVis) st = { backgroundColor: "#BE185D", color: "#fff" };
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => handleSelectProblem(idx)}
+                        style={st}
+                        className={`w-8 h-8 rounded-lg font-label-sm text-xs font-bold cursor-pointer ${cls} ${
+                          idx === safeIdx ? "ring-2 ring-on-surface scale-105" : ""
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Problem Header */}
             <div className="space-y-3 pb-4 border-b-2 border-on-surface/15">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h1 className="font-headline-md text-2xl font-bold text-on-surface leading-tight">
                   Q{safeIdx + 1}. {activeCq.title}
                 </h1>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="hidden lg:flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={handleToggleMarkForReview}
@@ -1030,7 +1116,6 @@ export default function CodingWorkspace({
               </div>
             </div>
 
-            {/* Problem Statement */}
             <div className="space-y-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Problem Statement
@@ -1040,7 +1125,6 @@ export default function CodingWorkspace({
               </p>
             </div>
 
-            {/* Input Format */}
             <div className="space-y-1.5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Input Format
@@ -1050,7 +1134,6 @@ export default function CodingWorkspace({
               </p>
             </div>
 
-            {/* Output Format */}
             <div className="space-y-1.5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Output Format
@@ -1060,7 +1143,6 @@ export default function CodingWorkspace({
               </p>
             </div>
 
-            {/* Constraints */}
             {activeCq.constraints && activeCq.constraints.trim().length > 0 && (
               <div className="space-y-1.5">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
@@ -1072,7 +1154,6 @@ export default function CodingWorkspace({
               </div>
             )}
 
-            {/* Sample Tests */}
             {activeCq.sampleTests.length > 0 && (
               <div className="space-y-3 pt-1">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
@@ -1111,15 +1192,81 @@ export default function CodingWorkspace({
           </div>
         </section>
 
-        {/* Column 3: Code Editor & Output Panel (`w-[48%]` to accommodate wider MCQ-style palette cleanly) */}
+        {/* Right Code Editor + Bottom Output Panel (Responsive: `coding_ui_mobile` on `< lg`, `new_coding_ui` on `lg:`) */}
         <section
           aria-label="Code Editor and Results"
           className={`w-full lg:w-[48%] lg:h-full flex-col min-h-0 bg-surface ${
-            mobileTab === "code" || mobileTab === "output" ? "flex flex-1" : "hidden lg:flex"
+            mobileTab === "code" || mobileTab === "output"
+              ? "flex flex-1 px-4 py-3 gap-3 lg:p-0 lg:gap-0"
+              : "hidden lg:flex"
           }`}
         >
-          {/* Editor Toolbar */}
-          <div className="px-4 py-2.5 bg-surface-container-lowest border-b-2 border-on-surface flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          {/* Mobile Editor Toolbar Card (`coding_ui_mobile`) */}
+          {mobileTab === "code" && (
+            <div className="lg:hidden bg-surface-container-lowest border-2 border-on-surface rounded-xl p-2.5 shadow-[3px_3px_0px_#1c1a24] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Programming Language"
+                  value={activeLang}
+                  disabled={sectionLocked || !editorReady}
+                  onChange={(e) => handleLanguageChange(e.target.value as CodeLanguage)}
+                  className="bg-surface-container-low text-on-surface font-label-sm text-xs pl-3 pr-7 py-1.5 rounded-lg border-2 border-on-surface cursor-pointer disabled:opacity-60"
+                >
+                  {CODE_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {CODE_LANGUAGE_LABELS[lang]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleThemeToggle(editorTheme === "dark" ? "light" : "dark")}
+                  className="inline-flex items-center gap-1 bg-surface-container text-on-surface px-2.5 py-1.5 rounded-lg border border-on-surface font-label-sm text-xs cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">
+                    {editorTheme === "dark" ? "dark_mode" : "light_mode"}
+                  </span>
+                  <span>{editorTheme === "dark" ? "Dark" : "Bright"}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 font-label-sm text-xs">
+                {!editorReady && (
+                  <span className="text-on-surface-variant">Loading editor…</span>
+                )}
+                {editorReady && activeSaveState === "saving" && (
+                  <span className="text-on-surface-variant">Saving…</span>
+                )}
+                {editorReady && activeSaveState === "saved" && (
+                  <span className="inline-flex items-center gap-1 text-on-surface-variant">
+                    <span className="material-symbols-outlined text-sm text-secondary">
+                      check_circle
+                    </span>
+                    Saved
+                  </span>
+                )}
+                {editorReady && activeSaveState === "failed" && (
+                  <button
+                    type="button"
+                    onClick={() => void flushDraft(activeCq, activeLang)}
+                    className="text-error underline font-bold cursor-pointer"
+                  >
+                    Retry save
+                  </button>
+                )}
+              </div>
+
+              <div className="w-full text-on-surface-variant font-body-sm text-xs pt-1 border-t border-outline-variant/50 flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-sm text-tertiary">info</span>
+                <span>
+                  Java: keep class named <strong className="text-on-surface">Main</strong>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Desktop Editor Toolbar (`new_coding_ui`) */}
+          <div className="hidden lg:flex px-4 py-2.5 bg-surface-container-lowest border-b-2 border-on-surface flex-wrap items-center justify-between gap-2.5 shrink-0">
             <div className="flex flex-wrap items-center gap-3">
               <select
                 aria-label="Programming Language"
@@ -1203,17 +1350,25 @@ export default function CodingWorkspace({
             </div>
           </div>
 
-          {/* Code Editor Surface (with skeletal loader until Monaco/CodeMirror reports ready) */}
+          {/* Code Editor Card (Single mounted `<CodeEditor>` instance; card styling on `< lg`, flush on `lg:`) */}
           <div
-            className={`relative flex-1 min-h-[260px] ${
-              mobileTab === "output" ? "hidden lg:block" : "block"
+            className={`relative flex-1 min-h-[280px] flex flex-col border-2 border-on-surface rounded-xl overflow-hidden shadow-[3px_3px_0px_#1c1a24] lg:border-0 lg:rounded-none lg:shadow-none ${
+              mobileTab === "output" ? "hidden lg:flex" : "flex"
             }`}
             onBlurCapture={() => {
               void flushDraft(activeCq, activeLang);
             }}
           >
+            {/* Mobile File Title Strip (`coding_ui_mobile`: `solution.py` · `UTF-8`) */}
+            <div className="lg:hidden flex items-center justify-between px-3 py-2 bg-[#272822] text-[#F8F8F2] border-b border-[#49483E] shrink-0">
+              <span className="font-mono text-xs text-primary-container font-semibold">
+                {LANGUAGE_FILENAMES[activeLang]}
+              </span>
+              <span className="font-label-sm text-[11px] text-[#90908A]">UTF-8</span>
+            </div>
+
             {editorReady && (
-              <div className="pointer-events-none absolute top-2.5 right-4 z-10 flex items-center gap-2">
+              <div className="hidden lg:flex pointer-events-none absolute top-2.5 right-4 z-10 items-center gap-2">
                 {activeSaveState === "saving" && (
                   <span className="text-[11px] font-mono text-[#90908A] bg-[#272822]/90 px-2 py-0.5 rounded border border-[#3E3D32]">
                     Saving…
@@ -1239,29 +1394,68 @@ export default function CodingWorkspace({
             {codeLimitError && (
               <div
                 role="alert"
-                className="bg-error-container text-on-error-container border-b-2 border-on-surface px-4 py-1.5 text-xs font-bold"
+                className="bg-error-container text-on-error-container border-b-2 border-on-surface px-4 py-1.5 text-xs font-bold shrink-0"
               >
                 {codeLimitError}
               </div>
             )}
 
-            <CodeEditor
-              value={currentCode}
-              onChange={handleCodeChange}
-              language={activeLang}
-              theme={editorTheme}
-              readOnly={sectionLocked}
-              height="100%"
-              allowShortcuts
-              ariaLabel={`${activeCq.title} (${CODE_LANGUAGE_LABELS[activeLang]}) editor`}
-              onReadyChange={setEditorReady}
-            />
+            <div className="flex-1 min-h-[260px]">
+              <CodeEditor
+                value={currentCode}
+                onChange={handleCodeChange}
+                language={activeLang}
+                theme={editorTheme}
+                readOnly={sectionLocked}
+                height="100%"
+                allowShortcuts
+                ariaLabel={`${activeCq.title} (${CODE_LANGUAGE_LABELS[activeLang]}) editor`}
+                onReadyChange={setEditorReady}
+              />
+            </div>
           </div>
 
-          {/* Bottom Output & Test Results Panel */}
+          {/* Mobile Action Bar above BottomNavBar (`coding_ui_mobile`) */}
+          {mobileTab === "code" && (
+            <div className="lg:hidden bg-surface-container-lowest border-2 border-on-surface rounded-xl p-2.5 shadow-[3px_3px_0px_#1c1a24] flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={runControlsDisabled || Boolean(pendingState.run_custom)}
+                onClick={() => void dispatchJob(activeCq, activeLang, "run_custom")}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 bg-surface-container-lowest text-on-surface font-label-md text-xs font-bold py-2 px-2 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">play_arrow</span>
+                <span>{pendingState.run_custom ? "Running…" : "Run"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={
+                  runControlsDisabled ||
+                  Boolean(pendingState.run_samples) ||
+                  activeCq.sampleTests.length === 0
+                }
+                onClick={() => void dispatchJob(activeCq, activeLang, "run_samples")}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 bg-primary-container text-on-primary-fixed font-label-md text-xs font-bold py-2 px-2 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">bolt</span>
+                <span>{pendingState.run_samples ? "Testing…" : "Run Samples"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={runControlsDisabled || Boolean(pendingState.submit)}
+                onClick={() => void dispatchJob(activeCq, activeLang, "submit")}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 bg-secondary text-on-secondary font-label-md text-xs font-bold py-2 px-2 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">send</span>
+                <span>{pendingState.submit ? "Submitting…" : "Submit"}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Bottom Output & Test Results Panel (Card on mobile Output tab; bottom split on desktop) */}
           <div
-            className={`lg:h-56 shrink-0 border-t-2 border-on-surface bg-surface-container-lowest flex-col min-h-[220px] ${
-              mobileTab === "code" ? "hidden lg:flex" : "flex flex-1 lg:flex-none"
+            className={`lg:h-56 shrink-0 border-2 lg:border-0 lg:border-t-2 border-on-surface rounded-xl lg:rounded-none shadow-[3px_3px_0px_#1c1a24] lg:shadow-none bg-surface-container-lowest flex-col min-h-[260px] lg:min-h-[220px] overflow-hidden ${
+              mobileTab === "output" ? "flex flex-1 lg:flex-none" : "hidden lg:flex"
             }`}
           >
             <div
@@ -1539,6 +1733,37 @@ export default function CodingWorkspace({
           </div>
         </section>
       </div>
+
+      {/* Stacked Mobile Bottom NavBar (`coding_ui_mobile`: Problem / Code / Output) */}
+      <nav
+        aria-label="Mobile coding navigation"
+        className="lg:hidden bg-surface border-t-2 border-on-surface fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 py-2"
+      >
+        {(
+          [
+            ["problem", "description", "Problem"],
+            ["code", "code", "Code"],
+            ["output", "terminal", "Output"],
+          ] as const
+        ).map(([tabKey, icon, label]) => {
+          const isActive = mobileTab === tabKey;
+          return (
+            <button
+              key={tabKey}
+              type="button"
+              onClick={() => setMobileTab(tabKey)}
+              className={`flex flex-col items-center justify-center rounded-full px-5 py-1.5 transition-all cursor-pointer ${
+                isActive
+                  ? "bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24]"
+                  : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+              }`}
+            >
+              <span className="material-symbols-outlined text-xl leading-none">{icon}</span>
+              <span className="font-label-sm text-[11px] font-bold mt-0.5">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

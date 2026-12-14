@@ -321,7 +321,7 @@ export default function QuizTakingWorkspace({
     <DoodleBackground
       className={`overscroll-none select-none pt-0 ${
         isCodingLayoutActive
-          ? "min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col pb-0"
+          ? "min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col pb-24 lg:pb-0"
           : "min-h-[100dvh] pb-[max(3rem,env(safe-area-inset-bottom))]"
       }`}
     >
@@ -380,7 +380,123 @@ export default function QuizTakingWorkspace({
 
       {/* Top Control HUD */}
       {isCodingLayoutActive ? (
-        <header className="min-h-14 shrink-0 bg-surface-container-lowest border-b-2 border-on-surface px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-30">
+        <>
+          {/* Mobile Compact 2-Row Coding Header (`coding_ui_mobile`) */}
+          <header className="lg:hidden bg-secondary text-on-secondary sticky top-0 z-40 shrink-0 border-b-2 border-on-surface">
+            <div className="flex justify-between items-center w-full px-4 py-2 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 mr-1 shrink-0">
+                  <span className="material-symbols-outlined text-primary-container text-xl">
+                    terminal
+                  </span>
+                  <span className="font-headline-sm text-lg font-bold text-on-secondary tracking-tight">
+                    Proctora
+                  </span>
+                </div>
+
+                {hasMcq && hasCoding ? (
+                  <div
+                    role="tablist"
+                    aria-label="Exam Sections"
+                    className="flex items-center bg-on-surface/30 rounded-full p-0.5 border border-white/25"
+                  >
+                    {(["mcq", "coding"] as const).map((sec) => {
+                      const lockedBeforeOpen =
+                        sections?.mode === "sequential" &&
+                        !sections.firstSectionFinished &&
+                        sec === secondSequentialSection;
+                      const finishedLocked =
+                        sections?.mode === "sequential" &&
+                        sections.firstSectionFinished &&
+                        sec === firstSequentialSection;
+                      const isSelected = activeSection === sec;
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          role="tab"
+                          aria-selected={isSelected}
+                          disabled={lockedBeforeOpen}
+                          onClick={() => setSectionTabState({ phaseKey, section: sec })}
+                          className={`px-2.5 py-0.5 rounded-full font-label-sm text-xs transition-colors cursor-pointer disabled:opacity-50 ${
+                            isSelected
+                              ? "bg-secondary-container text-on-secondary-container border border-on-surface shadow-[2px_2px_0px_#1c1a24] font-bold"
+                              : "text-white/80 hover:text-white"
+                          }`}
+                        >
+                          {lockedBeforeOpen || finishedLocked ? "🔒 " : ""}
+                          {sec === "mcq" ? "MCQ" : "Coding"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full font-label-sm text-xs bg-secondary-container text-on-secondary-container border border-on-surface shadow-[2px_2px_0px_#1c1a24] font-bold">
+                    Coding
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={finishingSection || submitting}
+                  onClick={() =>
+                    canFinishFirstSection && sections
+                      ? setShowFinishSectionModal(true)
+                      : setShowSubmitModal(true)
+                  }
+                  className="bg-primary-container text-on-primary-fixed font-label-sm font-bold text-xs px-3 py-1 rounded-full border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] cursor-pointer disabled:opacity-50"
+                >
+                  {canFinishFirstSection ? "Finish Section" : "Finish"}
+                </button>
+                {canFinishFirstSection && (
+                  <button
+                    type="button"
+                    aria-label="End Exam"
+                    onClick={() => setShowSubmitModal(true)}
+                    className="p-1 rounded-full bg-surface-container-lowest text-on-surface border border-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-sm leading-none">flag</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center w-full px-4 py-1.5 bg-on-surface/25 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {runnerStatus && runnerStatus !== "idle" && onRetryRunner && (
+                  <RunnerGate status={runnerStatus} onRetry={onRetryRunner} compact />
+                )}
+                {proctor?.active && (
+                  <ProctorBadge
+                    violationCount={proctor.violationCount}
+                    maxViolations={proctor.maxViolations}
+                    isRecording={proctor.isRecording}
+                  />
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-body-sm text-xs text-secondary-fixed truncate max-w-[100px]">
+                  {candidateHandle}
+                </span>
+                <div className="flex items-center gap-1 bg-surface-container-lowest text-on-surface px-2.5 py-0.5 rounded-full border border-on-surface">
+                  <span className="material-symbols-outlined text-sm text-tertiary">timer</span>
+                  <span className="font-label-sm text-xs font-bold tabular-nums">
+                    {remainingSeconds !== null ? formatMmSs(remainingSeconds) : "Untimed"}
+                  </span>
+                  {overallRemainingSeconds !== null && (
+                    <span className="font-body-sm text-[11px] text-on-surface-variant tabular-nums">
+                      · {formatMmSs(overallRemainingSeconds)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </header>
+
+          {/* Desktop Edge-to-Edge Control Strip (`new_coding_ui`) */}
+          <header className="hidden lg:flex min-h-14 shrink-0 bg-surface-container-lowest border-b-2 border-on-surface px-4 py-2 items-center justify-between gap-3 z-30">
           {/* Left: Section Switcher Tabs */}
           <div className="flex items-center gap-2">
             {hasMcq && hasCoding ? (
@@ -493,7 +609,8 @@ export default function QuizTakingWorkspace({
               <span className="material-symbols-outlined text-[16px]">flag</span>
             </button>
           </div>
-        </header>
+          </header>
+        </>
       ) : (
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
         <div className="flex flex-wrap items-center gap-3">
