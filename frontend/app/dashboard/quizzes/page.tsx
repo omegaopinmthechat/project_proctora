@@ -13,6 +13,7 @@ import {
 } from "../../../components/ui/StateViews";
 import { ApiError, generateIdempotencyKey } from "../../../lib/api";
 import { quizCreatorApi } from "../../../lib/quizApi";
+import { summarizeQuestionCounts } from "../../../lib/coding/questionCount";
 import type { PageMeta, QuizStatus, QuizSummary } from "../../../lib/types";
 
 type PendingAction = {
@@ -343,8 +344,18 @@ export default function CreatorQuizzesDashboardPage() {
                           <span className="material-symbols-outlined text-[16px]">
                             help_outline
                           </span>
-                          {quiz._count.questions}{" "}
-                          {quiz._count.questions === 1 ? "question" : "questions"}
+                          {(() => {
+                            const qc = summarizeQuestionCounts(
+                              quiz._count.questions,
+                              quiz._count.codingQuestions ?? 0,
+                            );
+                            return (
+                              <>
+                                {qc.total} {qc.total === 1 ? "question" : "questions"}
+                                {qc.breakdown ? ` (${qc.breakdown})` : ""}
+                              </>
+                            );
+                          })()}
                         </span>
                         <span className="flex items-center gap-1">
                           <span className="material-symbols-outlined text-[16px]">timer</span>

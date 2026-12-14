@@ -6,6 +6,7 @@ import { detectDeviceClass } from "../../lib/enforcement/device";
 import { isFullscreenSupported } from "../../lib/proctor/fullscreen";
 import type { TakerQuizInfo } from "../../lib/types";
 import type { RunnerGateStatus } from "../../lib/coding/useRunnerStatus";
+import { summarizeQuestionCounts } from "../../lib/coding/questionCount";
 import { RunnerGate } from "../coding/RunnerGate";
 
 const subscribeNoop = () => () => {};
@@ -71,6 +72,7 @@ export default function RulesScreen({
   const maxViolations = info.maxViolations ?? 3;
   const attemptsLeft =
     info.maxAttempts !== null ? Math.max(0, info.maxAttempts - info.attemptsUsed) : null;
+  const qCounts = summarizeQuestionCounts(info.questionCount, info.codingQuestionCount ?? 0);
 
   return (
     <div className="max-w-[1040px] mx-auto flex flex-col gap-8">
@@ -141,7 +143,12 @@ export default function RulesScreen({
           </div>
           <div className="bg-surface-container rounded-xl p-3">
             <p className="font-label-sm text-on-surface-variant uppercase">Questions</p>
-            <p className="font-label-lg font-bold">{info.questionCount}</p>
+            <p className="font-label-lg font-bold">{qCounts.total}</p>
+            {qCounts.breakdown && (
+              <p className="font-label-sm text-xs text-on-surface-variant">
+                {qCounts.breakdown}
+              </p>
+            )}
           </div>
           <div className="bg-surface-container rounded-xl p-3">
             <p className="font-label-sm text-on-surface-variant uppercase">Attempts Used</p>

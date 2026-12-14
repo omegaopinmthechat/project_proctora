@@ -1,0 +1,329 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Proctora — Coding Exam Attempt</title>
+<!-- Tailwind CSS v3 CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts: Newsreader for editorial headings, Inter for UI, JetBrains Mono for code -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,600;6..72,700&amp;display=swap" rel="stylesheet">
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: '#fcf8ff',
+            royal: '#5003C0',
+            'royal-hover': '#3f0299',
+            sun: '#ffd51e',
+            ink: '#18141f',
+          },
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="custom-scrollbars">
+    /* Crisp, minimal scrollbars matching the editorial workspace */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4cde0;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #b2a7c4;
+    }
+    .monokai-scroll::-webkit-scrollbar-thumb {
+      background: #49483e;
+    }
+    .monokai-scroll::-webkit-scrollbar-thumb:hover {
+      background: #626155;
+    }
+  </style>
+<style data-purpose="monokai-syntax">
+    /* Classic Monokai Dark palette for the code editor */
+    .monokai-bg { background-color: #272822; color: #F8F8F2; }
+    .monokai-gutter { color: #90908A; }
+    .monokai-active-line { background-color: #3E3D32; }
+    .tok-kw { color: #F92672; }
+    .tok-type { color: #66D9EF; }
+    .tok-str { color: #E6DB74; }
+    .tok-num { color: #AE81FF; }
+    .tok-com { color: #75715E; font-style: italic; }
+  </style>
+</head>
+<body class="bg-surface text-ink font-sans h-screen w-screen overflow-hidden flex flex-col select-none">
+<!-- BEGIN: ExamControlStrip -->
+<header class="h-14 shrink-0 bg-white border-b-2 border-ink px-4 flex items-center justify-between gap-4" data-purpose="exam-control-strip">
+<!-- Left: Section Switcher Tabs -->
+<div aria-label="Exam Sections" class="flex items-center gap-2" role="tablist">
+<button aria-selected="false" class="px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-ink bg-surface text-ink hover:bg-gray-100 transition-colors" role="tab" type="button">
+        MCQ
+      </button>
+<button aria-selected="true" class="px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-ink bg-royal text-white shadow-[2px_2px_0px_#18141f]" role="tab" type="button">
+        Coding
+      </button>
+</div>
+<!-- Center: Candidate Handle & Runner Status -->
+<div class="flex items-center gap-3">
+<span class="text-sm font-semibold tracking-tight text-ink">@alexvance</span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full border-2 border-ink bg-emerald-100 text-emerald-950">
+<span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+        Code Runner: Ready
+      </span>
+</div>
+<!-- Right: Countdown Timer & Finish Action -->
+<div class="flex items-center gap-4">
+<div class="text-right leading-tight">
+<div class="font-mono text-base font-bold text-ink tracking-tight" id="exam-timer">42:18</div>
+<div class="text-[11px] font-medium text-gray-600">Coding Section · 60:00 total</div>
+</div>
+<button class="px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-ink bg-sun text-ink hover:bg-yellow-300 shadow-[2px_2px_0px_#18141f] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all" type="button">
+        Finish Coding Section
+      </button>
+</div>
+</header>
+<!-- END: ExamControlStrip -->
+<!-- BEGIN: SplitPaneWorkspace -->
+<main class="flex-1 flex min-h-0 w-full overflow-hidden" data-purpose="coding-workspace"><aside class="w-56 shrink-0 h-full border-r-2 border-ink bg-white flex flex-col min-h-0" data-purpose="question-nav-rail"><div class="px-4 py-3 border-b-2 border-ink bg-surface shrink-0"><h2 class="text-xs font-bold uppercase tracking-wider text-ink">Questions</h2><p class="text-[11px] text-gray-600 mt-0.5">3 Coding Problems</p></div><div class="flex-1 overflow-y-auto p-3 space-y-2"><button class="w-full text-left p-2.5 rounded border-2 border-ink bg-surface shadow-[2px_2px_0px_#18141f] flex items-center gap-2.5 transition-colors" type="button"><span class="w-6 h-6 shrink-0 rounded border-2 border-ink bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">1</span><div class="min-w-0 flex-1"><div class="text-xs font-bold text-ink truncate">Q1: Two Sum</div><div class="text-[11px] font-medium text-emerald-700">Attempted · 7/10</div></div></button><button class="w-full text-left p-2.5 rounded border-2 border-ink/20 bg-white hover:bg-gray-100 flex items-center gap-2.5 transition-colors" type="button"><span class="w-6 h-6 shrink-0 rounded border-2 border-ink bg-[#BE185D] text-white text-xs font-bold flex items-center justify-center">2</span><div class="min-w-0 flex-1"><div class="text-xs font-semibold text-ink truncate">Q2: Merge Intervals</div><div class="text-[11px] font-medium text-[#BE185D]">Visited</div></div></button><button class="w-full text-left p-2.5 rounded border-2 border-ink/20 bg-white hover:bg-gray-100 flex items-center gap-2.5 transition-colors" type="button"><span class="w-6 h-6 shrink-0 rounded border-2 border-ink bg-[#5003C0] text-white text-xs font-bold flex items-center justify-center">3</span><div class="min-w-0 flex-1"><div class="text-xs font-semibold text-ink truncate">Q3: LRU Cache</div><div class="text-[11px] font-medium text-[#5003C0]">Marked for Review</div></div></button></div><div class="p-3 border-t-2 border-ink bg-surface space-y-1.5 shrink-0"><div class="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">Status Legend</div><div class="flex items-center gap-2 text-[11px] font-medium text-ink"><span class="w-3 h-3 rounded-sm border border-ink bg-emerald-600 shrink-0"></span><span>Attempted</span></div><div class="flex items-center gap-2 text-[11px] font-medium text-ink"><span class="w-3 h-3 rounded-sm border border-ink bg-[#5003C0] shrink-0"></span><span>Marked for Review</span></div><div class="flex items-center gap-2 text-[11px] font-medium text-ink"><span class="w-3 h-3 rounded-sm border border-ink bg-[#BE185D] shrink-0"></span><span>Visited (Unattempted)</span></div><div class="flex items-center gap-2 text-[11px] font-medium text-ink"><span class="w-3 h-3 rounded-sm border border-ink bg-white shrink-0"></span><span>Unvisited</span></div></div></aside>
+<!-- BEGIN: ProblemStatementPane -->
+<section class="h-full border-r-2 border-ink bg-surface flex flex-col min-h-0 flex-1" data-purpose="problem-statement-pane">
+<!-- Question Selector Pills -->
+
+<!-- Scrollable Problem Content -->
+<div class="flex-1 overflow-y-auto p-6 space-y-6 select-text">
+<!-- Problem Header -->
+<div class="space-y-3 pb-4 border-b-2 border-ink/15">
+<div class="flex items-start justify-between gap-3">
+<h1 class="font-serif text-2xl font-bold text-ink leading-tight">Q1. Two Sum</h1>
+<div class="flex items-center gap-2 shrink-0"><button class="px-2.5 py-1 text-xs font-semibold rounded border-2 border-ink bg-white text-royal hover:bg-gray-100 transition-colors" type="button">Mark for Review</button><span class="shrink-0 px-2.5 py-1 text-xs font-bold rounded border-2 border-ink bg-sun text-ink">Best: 7 / 10 pts</span></div>
+</div>
+<div class="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-mono font-medium rounded border border-ink/30 bg-white text-gray-700">
+<span>2000 ms</span>
+<span>·</span>
+<span>256 MB</span>
+</div>
+</div>
+<!-- Problem Statement -->
+<div class="space-y-2">
+<h2 class="text-xs font-bold uppercase tracking-wider text-royal">Problem Statement</h2>
+<p class="text-sm leading-relaxed text-gray-800">
+            Given an array of integers <code class="font-mono text-xs bg-white px-1.5 py-0.5 rounded border border-ink/20">nums</code> and an integer <code class="font-mono text-xs bg-white px-1.5 py-0.5 rounded border border-ink/20">target</code>, return the 0-based indices of the two numbers such that they add up to <code class="font-mono text-xs bg-white px-1.5 py-0.5 rounded border border-ink/20">target</code>.
+          </p>
+<p class="text-sm leading-relaxed text-gray-800">
+            You may assume that each input has exactly one valid solution, and you may not use the same element twice. Return the indices in ascending order.
+          </p>
+</div>
+<!-- Input Format -->
+<div class="space-y-1.5">
+<h2 class="text-xs font-bold uppercase tracking-wider text-royal">Input Format</h2>
+<p class="text-sm leading-relaxed text-gray-800">
+            The first line contains two space-separated integers <code class="font-mono text-xs bg-white px-1 py-0.5 rounded border border-ink/20">n</code> and <code class="font-mono text-xs bg-white px-1 py-0.5 rounded border border-ink/20">target</code>.<br>
+            The second line contains <code class="font-mono text-xs bg-white px-1 py-0.5 rounded border border-ink/20">n</code> space-separated integers representing the array <code class="font-mono text-xs bg-white px-1 py-0.5 rounded border border-ink/20">nums</code>.
+          </p>
+</div>
+<!-- Output Format -->
+<div class="space-y-1.5">
+<h2 class="text-xs font-bold uppercase tracking-wider text-royal">Output Format</h2>
+<p class="text-sm leading-relaxed text-gray-800">
+            Print two space-separated integers representing the 0-based indices of the two elements.
+          </p>
+</div>
+<!-- Constraints -->
+<div class="space-y-1.5">
+<h2 class="text-xs font-bold uppercase tracking-wider text-royal">Constraints</h2>
+<ul class="text-sm font-mono text-gray-800 space-y-1 list-disc list-inside">
+<li>2 ≤ n ≤ 10<sup>5</sup></li>
+<li>-10<sup>9</sup> ≤ nums[i] ≤ 10<sup>9</sup></li>
+<li>-10<sup>9</sup> ≤ target ≤ 10<sup>9</sup></li>
+</ul>
+</div>
+<!-- Sample Tests -->
+<div class="space-y-3 pt-2">
+<h2 class="text-xs font-bold uppercase tracking-wider text-royal">Sample Tests</h2>
+<div class="rounded border-2 border-ink bg-white overflow-hidden">
+<div class="px-3 py-1.5 bg-gray-100 border-b-2 border-ink text-xs font-bold text-ink">
+              Sample 1
+            </div>
+<div class="grid grid-cols-2 divide-x-2 divide-ink">
+<div class="p-3">
+<div class="text-[11px] font-semibold uppercase text-gray-500 mb-1">Input</div>
+<pre class="font-mono text-xs text-ink leading-relaxed">4 9
+2 7 11 15</pre>
+</div>
+<div class="p-3">
+<div class="text-[11px] font-semibold uppercase text-gray-500 mb-1">Expected Output</div>
+<pre class="font-mono text-xs text-ink leading-relaxed">0 1</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- END: ProblemStatementPane -->
+<!-- BEGIN: CodeEditorAndOutputPane -->
+<section class="h-full flex flex-col min-h-0 bg-surface w-[50%]" data-purpose="editor-output-pane">
+<!-- Editor Toolbar -->
+<div class="px-4 py-2.5 bg-white border-b-2 border-ink flex items-center justify-between gap-3 shrink-0">
+<div class="flex items-center gap-3">
+<select aria-label="Programming Language" class="text-xs font-semibold rounded border-2 border-ink bg-surface py-1.5 pl-2.5 pr-7 focus:ring-0 focus:border-royal">
+<option selected="">Python 3</option>
+<option>C++ 17</option>
+<option>Java 17</option>
+<option>JavaScript (Node)</option>
+</select>
+<span class="text-xs text-gray-500 font-medium hidden xl:inline">Java: keep class named <code class="font-mono text-ink">Main</code></span>
+</div>
+<div class="flex items-center gap-2.5">
+<!-- Theme Toggle -->
+<div aria-label="Editor Theme" class="inline-flex rounded border-2 border-ink overflow-hidden text-xs font-semibold" role="group">
+<button class="px-2.5 py-1 bg-ink text-white" type="button">Dark</button>
+<button class="px-2.5 py-1 bg-white text-ink hover:bg-gray-100" type="button">Bright</button>
+</div>
+<!-- Action Buttons -->
+<button class="px-3 py-1.5 text-xs font-semibold rounded border-2 border-ink bg-white text-ink hover:bg-gray-100" type="button">
+            Run
+          </button>
+<button class="px-3 py-1.5 text-xs font-semibold rounded border-2 border-ink bg-white text-ink hover:bg-gray-100" type="button">
+            Run Samples
+          </button>
+<button class="px-4 py-1.5 text-xs font-semibold rounded border-2 border-ink bg-royal text-white hover:bg-royal-hover shadow-[2px_2px_0px_#18141f]" type="button">
+            Submit
+          </button>
+</div>
+</div>
+<!-- Monaco Code Editor (Monokai Dark) -->
+<div class="flex-1 min-h-0 monokai-bg flex flex-col relative select-text" data-purpose="monaco-editor">
+<!-- Subtle Autosaved Indicator -->
+<div class="absolute top-2.5 right-4 z-10 text-[11px] font-mono text-[#90908A] bg-[#272822]/90 px-2 py-0.5 rounded border border-[#3E3D32]">
+          Autosaved
+        </div>
+<!-- Code Area with Line Numbers -->
+<div class="flex-1 overflow-y-auto monokai-scroll py-3 font-mono text-[13px] leading-[1.6]">
+<div class="flex">
+<!-- Line Numbers Gutter -->
+<div class="w-12 shrink-0 text-right pr-4 monokai-gutter select-none">
+<div>1</div>
+<div>2</div>
+<div>3</div>
+<div>4</div>
+<div>5</div>
+<div>6</div>
+<div>7</div>
+<div>8</div>
+<div>9</div>
+<div>10</div>
+<div>11</div>
+<div>12</div>
+<div>13</div>
+<div>14</div>
+</div>
+<!-- Syntax Highlighted Python Code -->
+<div class="flex-1 pr-4 whitespace-pre">
+<div><span class="tok-kw">import</span> sys</div>
+<div>&nbsp;</div>
+<div><span class="tok-kw">def</span> <span class="tok-type">solve</span>():</div>
+<div> <span class="tok-com"># Read n and target from standard input</span></div>
+<div>    data = sys.stdin.read().split()</div>
+<div> <span class="tok-kw">if not</span> data:</div>
+<div> <span class="tok-kw">return</span></div>
+<div>    n, target = <span class="tok-type">int</span>(data[<span class="tok-num">0</span>]), <span class="tok-type">int</span>(data[<span class="tok-num">1</span>])</div>
+<div>    nums = [<span class="tok-type">int</span>(x) <span class="tok-kw">for</span> x <span class="tok-kw">in</span> data[<span class="tok-num">2</span>:<span class="tok-num">2</span> + n]]</div>
+<div class="monokai-active-line -mx-2 px-2">    seen = {}</div>
+<div> <span class="tok-kw">for</span> i, num <span class="tok-kw">in</span> <span class="tok-type">enumerate</span>(nums):</div>
+<div>        diff = target - num</div>
+<div> <span class="tok-kw">if</span> diff <span class="tok-kw">in</span> seen:</div>
+<div> <span class="tok-type">print</span>(<span class="tok-str">f"</span>{seen[diff]} {i}<span class="tok-str">"</span>)</div>
+<div> <span class="tok-kw">return</span></div>
+<div>        seen[num] = i</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Output & Test Results Panel -->
+<div class="h-52 shrink-0 border-t-2 border-ink bg-white flex flex-col" data-purpose="output-panel">
+<!-- Panel Tabs -->
+<div class="px-4 border-b-2 border-ink bg-surface flex items-center gap-1 shrink-0" role="tablist">
+<button class="panel-tab px-3 py-2 text-xs font-semibold text-gray-600 hover:text-ink border-b-2 border-transparent" data-tab="custom-input" type="button">
+            Custom Input
+          </button>
+<button class="panel-tab px-3 py-2 text-xs font-semibold text-gray-600 hover:text-ink border-b-2 border-transparent" data-tab="output" type="button">
+            Output
+          </button>
+<button class="panel-tab px-3 py-2 text-xs font-semibold text-royal border-b-2 border-royal bg-white" data-tab="test-results" type="button">
+            Test Results
+          </button>
+</div>
+<!-- Test Results View (Active) -->
+<div class="panel-content flex-1 overflow-y-auto p-3.5 space-y-2.5" id="panel-test-results">
+<!-- Summary Bar -->
+<div class="flex items-center justify-between px-3 py-1.5 rounded border-2 border-ink bg-surface text-xs font-semibold">
+<span>Best: 7 / 10 points · 2 / 3 tests passed</span>
+<span class="font-mono text-gray-600">Last run: 12s ago</span>
+</div>
+<!-- Compact Test Rows -->
+<div class="divide-y divide-gray-200 border-2 border-ink rounded overflow-hidden text-xs">
+<div class="px-3 py-2 flex items-center justify-between bg-white">
+<span class="font-semibold text-ink">Test 1 (Sample)</span>
+<span class="font-mono font-semibold text-emerald-700">Accepted · 12 ms</span>
+</div>
+<div class="px-3 py-2 flex items-center justify-between bg-white">
+<span class="font-semibold text-ink">Test 2 (Hidden)</span>
+<span class="font-mono font-semibold text-emerald-700">Accepted · 18 ms</span>
+</div>
+<div class="px-3 py-2 flex items-center justify-between bg-red-50/60">
+<span class="font-semibold text-ink">Test 3 (Hidden)</span>
+<span class="font-mono font-semibold text-red-700">Wrong Answer · 15 ms</span>
+</div>
+</div>
+</div>
+<!-- Custom Input View (Hidden by default) -->
+<div class="panel-content hidden flex-1 p-3" id="panel-custom-input">
+<textarea class="w-full h-full font-mono text-xs border-2 border-ink rounded p-2 resize-none focus:ring-0 focus:border-royal" placeholder="Enter custom stdin here...">4 9
+2 7 11 15</textarea>
+</div>
+<!-- Output View (Hidden by default) -->
+<div class="panel-content hidden flex-1 p-3 font-mono text-xs text-ink bg-surface overflow-y-auto" id="panel-output">
+<div class="text-gray-500 mb-1">// Standard Output</div>
+<pre>0 1</pre>
+</div>
+</div>
+</section>
+<!-- END: CodeEditorAndOutputPane -->
+</main>
+<!-- END: SplitPaneWorkspace -->
+<script data-purpose="panel-tab-switcher">
+    // Simple tab switching for the bottom Output & Test Results panel
+    const tabs = document.querySelectorAll('.panel-tab');
+    const contents = document.querySelectorAll('.panel-content');
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+
+        tabs.forEach(t => {
+          t.classList.remove('text-royal', 'border-royal', 'bg-white');
+          t.classList.add('text-gray-600', 'border-transparent');
+        });
+        tab.classList.remove('text-gray-600', 'border-transparent');
+        tab.classList.add('text-royal', 'border-royal', 'bg-white');
+
+        contents.forEach(c => c.classList.add('hidden'));
+        document.getElementById(`panel-${target}`).classList.remove('hidden');
+      });
+    });
+  </script>
+
+
+</body></html>

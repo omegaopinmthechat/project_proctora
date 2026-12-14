@@ -130,10 +130,13 @@ export default function QuizTakingWorkspace({
   const [showFinishSectionModal, setShowFinishSectionModal] = useState(false);
   const [savingBeforeNext, setSavingBeforeNext] = useState(false);
   const [codingActiveIdx, setCodingActiveIdx] = useState(0);
+  const [codingVisited, setCodingVisited] = useState<number[]>([0]);
+  const [codingReviewIds, setCodingReviewIds] = useState<string[]>([]);
   const [codingLangByQ, setCodingLangByQ] = useState<Record<string, CodeLanguage>>({});
   const [codingCustomInputByQ, setCodingCustomInputByQ] = useState<Record<string, string>>({});
   const [codingOutputTab, setCodingOutputTab] = useState<"custom" | "output" | "results">("custom");
   const [codingLatestJobByQ, setCodingLatestJobByQ] = useState<Record<string, JobView | null>>({});
+  const [codingLastRunAtByQ, setCodingLastRunAtByQ] = useState<Record<string, number>>({});
 
   // Per-question pace timer (local display only; master timer uses server offset via props)
   useEffect(() => {
@@ -312,8 +315,16 @@ export default function QuizTakingWorkspace({
 
   const isContentBlocked = Boolean(proctor?.isContentBlocked);
 
+  const isCodingLayoutActive = activeSection === "coding" && hasCoding && !isContentBlocked;
+
   return (
-    <DoodleBackground className="min-h-[100dvh] overscroll-none select-none pb-[max(3rem,env(safe-area-inset-bottom))] pt-0">
+    <DoodleBackground
+      className={`overscroll-none select-none pt-0 ${
+        isCodingLayoutActive
+          ? "min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col pb-0"
+          : "min-h-[100dvh] pb-[max(3rem,env(safe-area-inset-bottom))]"
+      }`}
+    >
       {/* Screen-reader milestone announcements (§8.6) */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {timerAnnouncement}
@@ -368,6 +379,122 @@ export default function QuizTakingWorkspace({
       )}
 
       {/* Top Control HUD */}
+      {isCodingLayoutActive ? (
+        <header className="min-h-14 shrink-0 bg-surface-container-lowest border-b-2 border-on-surface px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-30">
+          {/* Left: Section Switcher Tabs */}
+          <div className="flex items-center gap-2">
+            {hasMcq && hasCoding ? (
+              <div
+                role="tablist"
+                aria-label="Exam Sections"
+                className="flex items-center gap-2"
+              >
+                {(["mcq", "coding"] as const).map((sec) => {
+                  const lockedBeforeOpen =
+                    sections?.mode === "sequential" &&
+                    !sections.firstSectionFinished &&
+                    sec === secondSequentialSection;
+                  const finishedLocked =
+                    sections?.mode === "sequential" &&
+                    sections.firstSectionFinished &&
+                    sec === firstSequentialSection;
+                  const isSelected = activeSection === sec;
+                  const label = sec === "mcq" ? "MCQ" : "Coding";
+
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      disabled={lockedBeforeOpen}
+                      title={
+                        lockedBeforeOpen
+                          ? "Finish the first section to unlock"
+                          : finishedLocked
+                          ? "This section is finished"
+                          : undefined
+                      }
+                      onClick={() => setSectionTabState({ phaseKey, section: sec })}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-on-surface transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isSelected
+                          ? "bg-secondary text-white shadow-[2px_2px_0px_#1c1a24]"
+                          : "bg-surface text-on-surface hover:bg-surface-container"
+                      }`}
+                    >
+                      {(lockedBeforeOpen || finishedLocked) && (
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          lock
+                        </span>
+                      )}
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-on-surface bg-secondary text-white shadow-[2px_2px_0px_#1c1a24]">
+                Coding
+              </span>
+            )}
+          </div>
+
+          {/* Center: Candidate Handle, Code Runner Status & Proctor Badge */}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold tracking-tight text-on-surface">
+              {candidateHandle}
+            </span>
+            {runnerStatus && runnerStatus !== "idle" && onRetryRunner && (
+              <RunnerGate status={runnerStatus} onRetry={onRetryRunner} compact />
+            )}
+            {proctor?.active && (
+              <ProctorBadge
+                violationCount={proctor.violationCount}
+                maxViolations={proctor.maxViolations}
+                isRecording={proctor.isRecording}
+              />
+            )}
+          </div>
+
+          {/* Right: Countdown Timer & Section / End Exam Actions */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-right leading-tight">
+              <div className="font-mono text-base font-bold text-on-surface tracking-tight tabular-nums">
+                {remainingSeconds !== null ? formatMmSs(remainingSeconds) : "Untimed"}
+              </div>
+              {remainingSeconds !== null && (
+                <div className="text-[11px] font-medium text-on-surface-variant">
+                  {overallRemainingSeconds !== null
+                    ? `Coding Section · ${formatMmSs(overallRemainingSeconds)} total`
+                    : sections?.timingMode === "per_section"
+                    ? "Coding Section"
+                    : `${codingQuestions.length} ${codingQuestions.length === 1 ? "Problem" : "Problems"} · ${totalCodingPoints} pts`}
+                </div>
+              )}
+            </div>
+
+            {canFinishFirstSection && sections && (
+              <button
+                type="button"
+                disabled={finishingSection || submitting}
+                onClick={() => setShowFinishSectionModal(true)}
+                className="px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-on-surface bg-primary-container text-on-surface hover:opacity-90 shadow-[2px_2px_0px_#1c1a24] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer disabled:opacity-50 touch-manipulation"
+              >
+                Finish {sections.current === "mcq" ? "MCQ" : "Coding"} Section
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowSubmitModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded border-2 border-on-surface bg-secondary-container text-on-secondary-container hover:opacity-90 shadow-[2px_2px_0px_#1c1a24] cursor-pointer touch-manipulation"
+            >
+              <span>End Exam</span>
+              <span className="material-symbols-outlined text-[16px]">flag</span>
+            </button>
+          </div>
+        </header>
+      ) : (
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-6 py-2.5 bg-surface shadow-md border-b border-surface-container-highest">
         <div className="flex flex-wrap items-center gap-3">
           {hasMcq && hasCoding && (
@@ -545,6 +672,7 @@ export default function QuizTakingWorkspace({
           </button>
         </div>
       </header>
+      )}
 
       {/* Content Blocking (§6.5): unmount question/option DOM in gate/warning and render non-informative blurred blocks */}
       {isContentBlocked ? (
@@ -575,6 +703,10 @@ export default function QuizTakingWorkspace({
           onDraftChange={(cqId, lang, code) => onCodingDraftChange?.(cqId, lang, code)}
           initialActiveIdx={codingActiveIdx}
           onActiveIdxChange={setCodingActiveIdx}
+          initialVisited={codingVisited}
+          onVisitedChange={setCodingVisited}
+          initialReviewIds={codingReviewIds}
+          onReviewIdsChange={setCodingReviewIds}
           initialLangByQ={codingLangByQ}
           onLangChange={(cqId, lang) =>
             setCodingLangByQ((prev) => ({ ...prev, [cqId]: lang }))
@@ -588,6 +720,10 @@ export default function QuizTakingWorkspace({
           initialLatestJobByQ={codingLatestJobByQ}
           onLatestJobChange={(cqId, job) =>
             setCodingLatestJobByQ((prev) => ({ ...prev, [cqId]: job }))
+          }
+          initialLastRunAtByQ={codingLastRunAtByQ}
+          onLastRunAtChange={(cqId, ts) =>
+            setCodingLastRunAtByQ((prev) => ({ ...prev, [cqId]: ts }))
           }
           onRunnerUnavailable={() => onRunnerUnavailable?.()}
           onRetryRunner={() => onRetryRunner?.()}

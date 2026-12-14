@@ -39,6 +39,10 @@ export interface CodingWorkspaceProps {
   onDraftChange?: (cqId: string, language: CodeLanguage, code: string) => void;
   initialActiveIdx?: number;
   onActiveIdxChange?: (idx: number) => void;
+  initialVisited?: number[];
+  onVisitedChange?: (visited: number[]) => void;
+  initialReviewIds?: string[];
+  onReviewIdsChange?: (ids: string[]) => void;
   initialLangByQ?: Record<string, CodeLanguage>;
   onLangChange?: (cqId: string, language: CodeLanguage) => void;
   initialCustomInputByQ?: Record<string, string>;
@@ -47,6 +51,8 @@ export interface CodingWorkspaceProps {
   onOutputTabChange?: (tab: "custom" | "output" | "results") => void;
   initialLatestJobByQ?: Record<string, JobView | null>;
   onLatestJobChange?: (cqId: string, job: JobView | null) => void;
+  initialLastRunAtByQ?: Record<string, number>;
+  onLastRunAtChange?: (cqId: string, timestampMs: number) => void;
   onRunnerUnavailable: () => void;
   onRetryRunner: () => void;
   onAttemptConflict: (err: unknown) => boolean;
@@ -82,6 +88,15 @@ function getEffectiveCustomInput(
   return cq.sampleTests[0]?.input ?? "";
 }
 
+function formatRelativeSeconds(lastRunMs: number | undefined, nowMs: number): string {
+  if (!lastRunMs || !nowMs) return "Not run yet";
+  const diffSec = Math.max(0, Math.floor((nowMs - lastRunMs) / 1000));
+  if (diffSec < 3) return "Just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  return `${mins}m ago`;
+}
+
 export default function CodingWorkspace({
   attemptId,
   questions,
@@ -92,6 +107,10 @@ export default function CodingWorkspace({
   onDraftChange,
   initialActiveIdx = 0,
   onActiveIdxChange,
+  initialVisited = [0],
+  onVisitedChange,
+  initialReviewIds = [],
+  onReviewIdsChange,
   initialLangByQ,
   onLangChange,
   initialCustomInputByQ,
@@ -100,6 +119,8 @@ export default function CodingWorkspace({
   onOutputTabChange,
   initialLatestJobByQ,
   onLatestJobChange,
+  initialLastRunAtByQ,
+  onLastRunAtChange,
   onRunnerUnavailable,
   onRetryRunner,
   onAttemptConflict,
@@ -108,9 +129,14 @@ export default function CodingWorkspace({
   onProgressUpdate,
 }: CodingWorkspaceProps) {
   const [activeIdx, setActiveIdx] = useState(initialActiveIdx);
-  const [mobileTab, setMobileTab] = useState<"problem" | "code" | "output">("problem");
+  const [visitedSet, setVisitedSet] = useState<Set<number>>(() => new Set(initialVisited));
+  const [reviewSet, setReviewSet] = useState<Set<string>>(() => new Set(initialReviewIds));
+  const [mobileTab, setMobileTab] = useState<"questions" | "problem" | "code" | "output">(
+    "problem",
+  );
   const [outputTab, setOutputTab] = useState<"custom" | "output" | "results">(initialOutputTab);
   const [editorTheme, setEditorTheme] = useState<EditorThemeMode>(() => loadEditorTheme());
+  const [editorReady, setEditorReady] = useState(false);
 
   const [langByQ, setLangByQ] = useState<Record<string, CodeLanguage>>(
     () => ({ ...(initialLangByQ ?? {}) }),
@@ -130,6 +156,10 @@ export default function CodingWorkspace({
   const [latestJobByQ, setLatestJobByQ] = useState<Record<string, JobView | null>>(
     () => ({ ...(initialLatestJobByQ ?? {}) }),
   );
+  const [lastRunAtByQ, setLastRunAtByQ] = useState<Record<string, number>>(
+    () => ({ ...(initialLastRunAtByQ ?? {}) }),
+  );
+  const [nowMs, setNowMs] = useState<number>(0);
   const [jobErrorByQ, setJobErrorByQ] = useState<
     Record<string, { message: string; retryable: boolean; kind: CodeJobKind } | null>
   >({});
@@ -149,6 +179,19 @@ export default function CodingWorkspace({
     attemptIdRef.current = attemptId;
     sectionLockedRef.current = sectionLocked;
   }, [attemptId, sectionLocked]);
+
+  useEffect(() => {
+    const syncTimer = setTimeout(() => setNowMs(Date.now()), 0);
+    const tick = setInterval(() => {
+      if (mountedRef.current) {
+        setNowMs(Date.now());
+      }
+    }, 5_000);
+    return () => {
+      clearTimeout(syncTimer);
+      clearInterval(tick);
+    };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -178,6 +221,26 @@ export default function CodingWorkspace({
   const safeIdx = Math.min(activeIdx, Math.max(0, questions.length - 1));
   const activeCq = questions[safeIdx];
   const activeLang: CodeLanguage = activeCq ? langByQ[activeCq.id] ?? "python" : "python";
+
+  const paletteStats = useMemo(() => {
+    let attempted = 0;
+    let review = 0;
+    let visitedUnattempted = 0;
+    let remaining = 0;
+
+    questions.forEach((q, idx) => {
+      const isAtt = (codingProgress[q.id]?.submissions ?? 0) > 0;
+      const isRev = reviewSet.has(q.id);
+      const isVis = visitedSet.has(idx);
+
+      if (isRev) review++;
+      if (isAtt) attempted++;
+      else if (isVis) visitedUnattempted++;
+      else remaining++;
+    });
+
+    return { attempted, review, visitedUnattempted, remaining };
+  }, [codingProgress, questions, reviewSet, visitedSet]);
 
   const getCode = useCallback(
     (cq: TakerAttemptCodingQuestion, lang: CodeLanguage): string => {
@@ -216,7 +279,6 @@ export default function CodingWorkspace({
       if (lastSavedTextRef.current[key] === code) {
         return;
       }
-      // Skip saving unmodified starter template unless user already modified/saved before
       if (
         lastSavedTextRef.current[key] === undefined &&
         buffersRef.current[cq.id]?.[lang] === undefined
@@ -300,6 +362,16 @@ export default function CodingWorkspace({
     [onLatestJobChange],
   );
 
+  const recordRunTimestamp = useCallback(
+    (cqId: string) => {
+      const ts = Date.now();
+      setNowMs(ts);
+      setLastRunAtByQ((prev) => ({ ...prev, [cqId]: ts }));
+      onLastRunAtChange?.(cqId, ts);
+    },
+    [onLastRunAtChange],
+  );
+
   const handleCodeChange = useCallback(
     (nextCode: string) => {
       if (!activeCq || sectionLocked) return;
@@ -326,12 +398,45 @@ export default function CodingWorkspace({
   );
 
   const handleSelectProblem = (nextIdx: number) => {
+    if (nextIdx < 0 || nextIdx >= questions.length) return;
     if (activeCq) {
       void flushDraft(activeCq, activeLang);
     }
     setCodeLimitError("");
     setActiveIdx(nextIdx);
     onActiveIdxChange?.(nextIdx);
+    setVisitedSet((prev) => {
+      if (prev.has(nextIdx)) return prev;
+      const next = new Set(prev);
+      next.add(nextIdx);
+      onVisitedChange?.(Array.from(next));
+      return next;
+    });
+    setMobileTab("problem");
+  };
+
+  const handleToggleMarkForReview = () => {
+    if (!activeCq) return;
+    setReviewSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(activeCq.id)) next.delete(activeCq.id);
+      else next.add(activeCq.id);
+      onReviewIdsChange?.(Array.from(next));
+      return next;
+    });
+  };
+
+  const handleMarkForReviewAndNext = () => {
+    if (!activeCq) return;
+    setReviewSet((prev) => {
+      const next = new Set(prev);
+      next.add(activeCq.id);
+      onReviewIdsChange?.(Array.from(next));
+      return next;
+    });
+    if (safeIdx < questions.length - 1) {
+      handleSelectProblem(safeIdx + 1);
+    }
   };
 
   const handleLanguageChange = (nextLang: CodeLanguage) => {
@@ -382,6 +487,7 @@ export default function CodingWorkspace({
 
           setKindPending(cq.id, kind, false);
           delete pollTimersRef.current[pollKey];
+          recordRunTimestamp(cq.id);
 
           if (view.status === "failed") {
             if (view.error === "runner_restarted" || view.error === "runner_unavailable") {
@@ -449,7 +555,6 @@ export default function CodingWorkspace({
               return;
             }
           }
-          // Transient poll hiccup: keep polling once more
           pollTimersRef.current[pollKey] = setTimeout(() => {
             void pollOnce();
           }, JOB_POLL_MS);
@@ -463,6 +568,7 @@ export default function CodingWorkspace({
       onAttemptEnded,
       onProgressUpdate,
       onRunnerUnavailable,
+      recordRunTimestamp,
       setKindPending,
       updateLatestJob,
       updateOutputTab,
@@ -471,7 +577,7 @@ export default function CodingWorkspace({
 
   const dispatchJob = useCallback(
     async (cq: TakerAttemptCodingQuestion, lang: CodeLanguage, kind: CodeJobKind) => {
-      if (sectionLocked || !runnerReady) return;
+      if (sectionLocked || !runnerReady || !editorReady) return;
       const code = getCode(cq, lang);
       if (utf8ByteLength(code) > CODE_MAX_BYTES) {
         setCodeLimitError("Code exceeds the 64 KB limit.");
@@ -487,8 +593,7 @@ export default function CodingWorkspace({
             kind,
           },
         }));
-        setOutputTab("custom");
-        onOutputTabChange?.("custom");
+        updateOutputTab("custom");
         setMobileTab("output");
         return;
       }
@@ -588,11 +693,11 @@ export default function CodingWorkspace({
     [
       attemptId,
       customInputByQ,
+      editorReady,
       flushDraft,
       getCode,
       onAttemptConflict,
       onAttemptEnded,
-      onOutputTabChange,
       onRunnerUnavailable,
       onSectionLockedError,
       pollJobUntilDone,
@@ -624,29 +729,31 @@ export default function CodingWorkspace({
   const activeError = jobErrorByQ[activeCq.id] ?? null;
   const effectiveTimeMs = activeCq.timeLimitMs * LANGUAGE_TIME_MULTIPLIERS[activeLang];
   const customInput = getEffectiveCustomInput(activeCq, customInputByQ);
+  const isMarkedForReview = reviewSet.has(activeCq.id);
+  const lastRunText = formatRelativeSeconds(lastRunAtByQ[activeCq.id], nowMs);
+  const runControlsDisabled = sectionLocked || !runnerReady || !editorReady;
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 pt-3 pb-4 flex flex-col gap-3">
+    <div className="flex-1 flex flex-col min-h-0 w-full">
       {sectionLocked && (
         <div
           role="status"
-          className="bg-surface-container-lowest border-2 border-on-surface rounded-xl px-4 py-3 flex items-center gap-2.5 shadow-[3px_3px_0px_#1c1a24]"
+          className="bg-primary-container text-on-surface border-b-2 border-on-surface px-4 py-2 flex items-center gap-2 font-label-md font-bold shrink-0"
         >
-          <span className="material-symbols-outlined text-secondary">lock</span>
-          <span className="font-label-lg font-bold text-on-surface">
-            This section is finished. Code is read-only.
-          </span>
+          <span className="material-symbols-outlined text-lg">lock</span>
+          <span>This section is finished. Code is read-only.</span>
         </div>
       )}
 
-      {/* Narrow-screen stacked navigation tabs (§8.7) */}
+      {/* Narrow-screen stacked navigation tabs */}
       <div
         role="tablist"
         aria-label="Coding workspace views"
-        className="flex lg:hidden items-center gap-2 bg-surface-container-lowest border-2 border-on-surface rounded-xl p-1.5"
+        className="flex lg:hidden items-center gap-1.5 bg-surface-container-lowest border-b-2 border-on-surface px-3 py-2 shrink-0"
       >
         {(
           [
+            ["questions", "Questions"],
             ["problem", "Problem"],
             ["code", "Code"],
             ["output", "Output"],
@@ -658,10 +765,10 @@ export default function CodingWorkspace({
             role="tab"
             aria-selected={mobileTab === tabKey}
             onClick={() => setMobileTab(tabKey)}
-            className={`flex-1 min-h-[40px] rounded-lg font-label-md font-bold transition-colors cursor-pointer ${
+            className={`flex-1 py-1.5 px-2 rounded border-2 font-label-sm font-bold transition-colors cursor-pointer ${
               mobileTab === tabKey
-                ? "bg-secondary text-on-secondary border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24]"
-                : "text-on-surface-variant hover:bg-surface-container"
+                ? "bg-secondary text-white border-on-surface shadow-[2px_2px_0px_#1c1a24]"
+                : "border-transparent text-on-surface-variant hover:bg-surface-container"
             }`}
           >
             {tabLabel}
@@ -669,50 +776,252 @@ export default function CodingWorkspace({
         ))}
       </div>
 
-      {/* Main Split-Pane Workspace (`frontend/public/coding_round/code.html` layout + Proctora theme) */}
-      <div className="flex flex-col lg:flex-row lg:h-[calc(100dvh-11rem)] lg:min-h-[580px] border-2 border-on-surface rounded-2xl bg-surface-container-lowest shadow-[5px_5px_0px_#1c1a24] overflow-hidden">
-        {/* Left Pane: Problem Statement & Sample Tests */}
+      {/* Three-Pane Edge-to-Edge Workspace (`frontend/public/new_coding_ui/code.html` + MCQ Question Palette) */}
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 w-full overflow-hidden">
+        {/* Column 1: MCQ-style Left Question Palette + 4-Stat Counters + Number Matrix + Problem List + Legend */}
+        <aside
+          aria-label="Question Palette"
+          className={`w-full lg:w-72 shrink-0 lg:h-full lg:border-r-2 border-on-surface bg-surface-container-lowest flex-col min-h-0 ${
+            mobileTab === "questions" ? "flex flex-1" : "hidden lg:flex"
+          }`}
+        >
+          {/* Palette Header (mirrors MCQ Question Palette) */}
+          <div className="px-4 py-3 border-b-2 border-on-surface bg-surface shrink-0 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-secondary">apps</span>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                Question Palette
+              </h2>
+            </div>
+            <span className="text-[11px] font-medium text-on-surface-variant">
+              {questions.length} {questions.length === 1 ? "Question" : "Questions"}
+            </span>
+          </div>
+
+          {/* 4-Stat Summary Bar (Attempted / Review / Visited / Remaining — matches MCQ attempts) */}
+          <div className="grid grid-cols-4 gap-1 py-2 mx-3 mt-3 bg-surface-container rounded-lg px-2 border border-on-surface/15 shrink-0">
+            <div className="flex flex-col items-center">
+              <span className="font-label-md font-bold text-on-surface tabular-nums">
+                {paletteStats.attempted}
+              </span>
+              <span className="text-[9px] text-on-surface-variant uppercase tracking-wider text-center font-semibold">
+                Attempted
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span
+                className="font-label-md font-bold tabular-nums"
+                style={{ color: "rgb(80, 3, 192)" }}
+              >
+                {paletteStats.review}
+              </span>
+              <span className="text-[9px] text-on-surface-variant uppercase tracking-wider text-center font-semibold">
+                Review
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span
+                className="font-label-md font-bold tabular-nums"
+                style={{ color: "#BE185D" }}
+              >
+                {paletteStats.visitedUnattempted}
+              </span>
+              <span className="text-[9px] text-on-surface-variant uppercase tracking-wider text-center font-semibold">
+                Visited
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="font-label-md font-bold text-on-surface-variant tabular-nums">
+                {paletteStats.remaining}
+              </span>
+              <span className="text-[9px] text-on-surface-variant uppercase tracking-wider text-center font-semibold">
+                Remaining
+              </span>
+            </div>
+          </div>
+
+          {/* Number Matrix (matches MCQ Question Palette grid-cols-5) */}
+          <div className="grid grid-cols-5 gap-2 px-3 pt-3 shrink-0">
+            {questions.map((q, idx) => {
+              const isCurrent = idx === safeIdx;
+              const isAtt = (codingProgress[q.id]?.submissions ?? 0) > 0;
+              const isRev = reviewSet.has(q.id);
+              const isVis = visitedSet.has(idx);
+
+              let colorClass =
+                "bg-surface-container-highest text-on-surface-variant hover:bg-surface-container-high";
+              let style: React.CSSProperties | undefined;
+
+              if (isRev) {
+                colorClass = "text-white shadow-sm";
+                style = { backgroundColor: "rgb(80, 3, 192)", color: "#ffffff" };
+              } else if (isAtt) {
+                colorClass = "bg-primary-container text-on-primary-container shadow-sm";
+              } else if (isVis) {
+                colorClass = "text-white shadow-sm";
+                style = { backgroundColor: "#BE185D", color: "#ffffff" };
+              }
+
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => handleSelectProblem(idx)}
+                  style={style}
+                  title={`Q${idx + 1}: ${q.title}`}
+                  className={`h-9 rounded-lg flex items-center justify-center font-label-md text-xs font-bold transition-all cursor-pointer ${colorClass} ${
+                    isCurrent ? "scale-105 font-black ring-2 ring-on-surface" : ""
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detailed Question Cards List (`new_coding_ui`) */}
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 mt-1">
+            {questions.map((q, idx) => {
+              const prog = codingProgress[q.id] ?? { bestEarned: 0, total: q.points, submissions: 0 };
+              const isSelected = idx === safeIdx;
+              const isRev = reviewSet.has(q.id);
+              const isAtt = prog.submissions > 0;
+              const isVis = visitedSet.has(idx);
+
+              let badgeClass = "bg-surface-container-highest text-on-surface-variant";
+              let badgeStyle: React.CSSProperties | undefined;
+              let statusLabel = "Not Visited";
+              let statusTextClass = "text-on-surface-variant";
+
+              if (isRev) {
+                badgeClass = "text-white";
+                badgeStyle = { backgroundColor: "rgb(80, 3, 192)", color: "#ffffff" };
+                statusLabel = "Marked for Review";
+                statusTextClass = "text-[#5003C0]";
+              } else if (isAtt) {
+                badgeClass = "bg-primary-container text-on-primary-container";
+                statusLabel = `Attempted · ${prog.bestEarned}/${prog.total}`;
+                statusTextClass = "text-emerald-700";
+              } else if (isVis) {
+                badgeClass = "text-white";
+                badgeStyle = { backgroundColor: "#BE185D", color: "#ffffff" };
+                statusLabel = "Visited (Unattempted)";
+                statusTextClass = "text-[#BE185D]";
+              }
+
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => handleSelectProblem(idx)}
+                  className={`w-full text-left p-2.5 rounded border-2 flex items-center gap-2.5 transition-colors cursor-pointer ${
+                    isSelected
+                      ? "border-on-surface bg-surface shadow-[2px_2px_0px_#1c1a24]"
+                      : "border-on-surface/20 bg-surface-container-lowest hover:bg-surface-container"
+                  }`}
+                >
+                  <span
+                    style={badgeStyle}
+                    className={`w-6 h-6 shrink-0 rounded border border-on-surface text-xs font-bold flex items-center justify-center ${badgeClass}`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`text-xs text-on-surface truncate ${
+                        isSelected ? "font-bold" : "font-semibold"
+                      }`}
+                    >
+                      Q{idx + 1}: {q.title}
+                    </div>
+                    <div className={`text-[11px] font-medium truncate ${statusTextClass}`}>
+                      {statusLabel}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Legend Matrix (matches MCQ Question Palette) */}
+          <div className="p-3 border-t-2 border-on-surface bg-surface space-y-1.5 shrink-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+              Legend Matrix
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-medium text-on-surface">
+              <span className="w-5 h-5 rounded bg-primary-container flex items-center justify-center text-[10px] font-bold text-on-primary-container shrink-0">
+                ✓
+              </span>
+              <span>Attempted / Submitted</span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-medium text-on-surface">
+              <span
+                className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                style={{ backgroundColor: "rgb(80, 3, 192)" }}
+              >
+                ·
+              </span>
+              <span>Marked for Review</span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-medium text-on-surface">
+              <span
+                className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                style={{ backgroundColor: "#BE185D" }}
+              >
+                •
+              </span>
+              <span>Visited (Unattempted)</span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-medium text-on-surface-variant">
+              <span className="w-5 h-5 rounded bg-surface-container-highest flex items-center justify-center text-[10px] font-bold text-on-surface-variant shrink-0">
+                0
+              </span>
+              <span>Not Visited</span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Column 2: Middle Problem Statement Pane */}
         <section
           aria-label="Problem Statement"
-          className={`lg:w-[42%] lg:h-full lg:border-r-2 border-on-surface bg-surface flex-col min-h-0 ${
+          className={`flex-1 lg:h-full lg:border-r-2 border-on-surface bg-surface flex-col min-h-0 ${
             mobileTab === "problem" ? "flex" : "hidden lg:flex"
           }`}
         >
-          {questions.length > 1 && (
-            <div className="px-4 py-3 border-b-2 border-on-surface bg-surface-container-lowest flex items-center gap-2 shrink-0 overflow-x-auto">
-              {questions.map((q, idx) => {
-                const prog = codingProgress[q.id];
-                const isSelected = idx === safeIdx;
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => handleSelectProblem(idx)}
-                    className={`px-3 py-1.5 rounded-full border-2 border-on-surface font-label-sm font-bold whitespace-nowrap cursor-pointer transition-all ${
-                      isSelected
-                        ? "bg-secondary text-on-secondary shadow-[2px_2px_0px_#1c1a24]"
-                        : "bg-surface-container text-on-surface hover:bg-surface-variant"
-                    }`}
-                  >
-                    Q{idx + 1}: {q.title}
-                    {prog && prog.submissions > 0 ? ` (${prog.bestEarned}/${prog.total})` : ""}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-            <div className="space-y-2.5 pb-4 border-b border-on-surface/20">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h1 className="font-headline-md text-headline-md text-on-surface font-bold leading-snug">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+            {/* Problem Header */}
+            <div className="space-y-3 pb-4 border-b-2 border-on-surface/15">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h1 className="font-headline-md text-2xl font-bold text-on-surface leading-tight">
                   Q{safeIdx + 1}. {activeCq.title}
                 </h1>
-                <span className="shrink-0 px-3 py-1 rounded-lg border-2 border-on-surface bg-primary-container text-on-primary-container font-label-sm font-bold">
-                  Best: {activeProgress.bestEarned} / {activeProgress.total} points
-                </span>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleMarkForReview}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded border-2 border-on-surface transition-colors cursor-pointer ${
+                      isMarkedForReview
+                        ? "bg-[#5003C0] text-white"
+                        : "bg-surface-container-lowest text-secondary hover:bg-surface-container"
+                    }`}
+                  >
+                    {isMarkedForReview ? "Marked for Review" : "Mark for Review"}
+                  </button>
+                  {questions.length > 1 && safeIdx < questions.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkForReviewAndNext}
+                      className="px-2.5 py-1 text-xs font-semibold rounded border-2 border-on-surface bg-surface-container-lowest text-[#5003C0] hover:bg-surface-container transition-colors cursor-pointer"
+                    >
+                      Mark for Review &amp; Next
+                    </button>
+                  )}
+                  <span className="shrink-0 px-2.5 py-1 text-xs font-bold rounded border-2 border-on-surface bg-primary-container text-on-surface">
+                    Best: {activeProgress.bestEarned} / {activeProgress.total} pts
+                  </span>
+                </div>
               </div>
-              <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-lg border border-on-surface/30 bg-surface-container-lowest font-mono text-xs text-on-surface-variant">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-mono font-medium rounded border border-on-surface/30 bg-surface-container-lowest text-on-surface-variant">
                 <span>
                   {effectiveTimeMs} ms ({CODE_LANGUAGE_LABELS[activeLang]})
                 </span>
@@ -721,68 +1030,73 @@ export default function CodingWorkspace({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <h2 className="font-label-sm font-bold uppercase tracking-wider text-secondary">
+            {/* Problem Statement */}
+            <div className="space-y-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Problem Statement
               </h2>
-              <p className="font-body-md text-body-md text-on-surface leading-relaxed whitespace-pre-wrap">
+              <p className="text-sm leading-relaxed text-on-surface whitespace-pre-wrap">
                 {activeCq.statement}
               </p>
             </div>
 
+            {/* Input Format */}
             <div className="space-y-1.5">
-              <h2 className="font-label-sm font-bold uppercase tracking-wider text-secondary">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Input Format
               </h2>
-              <p className="font-body-sm text-on-surface leading-relaxed whitespace-pre-wrap">
+              <p className="text-sm leading-relaxed text-on-surface whitespace-pre-wrap">
                 {activeCq.inputFormat}
               </p>
             </div>
 
+            {/* Output Format */}
             <div className="space-y-1.5">
-              <h2 className="font-label-sm font-bold uppercase tracking-wider text-secondary">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                 Output Format
               </h2>
-              <p className="font-body-sm text-on-surface leading-relaxed whitespace-pre-wrap">
+              <p className="text-sm leading-relaxed text-on-surface whitespace-pre-wrap">
                 {activeCq.outputFormat}
               </p>
             </div>
 
+            {/* Constraints */}
             {activeCq.constraints && activeCq.constraints.trim().length > 0 && (
               <div className="space-y-1.5">
-                <h2 className="font-label-sm font-bold uppercase tracking-wider text-secondary">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                   Constraints
                 </h2>
-                <pre className="font-mono text-xs text-on-surface bg-surface-container rounded-xl border border-on-surface/30 p-3 whitespace-pre-wrap">
+                <pre className="text-sm font-mono text-on-surface bg-surface-container-lowest rounded border border-on-surface/25 p-3 whitespace-pre-wrap">
                   {activeCq.constraints}
                 </pre>
               </div>
             )}
 
+            {/* Sample Tests */}
             {activeCq.sampleTests.length > 0 && (
               <div className="space-y-3 pt-1">
-                <h2 className="font-label-sm font-bold uppercase tracking-wider text-secondary">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-secondary">
                   Sample Tests
                 </h2>
                 {activeCq.sampleTests.map((sample, sIdx) => (
                   <div
                     key={sIdx}
-                    className="rounded-xl border-2 border-on-surface bg-surface-container-lowest overflow-hidden"
+                    className="rounded border-2 border-on-surface bg-surface-container-lowest overflow-hidden"
                   >
-                    <div className="px-3 py-1.5 bg-surface-container border-b-2 border-on-surface font-label-sm font-bold text-on-surface">
+                    <div className="px-3 py-1.5 bg-surface-container border-b-2 border-on-surface text-xs font-bold text-on-surface">
                       Sample {sIdx + 1}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x-2 divide-y-2 sm:divide-y-0 divide-on-surface">
-                      <div className="p-3 space-y-1">
-                        <div className="font-label-sm text-[11px] uppercase text-on-surface-variant">
+                      <div className="p-3">
+                        <div className="text-[11px] font-semibold uppercase text-on-surface-variant mb-1">
                           Input
                         </div>
                         <pre className="font-mono text-xs text-on-surface whitespace-pre-wrap break-words leading-relaxed">
                           {sample.input || "(empty)"}
                         </pre>
                       </div>
-                      <div className="p-3 space-y-1">
-                        <div className="font-label-sm text-[11px] uppercase text-on-surface-variant">
+                      <div className="p-3">
+                        <div className="text-[11px] font-semibold uppercase text-on-surface-variant mb-1">
                           Expected Output
                         </div>
                         <pre className="font-mono text-xs text-on-surface whitespace-pre-wrap break-words leading-relaxed">
@@ -797,22 +1111,22 @@ export default function CodingWorkspace({
           </div>
         </section>
 
-        {/* Right Pane: Toolbar + Code Editor + Output & Test Results */}
+        {/* Column 3: Code Editor & Output Panel (`w-[48%]` to accommodate wider MCQ-style palette cleanly) */}
         <section
           aria-label="Code Editor and Results"
-          className={`lg:w-[58%] lg:h-full flex-col min-h-0 bg-surface ${
-            mobileTab === "code" || mobileTab === "output" ? "flex" : "hidden lg:flex"
+          className={`w-full lg:w-[48%] lg:h-full flex-col min-h-0 bg-surface ${
+            mobileTab === "code" || mobileTab === "output" ? "flex flex-1" : "hidden lg:flex"
           }`}
         >
           {/* Editor Toolbar */}
-          <div className="px-4 py-2.5 bg-surface-container-lowest border-b-2 border-on-surface flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-4 py-2.5 bg-surface-container-lowest border-b-2 border-on-surface flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             <div className="flex flex-wrap items-center gap-3">
               <select
                 aria-label="Programming Language"
                 value={activeLang}
-                disabled={sectionLocked}
+                disabled={sectionLocked || !editorReady}
                 onChange={(e) => handleLanguageChange(e.target.value as CodeLanguage)}
-                className="min-h-[38px] rounded-lg border-2 border-on-surface bg-surface px-2.5 py-1 font-label-sm font-bold text-on-surface cursor-pointer disabled:opacity-60"
+                className="text-xs font-semibold rounded border-2 border-on-surface bg-surface py-1.5 pl-2.5 pr-7 text-on-surface cursor-pointer disabled:opacity-60"
               >
                 {CODE_LANGUAGES.map((lang) => (
                   <option key={lang} value={lang}>
@@ -821,8 +1135,8 @@ export default function CodingWorkspace({
                 ))}
               </select>
 
-              <span className="font-body-sm text-xs text-on-surface-variant">
-                Java: keep the class named <code className="font-mono font-bold text-on-surface">Main</code>.
+              <span className="text-xs text-on-surface-variant font-medium hidden xl:inline">
+                Java: keep the class named <code className="font-mono text-on-surface">Main</code>
               </span>
             </div>
 
@@ -830,12 +1144,12 @@ export default function CodingWorkspace({
               <div
                 role="group"
                 aria-label="Editor Theme"
-                className="inline-flex rounded-lg border-2 border-on-surface overflow-hidden font-label-sm font-bold"
+                className="inline-flex rounded border-2 border-on-surface overflow-hidden text-xs font-semibold"
               >
                 <button
                   type="button"
                   onClick={() => handleThemeToggle("dark")}
-                  className={`px-2.5 py-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1 cursor-pointer ${
                     editorTheme === "dark"
                       ? "bg-on-surface text-surface"
                       : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
@@ -846,7 +1160,7 @@ export default function CodingWorkspace({
                 <button
                   type="button"
                   onClick={() => handleThemeToggle("light")}
-                  className={`px-2.5 py-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1 cursor-pointer ${
                     editorTheme === "light"
                       ? "bg-on-surface text-surface"
                       : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
@@ -858,9 +1172,9 @@ export default function CodingWorkspace({
 
               <button
                 type="button"
-                disabled={sectionLocked || !runnerReady || Boolean(pendingState.run_custom)}
+                disabled={runControlsDisabled || Boolean(pendingState.run_custom)}
                 onClick={() => void dispatchJob(activeCq, activeLang, "run_custom")}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg border-2 border-on-surface bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-xs font-semibold rounded border-2 border-on-surface bg-surface-container-lowest text-on-surface hover:bg-surface-container cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {pendingState.run_custom ? "Running…" : "Run"}
               </button>
@@ -868,63 +1182,64 @@ export default function CodingWorkspace({
               <button
                 type="button"
                 disabled={
-                  sectionLocked ||
-                  !runnerReady ||
+                  runControlsDisabled ||
                   Boolean(pendingState.run_samples) ||
                   activeCq.sampleTests.length === 0
                 }
                 onClick={() => void dispatchJob(activeCq, activeLang, "run_samples")}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg border-2 border-on-surface bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 text-xs font-semibold rounded border-2 border-on-surface bg-surface-container-lowest text-on-surface hover:bg-surface-container cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {pendingState.run_samples ? "Testing…" : "Run samples"}
+                {pendingState.run_samples ? "Testing…" : "Run Samples"}
               </button>
 
               <button
                 type="button"
-                disabled={sectionLocked || !runnerReady || Boolean(pendingState.submit)}
+                disabled={runControlsDisabled || Boolean(pendingState.submit)}
                 onClick={() => void dispatchJob(activeCq, activeLang, "submit")}
-                className="min-h-[38px] px-4 py-1.5 rounded-lg border-2 border-on-surface bg-secondary text-on-secondary shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold cursor-pointer hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-1.5 text-xs font-semibold rounded border-2 border-on-surface bg-secondary text-white hover:opacity-95 shadow-[2px_2px_0px_#1c1a24] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {pendingState.submit ? "Submitting…" : "Submit"}
               </button>
             </div>
           </div>
 
-          {/* Code Editor Surface */}
+          {/* Code Editor Surface (with skeletal loader until Monaco/CodeMirror reports ready) */}
           <div
-            className={`relative flex-1 min-h-[280px] ${
+            className={`relative flex-1 min-h-[260px] ${
               mobileTab === "output" ? "hidden lg:block" : "block"
             }`}
             onBlurCapture={() => {
               void flushDraft(activeCq, activeLang);
             }}
           >
-            <div className="pointer-events-none absolute top-2 right-4 z-10 flex items-center gap-2">
-              {activeSaveState === "saving" && (
-                <span className="rounded border border-on-surface/40 bg-surface-container-lowest/90 px-2 py-0.5 font-mono text-[11px] text-on-surface">
-                  Saving…
-                </span>
-              )}
-              {activeSaveState === "saved" && (
-                <span className="rounded border border-on-surface/40 bg-surface-container-lowest/90 px-2 py-0.5 font-mono text-[11px] text-emerald-800">
-                  Autosaved
-                </span>
-              )}
-              {activeSaveState === "failed" && (
-                <button
-                  type="button"
-                  onClick={() => void flushDraft(activeCq, activeLang)}
-                  className="pointer-events-auto rounded border border-on-surface bg-error-container px-2 py-0.5 font-mono text-[11px] font-bold text-on-error-container cursor-pointer"
-                >
-                  Save failed — retry
-                </button>
-              )}
-            </div>
+            {editorReady && (
+              <div className="pointer-events-none absolute top-2.5 right-4 z-10 flex items-center gap-2">
+                {activeSaveState === "saving" && (
+                  <span className="text-[11px] font-mono text-[#90908A] bg-[#272822]/90 px-2 py-0.5 rounded border border-[#3E3D32]">
+                    Saving…
+                  </span>
+                )}
+                {activeSaveState === "saved" && (
+                  <span className="text-[11px] font-mono text-[#90908A] bg-[#272822]/90 px-2 py-0.5 rounded border border-[#3E3D32]">
+                    Autosaved
+                  </span>
+                )}
+                {activeSaveState === "failed" && (
+                  <button
+                    type="button"
+                    onClick={() => void flushDraft(activeCq, activeLang)}
+                    className="pointer-events-auto rounded border border-on-surface bg-error-container px-2 py-0.5 font-mono text-[11px] font-bold text-on-error-container cursor-pointer"
+                  >
+                    Save failed — retry
+                  </button>
+                )}
+              </div>
+            )}
 
             {codeLimitError && (
               <div
                 role="alert"
-                className="bg-error-container text-on-error-container border-b-2 border-on-surface px-4 py-1.5 font-label-sm font-bold"
+                className="bg-error-container text-on-error-container border-b-2 border-on-surface px-4 py-1.5 text-xs font-bold"
               >
                 {codeLimitError}
               </div>
@@ -939,26 +1254,27 @@ export default function CodingWorkspace({
               height="100%"
               allowShortcuts
               ariaLabel={`${activeCq.title} (${CODE_LANGUAGE_LABELS[activeLang]}) editor`}
+              onReadyChange={setEditorReady}
             />
           </div>
 
           {/* Bottom Output & Test Results Panel */}
           <div
-            className={`lg:h-60 shrink-0 border-t-2 border-on-surface bg-surface-container-lowest flex-col min-h-[220px] ${
-              mobileTab === "code" ? "hidden lg:flex" : "flex"
+            className={`lg:h-56 shrink-0 border-t-2 border-on-surface bg-surface-container-lowest flex-col min-h-[220px] ${
+              mobileTab === "code" ? "hidden lg:flex" : "flex flex-1 lg:flex-none"
             }`}
           >
             <div
               role="tablist"
               aria-label="Execution output tabs"
-              className="px-4 border-b-2 border-on-surface bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0"
+              className="px-4 border-b-2 border-on-surface bg-surface flex items-center justify-between gap-2 shrink-0"
             >
               <div className="flex items-center gap-1">
                 {(
                   [
-                    ["custom", "Custom input"],
+                    ["custom", "Custom Input"],
                     ["output", "Output"],
-                    ["results", "Test results"],
+                    ["results", "Test Results"],
                   ] as const
                 ).map(([tabKey, tabLabel]) => (
                   <button
@@ -967,7 +1283,7 @@ export default function CodingWorkspace({
                     role="tab"
                     aria-selected={outputTab === tabKey}
                     onClick={() => updateOutputTab(tabKey)}
-                    className={`px-3 py-2 font-label-sm font-bold border-b-2 cursor-pointer transition-colors ${
+                    className={`px-3 py-2 text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
                       outputTab === tabKey
                         ? "text-secondary border-secondary bg-surface-container-lowest"
                         : "text-on-surface-variant border-transparent hover:text-on-surface"
@@ -979,7 +1295,7 @@ export default function CodingWorkspace({
               </div>
 
               {anyJobRunning && latestJob && (
-                <div className="flex items-center gap-2 py-1 font-label-sm font-bold text-secondary">
+                <div className="flex items-center gap-2 py-1 text-xs font-semibold text-secondary">
                   <span
                     className="h-3 w-3 animate-spin rounded-full border-2 border-secondary border-t-transparent"
                     aria-hidden="true"
@@ -993,13 +1309,13 @@ export default function CodingWorkspace({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
               {activeError && (
                 <div
                   role="alert"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-on-surface bg-error-container px-3.5 py-2.5 text-on-error-container"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border-2 border-on-surface bg-error-container px-3 py-2 text-xs text-on-error-container"
                 >
-                  <span className="font-body-sm font-medium">{activeError.message}</span>
+                  <span className="font-medium">{activeError.message}</span>
                   {activeError.retryable && (
                     <button
                       type="button"
@@ -1009,7 +1325,7 @@ export default function CodingWorkspace({
                           void dispatchJob(activeCq, activeLang, activeError.kind);
                         }
                       }}
-                      className="rounded-full border-2 border-on-surface bg-surface-container-lowest px-3.5 py-1 font-label-sm font-bold text-on-surface cursor-pointer"
+                      className="rounded border-2 border-on-surface bg-surface-container-lowest px-3 py-1 font-semibold text-on-surface cursor-pointer"
                     >
                       Retry
                     </button>
@@ -1018,13 +1334,13 @@ export default function CodingWorkspace({
               )}
 
               {outputTab === "custom" && (
-                <div className="space-y-2 h-full flex flex-col">
+                <div className="space-y-1.5 h-full flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor={`custom-stdin-${activeCq.id}`}
-                      className="font-label-sm font-bold text-on-surface-variant"
+                      className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant"
                     >
-                      Standard input (stdin) for Run
+                      Custom stdin (passed on Run)
                     </label>
                     {activeCq.sampleTests.length > 0 && (
                       <button
@@ -1038,7 +1354,7 @@ export default function CodingWorkspace({
                           }));
                           onCustomInputChange?.(activeCq.id, nextVal);
                         }}
-                        className="font-label-sm font-bold text-secondary underline cursor-pointer disabled:opacity-50"
+                        className="text-xs font-semibold text-secondary underline cursor-pointer disabled:opacity-50"
                       >
                         Use Sample 1 input
                       </button>
@@ -1055,26 +1371,25 @@ export default function CodingWorkspace({
                       onCustomInputChange?.(activeCq.id, nextVal);
                     }}
                     placeholder="Enter custom stdin here..."
-                    rows={5}
-                    className="w-full flex-1 rounded-xl border-2 border-on-surface bg-surface p-2.5 font-mono text-xs text-on-surface select-text focus:outline-none focus:ring-2 focus:ring-secondary"
+                    rows={4}
+                    className="w-full flex-1 font-mono text-xs border-2 border-on-surface rounded p-2 resize-none bg-surface-container-lowest text-on-surface select-text focus:outline-none focus:border-secondary"
                   />
                 </div>
               )}
 
               {outputTab === "output" && (
-                <div className="space-y-2.5">
+                <div className="space-y-2.5 font-mono text-xs text-on-surface">
                   {!latestJob && !activeError && (
-                    <p className="font-body-sm text-on-surface-variant">
-                      Run your code with custom input, run samples, or submit to view compiler and
-                      program output here.
+                    <p className="font-sans text-xs text-on-surface-variant">
+                      Run your code with Custom Input, Run Samples, or Submit to view output here.
                     </p>
                   )}
 
                   {latestJob && latestJob.result && (
                     <>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 font-sans">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full border font-label-sm font-bold ${
+                          className={`px-2 py-0.5 rounded border text-xs font-semibold ${
                             latestJob.result.compile.ok
                               ? "bg-emerald-100 text-emerald-950 border-emerald-700"
                               : "bg-amber-100 text-amber-950 border-amber-700"
@@ -1085,7 +1400,7 @@ export default function CodingWorkspace({
                         {latestJob.result.custom && (
                           <>
                             <span
-                              className={`px-2.5 py-0.5 rounded-full border font-label-sm font-bold ${
+                              className={`px-2 py-0.5 rounded border text-xs font-semibold ${
                                 CODING_VERDICT_META[latestJob.result.custom.verdict].className
                               }`}
                             >
@@ -1099,30 +1414,26 @@ export default function CodingWorkspace({
                       </div>
 
                       {latestJob.result.compile.output.trim().length > 0 && (
-                        <div className="space-y-1">
-                          <div className="font-label-sm font-bold text-on-surface-variant">
-                            Compiler Output
-                          </div>
-                          <pre className="rounded-xl border border-on-surface/30 bg-surface p-2.5 font-mono text-xs text-on-surface whitespace-pre-wrap break-words">
+                        <div>
+                          <div className="text-on-surface-variant mb-1">{`// Compiler Output`}</div>
+                          <pre className="rounded border border-on-surface/25 bg-surface p-2 whitespace-pre-wrap break-words">
                             {latestJob.result.compile.output}
                           </pre>
                         </div>
                       )}
 
                       {latestJob.result.custom && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div className="space-y-1">
-                            <div className="font-label-sm font-bold text-on-surface-variant">
-                              Stdout
-                            </div>
-                            <pre className="rounded-xl border border-on-surface/30 bg-surface p-2.5 font-mono text-xs text-on-surface whitespace-pre-wrap break-words min-h-[60px]">
+                        <div className="space-y-2">
+                          <div>
+                            <div className="text-on-surface-variant mb-1">{`// Standard Output`}</div>
+                            <pre className="rounded border border-on-surface/25 bg-surface p-2 whitespace-pre-wrap break-words">
                               {latestJob.result.custom.stdout || "(empty)"}
                             </pre>
                           </div>
                           {latestJob.result.custom.stderr.trim().length > 0 && (
-                            <div className="space-y-1">
-                              <div className="font-label-sm font-bold text-error">Stderr</div>
-                              <pre className="rounded-xl border border-red-300 bg-red-50 p-2.5 font-mono text-xs text-red-950 whitespace-pre-wrap break-words min-h-[60px]">
+                            <div>
+                              <div className="text-error mb-1">{`// Standard Error`}</div>
+                              <pre className="rounded border border-red-300 bg-red-50/70 p-2 text-red-900 whitespace-pre-wrap break-words">
                                 {latestJob.result.custom.stderr}
                               </pre>
                             </div>
@@ -1136,57 +1447,58 @@ export default function CodingWorkspace({
 
               {outputTab === "results" && (
                 <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-on-surface bg-surface px-3 py-2 font-label-sm font-bold text-on-surface">
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded border-2 border-on-surface bg-surface text-xs font-semibold">
                     <span>
                       Best: {activeProgress.bestEarned} / {activeProgress.total} points
+                      {latestJob?.result?.tests
+                        ? ` · ${
+                            latestJob.result.tests.filter((t) => t.verdict === "accepted").length
+                          } / ${latestJob.result.tests.length} tests passed`
+                        : ""}
                     </span>
-                    {latestJob?.result?.tests && (
-                      <span className="font-mono text-on-surface-variant">
-                        {
-                          latestJob.result.tests.filter((t) => t.verdict === "accepted")
-                            .length
-                        }{" "}
-                        / {latestJob.result.tests.length} tests passed (
-                        {latestJob.kind === "run_samples" ? "Samples" : "Latest submission"})
-                      </span>
-                    )}
+                    <span className="font-mono text-on-surface-variant">
+                      {lastRunAtByQ[activeCq.id] ? `Last run: ${lastRunText}` : "Not run yet"}
+                    </span>
                   </div>
 
                   {!latestJob?.result?.tests && (
-                    <p className="font-body-sm text-on-surface-variant">
-                      Click <strong>Run samples</strong> to test against visible sample cases, or{" "}
+                    <p className="text-xs text-on-surface-variant">
+                      Click <strong>Run Samples</strong> to test against visible sample cases, or{" "}
                       <strong>Submit</strong> to evaluate all tests.
                     </p>
                   )}
 
                   {latestJob?.result?.tests && latestJob.result.tests.length > 0 && (
-                    <div className="divide-y divide-on-surface/20 rounded-xl border-2 border-on-surface overflow-hidden">
+                    <div className="divide-y divide-on-surface/15 border-2 border-on-surface rounded overflow-hidden text-xs">
                       {latestJob.result.tests.map((test) => {
                         const meta = CODING_VERDICT_META[test.verdict];
+                        const isPass = test.verdict === "accepted";
                         return (
-                          <div key={test.index} className="bg-surface-container-lowest p-3 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-label-sm font-bold text-on-surface">
+                          <div
+                            key={test.index}
+                            className={`px-3 py-2 space-y-2 ${
+                              isPass ? "bg-surface-container-lowest" : "bg-red-50/60"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-on-surface">
                                 {latestJob.kind === "run_samples"
                                   ? `Sample ${test.index + 1}`
                                   : `Test ${test.index + 1}`}
                               </span>
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`px-2 py-0.5 rounded-full border font-label-sm font-bold ${meta.className}`}
-                                >
-                                  {meta.label}
-                                </span>
-                                <span className="font-mono text-xs text-on-surface-variant">
-                                  {test.timeMs} ms
-                                </span>
-                              </div>
+                              <span
+                                className={`font-mono font-semibold ${
+                                  isPass ? "text-emerald-700" : "text-red-700"
+                                }`}
+                              >
+                                {meta.label} · {test.timeMs} ms
+                              </span>
                             </div>
 
                             {latestJob.kind === "run_samples" && (
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div className="rounded border border-on-surface/20 bg-surface p-2">
-                                  <div className="font-label-sm text-[10px] uppercase text-on-surface-variant mb-0.5">
+                                  <div className="text-[10px] font-semibold uppercase text-on-surface-variant mb-0.5">
                                     Input
                                   </div>
                                   <pre className="font-mono whitespace-pre-wrap break-words">
@@ -1194,7 +1506,7 @@ export default function CodingWorkspace({
                                   </pre>
                                 </div>
                                 <div className="rounded border border-on-surface/20 bg-surface p-2">
-                                  <div className="font-label-sm text-[10px] uppercase text-on-surface-variant mb-0.5">
+                                  <div className="text-[10px] font-semibold uppercase text-on-surface-variant mb-0.5">
                                     Expected
                                   </div>
                                   <pre className="font-mono whitespace-pre-wrap break-words">
@@ -1202,7 +1514,7 @@ export default function CodingWorkspace({
                                   </pre>
                                 </div>
                                 <div className="rounded border border-on-surface/20 bg-surface p-2">
-                                  <div className="font-label-sm text-[10px] uppercase text-on-surface-variant mb-0.5">
+                                  <div className="text-[10px] font-semibold uppercase text-on-surface-variant mb-0.5">
                                     Actual
                                   </div>
                                   <pre className="font-mono whitespace-pre-wrap break-words">

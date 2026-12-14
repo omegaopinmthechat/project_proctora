@@ -8,6 +8,7 @@ import DoodleBackground from "../../components/ui/DoodleBackground";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/StateViews";
 import { ApiError } from "../../lib/api";
 import { quizTakerApi } from "../../lib/quizApi";
+import { summarizeQuestionCounts } from "../../lib/coding/questionCount";
 import type { PageMeta, TakerQuizSummary } from "../../lib/types";
 
 function PublicQuizzesContent() {
@@ -138,8 +139,18 @@ function PublicQuizzesContent() {
                       </p>
                     )}
                     <p className="font-body-sm text-on-surface-variant">
-                      {q.questionCount}{" "}
-                      {q.questionCount === 1 ? "question" : "questions"}
+                      {(() => {
+                        const qc = summarizeQuestionCounts(
+                          q.questionCount,
+                          q.codingQuestionCount ?? 0,
+                        );
+                        return (
+                          <>
+                            {qc.total} {qc.total === 1 ? "question" : "questions"}
+                            {qc.breakdown ? ` (${qc.breakdown})` : ""}
+                          </>
+                        );
+                      })()}
                       {q.maxAttempts ? ` · Max ${q.maxAttempts} attempts` : " · Unlimited attempts"}
                     </p>
                   </div>

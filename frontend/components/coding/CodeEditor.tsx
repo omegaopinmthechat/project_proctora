@@ -2,24 +2,17 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import CodeEditorSkeleton from "./CodeEditorSkeleton";
 import type { EditorBackendProps } from "./MonacoCodeEditor";
 
 const MonacoEditorDynamic = dynamic(() => import("./MonacoCodeEditor"), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full flex items-center justify-center bg-surface-container-low text-on-surface-variant font-body-sm">
-      Loading code editor...
-    </div>
-  ),
+  loading: () => <CodeEditorSkeleton theme="dark" height="100%" />,
 });
 
 const TouchEditorDynamic = dynamic(() => import("./TouchCodeMirrorEditor"), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full flex items-center justify-center bg-surface-container-low text-on-surface-variant font-body-sm">
-      Loading code editor...
-    </div>
-  ),
+  loading: () => <CodeEditorSkeleton theme="dark" height="100%" />,
 });
 
 function detectTouchPrimaryDevice(): boolean {
@@ -45,12 +38,11 @@ export default function CodeEditor(props: EditorBackendProps) {
 
   if (isTouchPrimary === null) {
     return (
-      <div
-        style={{ height: props.height ?? "100%" }}
-        className={`w-full flex items-center justify-center bg-surface-container-low text-on-surface-variant font-body-sm ${props.className ?? ""}`}
-      >
-        Loading code editor...
-      </div>
+      <CodeEditorSkeleton
+        theme={props.theme}
+        height={props.height ?? "100%"}
+        className={props.className}
+      />
     );
   }
 

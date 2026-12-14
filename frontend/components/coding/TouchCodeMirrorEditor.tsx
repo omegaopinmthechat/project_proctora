@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import CodeEditorSkeleton from "./CodeEditorSkeleton";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -87,19 +88,26 @@ export default function TouchCodeMirrorEditor({
   className = "",
   ariaLabel = "Code editor",
   allowShortcuts = true,
+  onReadyChange,
 }: EditorBackendProps) {
+  const [editorReady, setEditorReady] = useState(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const languageComp = useRef(new Compartment());
   const themeComp = useRef(new Compartment());
   const readOnlyComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
+  const onReadyChangeRef = useRef(onReadyChange);
   const latestValueRef = useRef(value);
   const suppressRef = useRef(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    onReadyChangeRef.current = onReadyChange;
+  }, [onReadyChange]);
 
   useEffect(() => {
     latestValueRef.current = value;
@@ -157,8 +165,14 @@ export default function TouchCodeMirrorEditor({
       }),
     });
     viewRef.current = view;
+    const rafId = window.requestAnimationFrame(() => {
+      setEditorReady(true);
+      onReadyChangeRef.current?.(true);
+    });
 
     return () => {
+      window.cancelAnimationFrame(rafId);
+      onReadyChangeRef.current?.(false);
       host.removeEventListener("copy", captureCopyOrCut, true);
       host.removeEventListener("cut", captureCopyOrCut, true);
       view.destroy();
@@ -212,11 +226,21 @@ export default function TouchCodeMirrorEditor({
 
   return (
     <div
-      ref={hostRef}
-      {...(allowShortcuts ? { "data-allow-editor-shortcuts": "true" } : {})}
-      onContextMenu={(e) => e.preventDefault()}
       style={{ height, backgroundColor: palette.background }}
-      className={`w-full overflow-auto ${className}`}
-    />
+      className={`relative w-full overflow-hidden ${className}`}
+    >
+      <div
+        ref={hostRef}
+        {...(allowShortcuts ? { "data-allow-editor-shortcuts": "true" } : {})}
+        onContextMenu={(e) => e.preventDefault()}
+        style={{ height: "100%", backgroundColor: palette.background }}
+        className="w-full h-full overflow-auto"
+      />
+      {!editorReady && (
+        <div className="absolute inset-0 z-20">
+          <CodeEditorSkeleton theme={theme} height="100%" />
+        </div>
+      )}
+    </div>
   );
 }

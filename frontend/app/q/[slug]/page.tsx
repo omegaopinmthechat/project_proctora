@@ -27,6 +27,7 @@ import {
 } from "../../../lib/proctor/fullscreen";
 import type { DeviceClass, DeviceReport, TakerQuizInfo } from "../../../lib/types";
 import { useRunnerStatus } from "../../../lib/coding/useRunnerStatus";
+import { summarizeQuestionCounts } from "../../../lib/coding/questionCount";
 import { RunnerGate } from "../../../components/coding/RunnerGate";
 
 const subscribeNoop = () => () => {};
@@ -296,6 +297,9 @@ export default function QuizEntryPage() {
     info && info.maxAttempts !== null
       ? Math.max(0, info.maxAttempts - info.attemptsUsed)
       : null;
+  const qCounts = info
+    ? summarizeQuestionCounts(info.questionCount, info.codingQuestionCount ?? 0)
+    : null;
 
   return (
     <RequireAuth>
@@ -432,7 +436,12 @@ export default function QuizEntryPage() {
                   </div>
                   <div>
                     <p className="font-label-sm text-on-surface-variant uppercase">Questions</p>
-                    <p className="font-label-lg font-bold">{info.questionCount}</p>
+                    <p className="font-label-lg font-bold">{qCounts?.total ?? 0}</p>
+                    {qCounts?.breakdown && (
+                      <p className="font-label-sm text-xs text-on-surface-variant">
+                        {qCounts.breakdown}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="font-label-sm text-on-surface-variant uppercase">

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type * as MonacoNs from "monaco-editor/editor";
+import CodeEditorSkeleton from "./CodeEditorSkeleton";
 import type { CodeLanguage, EditorThemeMode } from "../../lib/coding/constants";
 import {
   MONOKAI_DARK_PALETTE,
@@ -20,6 +21,7 @@ export interface EditorBackendProps {
   className?: string;
   ariaLabel?: string;
   allowShortcuts?: boolean;
+  onReadyChange?: (ready: boolean) => void;
 }
 
 let monacoLoadPromise: Promise<typeof MonacoNs> | null = null;
@@ -88,17 +90,24 @@ export default function MonacoCodeEditor({
   className = "",
   ariaLabel = "Code editor",
   allowShortcuts = true,
+  onReadyChange,
 }: EditorBackendProps) {
+  const [editorReady, setEditorReady] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<MonacoNs.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof MonacoNs | null>(null);
   const onChangeRef = useRef(onChange);
+  const onReadyChangeRef = useRef(onReadyChange);
   const latestValueRef = useRef(value);
   const suppressChangeRef = useRef(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    onReadyChangeRef.current = onReadyChange;
+  }, [onReadyChange]);
 
   useEffect(() => {
     latestValueRef.current = value;
@@ -161,10 +170,14 @@ export default function MonacoCodeEditor({
         if (suppressChangeRef.current) return;
         onChangeRef.current(ed.getValue());
       });
+
+      setEditorReady(true);
+      onReadyChangeRef.current?.(true);
     });
 
     return () => {
       disposed = true;
+      onReadyChangeRef.current?.(false);
       container.removeEventListener("copy", handleCopyOrCutCapture, true);
       container.removeEventListener("cut", handleCopyOrCutCapture, true);
       changeDisposable?.dispose();
@@ -212,11 +225,21 @@ export default function MonacoCodeEditor({
 
   return (
     <div
-      ref={containerRef}
-      {...(allowShortcuts ? { "data-allow-editor-shortcuts": "true" } : {})}
-      onContextMenu={(e) => e.preventDefault()}
       style={{ height, backgroundColor: bg }}
-      className={`w-full overflow-hidden ${className}`}
-    />
+      className={`relative w-full overflow-hidden ${className}`}
+    >
+      <div
+        ref={containerRef}
+        {...(allowShortcuts ? { "data-allow-editor-shortcuts": "true" } : {})}
+        onContextMenu={(e) => e.preventDefault()}
+        style={{ height: "100%", backgroundColor: bg }}
+        className="w-full h-full overflow-hidden"
+      />
+      {!editorReady && (
+        <div className="absolute inset-0 z-20">
+          <CodeEditorSkeleton theme={theme} height="100%" />
+        </div>
+      )}
+    </div>
   );
 }
