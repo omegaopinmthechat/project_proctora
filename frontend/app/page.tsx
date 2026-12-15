@@ -1,4 +1,5 @@
 "use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -33,44 +34,47 @@ export default function Home() {
   return (
     <main className="w-full pt-20 bg-surface min-h-[calc(100vh-20rem)]">
       <div className="flex flex-col w-full font-body-md text-on-surface">
-        {/*  ============================================================  */}
-        {/*  HERO SECTION: Vibrant Mailchimp Yellow with Overlapping Doodle  */}
-        {/*  ============================================================  */}
+        {/* ============================================================ */}
+        {/* HERO SECTION: Vibrant Mailchimp Yellow with Overlapping Doodle */}
+        {/* ============================================================ */}
         <section className="relative w-full bg-primary-container text-on-surface overflow-hidden pt-12 pb-24 md:pt-16 md:pb-32">
-          {/*  Ambient subtle editorial texture / geometric ink accents  */}
+          {/* Ambient subtle editorial texture / geometric ink accents */}
           <div className="absolute inset-0 pointer-events-none opacity-20">
             <div className="absolute top-12 left-8 w-24 h-24 rounded-full border-4 border-on-surface"></div>
             <div className="absolute top-1/3 right-12 w-16 h-16 rotate-12 border-4 border-on-surface"></div>
             <div className="absolute bottom-6 left-1/4 w-32 h-6 bg-on-surface -rotate-3"></div>
           </div>
+
           <div className="max-w-[1280px] mx-auto px-6 lg:px-12 relative z-10 flex flex-col items-center text-center">
-             {/* Eyebrow Pill*/}
-            {/* <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface text-secondary font-label-md text-label-md mb-8 shadow-md">
-              <span className="inline-block w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse"></span>
-              <span>The New Standard in Academic AI &amp; Proctoring</span>
-            </div> */}
-            {/*  High-impact Serif Headline (Editorial broadside scale)  */}
-            <h1 className="font-headline-2xl text-headline-2xl max-w-4xl tracking-tight text-on-surface mb-6">
+            {/* Eyebrow Pill */}
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface text-secondary font-label-md text-label-md mb-8 shadow-md">
+              <span>Fair, Proctored Online Exams — MCQ &amp; Coding</span>
+            </div>
+
+            {/* High-impact Serif Headline (Editorial broadside scale) */}
+            <h1 className="font-headline-2xl text-headline-2xl-mobile md:text-headline-2xl max-w-4xl tracking-tight text-on-surface mb-6">
               Crafting fair exams with{" "}
               <span className="underline decoration-secondary decoration-4 underline-offset-4">
-                AI superpower.
+                academic integrity.
               </span>
             </h1>
-            {/*  Subhead  */}
-            <p className="font-body-xl text-body-xl text-on-surface-variant max-w-2xl mb-10">
-              Empower teachers to generate rich, curriculum-aligned quizzes in
-              10 seconds flat, while giving students a tamper-proof, dignified
+
+            {/* Subhead */}
+            <p className="font-body-xl text-body-lg md:text-body-xl text-on-surface-variant max-w-2xl mb-10">
+              Empower educators to run timed MCQ and coding assessments with
+              transparent proctoring rules, giving students a focused, dignified
               testing ground.
             </p>
-            {/*  Action Cluster  */}
+
+            {/* Action Cluster */}
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-16">
               <Link
                 className="px-8 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all flex items-center gap-2 group"
-                href={isLoggedIn ? "/dashboard" : "/auth"}
+                href={isLoggedIn ? "/dashboard/quizzes" : "/auth"}
               >
-                <span>{isLoggedIn ? "Go to Dashboard" : "Create a Quiz with AI"}</span>
+                <span>{isLoggedIn ? "Go to My Quizzes" : "Create an Exam"}</span>
                 <span className="material-symbols-outlined transition-transform group-hover:translate-x-1">
-                  bolt
+                  arrow_forward
                 </span>
               </Link>
               <Link
@@ -78,14 +82,26 @@ export default function Home() {
                 href="#proctoring-shield"
               >
                 <span>See How Proctoring Works</span>
-                <span className="material-symbols-outlined">
-                  format_image_left
-                </span>
+                <span className="material-symbols-outlined">verified_user</span>
               </Link>
             </div>
-            {/*  Trust Bar  */}
+
+            {/* Trust Bar */}
+            <div className="inline-flex items-center gap-3 px-5 py-2.5 rounded-full bg-surface/80 backdrop-blur-sm text-on-surface-variant font-label-sm text-label-sm shadow-sm">
+              <span
+                className="material-symbols-outlined text-secondary"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+              >
+                verified
+              </span>
+              <span>
+                Over 500,000+ honest quizzes conducted across leading schools
+                and universities
+              </span>
+            </div>
           </div>
-          {/*  Mailchimp-style Doodle Overlap anchoring into next section  */}
+
+          {/* Mailchimp-style Doodle Overlap anchoring into next section */}
           <div className="relative max-w-4xl mx-auto mt-10 -mb-28 px-4 z-20 flex justify-center">
             <div className="relative bg-surface rounded-2xl p-4 shadow-xl max-w-2xl w-full">
               <Image
@@ -93,242 +109,274 @@ export default function Home() {
                 className="w-full h-auto object-contain rounded-xl"
                 width={800}
                 height={500}
+                priority
                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOWxvkBHetNbT5Snm3CtbcUtYspipzIPnDOQHeb8ginALJ2vN9dlxhG1XnLhAAQhBJw6eZbQryjE_ygew_GcBQy2yiVQlGu5u-EugxMTZDfDATsbWhoEUlglaiFCMpjNjIPQXwNblEV06CDI50WKLxbUGusGbHX0sYVprohrqX1KaeVmmh91H67x3ngSmGic3qx9vFUlJBzIDslYF82c_BTxFLkId-uwsz37JGOM3Awg2zas_F8UF4bw"
               />
-              <div className="absolute -bottom-4 right-8 bg-tertiary text-on-tertiary px-4 py-1.5 rounded-full font-label-sm text-label-sm shadow-md rotate-2">
-                AI Proctor Active • Friendly • Vigilant
-              </div>
             </div>
           </div>
         </section>
-        {/*  ============================================================  */}
-        {/*  FEATURE 1: AI Quiz Creator - "From Prompt to Quiz in 10s"    */}
-        {/*  ============================================================  */}
+
+        {/* ============================================================ */}
+        {/* FEATURE 1: Live Timed MCQ Exams                              */}
+        {/* ============================================================ */}
         <section
           className="w-full bg-surface pt-36 pb-24 border-b border-surface-container-high"
-          id="generate-quiz"
+          id="live-mcq"
         >
           <div className="max-w-[1280px] mx-auto px-6 lg:px-12">
-            <div className="flex flex-col lg:flex-row items-center justify-between gap-16">
-              {/*  Left: Editorial Storytelling  */}
-              <div className="lg:w-1/2 space-y-6">
+            <div className="flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-16">
+              {/* Left: Editorial Storytelling */}
+              <div className="lg:w-5/12 space-y-6">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm">
-                  <span className="material-symbols-outlined text-sm">
-                    auto_awesome
-                  </span>
-                  <span>Feature 01 • Instant Quiz Generation</span>
+                  <span className="material-symbols-outlined text-sm">quiz</span>
+                  <span>Feature 01 • Live Timed MCQ Exams</span>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-                  From raw prompt to multi-format quiz in 10 seconds flat.
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight">
+                  Distraction-free timed MCQ exams built for focus.
                 </h2>
                 <p className="font-body-lg text-body-lg text-on-surface-variant">
-                  Say goodbye to late-night question writing. Simply state your
-                  subject, grade level, and learning goals. Proctora&apos;s
-                  pedagogical AI crafts balanced, bias-tested questions with
-                  automated rubric criteria, distractors, and answer keys.
+                  Give students a clean, structured testing interface with a
+                  live Question Palette, clear status legends (Attempted, Marked
+                  for Review, Visited, Not Visited), and both per-question and
+                  overall exam timers.
                 </p>
-                <div className="grid grid-cols-2 gap-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div className="p-4 rounded-xl bg-surface-container-low shadow-sm">
                     <span className="material-symbols-outlined text-secondary mb-2">
-                      instant_mix
+                      grid_view
                     </span>
                     <h4 className="font-headline-sm text-headline-sm text-on-surface text-lg mb-1">
-                      Blooms Taxonomy
+                      Question Palette
                     </h4>
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      Target recall, analytical thinking, or applied case
-                      studies.
+                      Track answered, flagged, visited, and remaining questions
+                      at a glance.
                     </p>
                   </div>
                   <div className="p-4 rounded-xl bg-surface-container-low shadow-sm">
                     <span className="material-symbols-outlined text-secondary mb-2">
-                      upload_file
+                      timer
                     </span>
                     <h4 className="font-headline-sm text-headline-sm text-on-surface text-lg mb-1">
-                      Syllabus Ingest
+                      Dual-Timer Precision
                     </h4>
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      Drop lecture slides, PDFs, or textbook notes to anchor
-                      questions.
+                      Monitor time spent on the current question alongside total
+                      remaining exam time.
                     </p>
                   </div>
                 </div>
               </div>
-              {/*  Right: Interactive-feel Mock Prompt Engine  */}
-              <div className="lg:w-1/2 w-full">
-                <div className="bg-surface-container rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-                  {/*  Terminal Header  */}
-                  <div className="flex items-center justify-between pb-4 mb-4 border-b border-surface-container-highest">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3.5 h-3.5 rounded-full bg-error inline-block"></span>
-                      <span className="w-3.5 h-3.5 rounded-full bg-primary-container inline-block"></span>
-                      <span className="w-3.5 h-3.5 rounded-full bg-secondary inline-block"></span>
-                      <span className="ml-2 font-label-sm text-label-sm text-on-surface-variant font-mono">
-                        proctora-ai // quiz-forge-v3
-                      </span>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded bg-primary-container text-on-background font-label-sm text-label-sm font-bold">
-                      1-Click Magic
+
+              {/* Right: Live Timed MCQ Exam Screenshot */}
+              <div className="lg:w-7/12 w-full">
+                <div className="bg-surface-container rounded-2xl p-3 sm:p-4 shadow-xl border border-outline-variant/40">
+                  <div className="flex items-center gap-2 pb-3 px-2">
+                    <span className="w-3 h-3 rounded-full bg-error/80 inline-block"></span>
+                    <span className="w-3 h-3 rounded-full bg-primary-container inline-block"></span>
+                    <span className="w-3 h-3 rounded-full bg-secondary/80 inline-block"></span>
+                    <span className="ml-2 font-label-sm text-xs text-on-surface-variant font-mono">
+                      proctora.app // live-mcq-exam
                     </span>
                   </div>
-                  {/*  Prompt Box Input Mock  */}
-                  <div className="bg-surface p-4 rounded-xl shadow-inner mb-6 space-y-3">
-                    <div className="text-xs font-label-sm uppercase tracking-wider text-on-surface-variant font-bold">
-                      Educator Prompt Input
-                    </div>
-                    <div className="font-body-md text-body-md text-on-surface font-mono bg-surface-container-lowest p-3 rounded-lg">
-                      “Create 10 rigorous high-school Biology questions on
-                      Photosynthesis &amp; Cellular Respiration. Include diagram
-                      prompts and critical-thinking distractors.”
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex gap-2">
-                        <span className="px-2.5 py-1 rounded-full bg-surface-container text-xs font-label-sm">
-                          High School (Grade 11)
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-surface-container text-xs font-label-sm">
-                          10 Questions
-                        </span>
-                      </div>
-                      <button
-                        className="px-4 py-1.5 bg-secondary text-on-secondary rounded-full font-label-sm text-label-sm flex items-center gap-1 shadow-sm"
-                        type="button"
-                      >
-                        <span className="material-symbols-outlined text-sm">
-                          spark
-                        </span>
-                        <span>Regenerate</span>
-                      </button>
-                    </div>
-                  </div>
-                  {/*  Live Generated Question Cards Stack  */}
-                  <div className="space-y-3">
-                    <div className="p-4 rounded-xl bg-surface shadow-md">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-label-sm text-label-sm bg-primary-container text-on-background px-2 py-0.5 rounded font-bold">
-                          Question 01 • Multiple Choice
-                        </span>
-                        <span className="text-xs text-on-surface-variant font-mono">
-                          Points: 2.0
-                        </span>
-                      </div>
-                      <p className="font-body-md text-body-md font-semibold text-on-surface mb-3">
-                        During the light-dependent reactions, what is the
-                        immediate electron donor that replenishes chlorophyll a
-                        in Photosystem II?
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-label-sm">
-                        <div className="p-2.5 rounded-lg bg-surface-container text-on-surface">
-                          A) Carbon Dioxide (CO₂)
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-secondary text-on-secondary font-bold flex items-center justify-between">
-                          <span>B) Water (H₂O) Photolysis</span>
-                          <span className="material-symbols-outlined text-sm">
-                            check_circle
-                          </span>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-surface-container text-on-surface">
-                          C) NADPH reductase
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-surface-container text-on-surface">
-                          D) ATP synthase rotor
-                        </div>
-                      </div>
-                    </div>
-                    {/*  Question 02 Collapsed preview  */}
-                    <div className="p-3 rounded-xl bg-surface-container-high/60 flex items-center justify-between opacity-80 text-sm">
-                      <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-secondary text-base">
-                          quiz
-                        </span>
-                        <span className="font-medium text-on-surface">
-                          Question 02: Calvin Cycle Energy Consumption
-                        </span>
-                      </div>
-                      <span className="font-label-sm text-xs bg-surface px-2 py-1 rounded">
-                        Draft Ready
-                      </span>
-                    </div>
-                  </div>
+                  <Image
+                    alt="Proctora live timed MCQ exam interface showing question palette, timers, and answer options"
+                    className="w-full h-auto rounded-xl border border-outline-variant/30 shadow-sm"
+                    width={1440}
+                    height={900}
+                    unoptimized
+                    src="/prototypes/stitch_proctored_quiz_platform_landing_page/image.png_1/screen.png"
+                  />
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/*  ============================================================  */}
-        {/*  FEATURE 3: NO COPY-PASTE LOCKDOWN + DYNAMIC PACING (Split)    */}
-        {/*  ============================================================  */}
-        <section className="w-full bg-surface py-24">
-          <div className="max-w-[1280px] mx-auto px-6 lg:px-12 space-y-24">
-            {/*  Sub-block A: Copy-Paste Lockdown  */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              {/*  Visual Lock Display  */}
-              <div className="lg:col-span-6 order-2 lg:order-1">
-                <div className="bg-surface-container-highest rounded-2xl p-6 sm:p-8 shadow-xl relative">
-                  <div className="bg-surface rounded-xl p-6 shadow-md relative overflow-hidden">
-                    <div className="flex items-center justify-between pb-3 mb-4 border-b border-surface-container">
-                      <span className="font-label-sm text-label-sm font-semibold text-on-surface">
-                        Live Exam Terminal #8841
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary font-label-sm text-xs">
-                        Security Protocol 4.2
-                      </span>
-                    </div>
-                    {/*  Question Text with attempted selection blur  */}
-                    <p className="font-body-md text-body-md text-on-surface select-none mb-6">
-                      Calculate the net molar enthalpy change of combustion when
-                      4.5g of standard sucrose undergoes complete decomposition
-                      in oxygen.
-                    </p>
-                    {/*  Attempted Action Notification Callout  */}
-                    <div className="bg-error-container text-on-error-container p-4 rounded-xl shadow-md space-y-2">
-                      <div className="flex items-center gap-2 font-label-md text-label-md text-error">
-                        <span className="material-symbols-outlined">
-                          content_paste_off
-                        </span>
-                        <span>Clipboard Action Intercepted</span>
-                      </div>
-                      <p className="font-body-sm text-body-sm text-on-surface-variant">
-                        Key chord{" "}
-                        <code className="bg-surface px-1.5 py-0.5 rounded font-mono text-xs">
-                          Cmd + C / Ctrl + V
-                        </code>{" "}
-                        is locked by Proctora Shield. Text selection and
-                        right-click inspectors are disabled for this session.
-                      </p>
-                    </div>
-                    {/*  Extra badges  */}
-                    <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-surface-container-low text-xs">
-                      <span className="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">
-                        Right-Click Disabled
-                      </span>
-                      <span className="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">
-                        Split Screen Restricted
-                      </span>
-                      <span className="bg-surface-container px-2.5 py-1 rounded-full text-on-surface-variant">
-                        Print-Screen Blocked
-                      </span>
-                    </div>
+        {/* ============================================================ */}
+        {/* FEATURE 2: Proctored Integrity Architecture                  */}
+        {/* ============================================================ */}
+        <section
+          className="w-full bg-surface-container-low py-24"
+          id="proctoring-shield"
+        >
+          <div className="max-w-[1280px] mx-auto px-6 lg:px-12">
+            {/* Headline Group with playful highlight badge */}
+            <div className="text-center max-w-3xl mx-auto mb-16">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm mb-4">
+                <span className="material-symbols-outlined text-sm">
+                  lock_person
+                </span>
+                <span>Proctora Integrity Architecture</span>
+              </div>
+              <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight mb-4">
+                Cheating-Proof
+                <span className="text-tertiary text-4xl">*</span> Exams That
+                Respect Student Dignity
+              </h2>
+              <p className="font-body-lg text-body-lg text-on-surface-variant">
+                Ditch creepy surveillance. Our browser-based proctoring monitors
+                genuine focus, detects tab switches, and ensures equity without
+                invasive keystroke spyware.
+              </p>
+            </div>
+
+            {/* Feature Grid: Detection Suite */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+              {/* Tile 1: Fullscreen Lock */}
+              <div className="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-secondary text-on-secondary flex items-center justify-center mb-4">
+                    <span className="material-symbols-outlined text-2xl">
+                      fullscreen
+                    </span>
                   </div>
+                  <h3 className="font-headline-sm text-headline-sm text-on-surface mb-2">
+                    Fullscreen Lock
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">
+                    Requires fullscreen mode before the exam begins and flags
+                    any attempt to exit during the session.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-secondary font-semibold">
+                  Enforced at exam entry
                 </div>
               </div>
-              {/*  Copy Explanation  */}
-              <div className="lg:col-span-6 order-1 lg:order-2 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary-container text-on-background font-label-sm text-label-sm font-bold">
-                  <span className="material-symbols-outlined text-sm">
-                    shield
-                  </span>
-                  <span>Feature 02 • Total Lockdown</span>
+
+              {/* Tile 2: Tab & Window Monitor */}
+              <div className="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-tertiary text-on-tertiary flex items-center justify-center mb-4">
+                    <span className="material-symbols-outlined text-2xl">
+                      tab_unselected
+                    </span>
+                  </div>
+                  <h3 className="font-headline-sm text-headline-sm text-on-surface mb-2">
+                    Tab-Focus Tracker
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">
+                    Logs any window-blur, app switching, or browser tab
+                    deflection while hiding question options until focus
+                    returns.
+                  </p>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-                  Ironclad Zero-Copy, Zero-Leak Protection.
+                <div className="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-tertiary font-semibold">
+                  3-warning strike limit
+                </div>
+              </div>
+
+              {/* Tile 3: Shortcut & Clipboard Block */}
+              <div className="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-primary-container text-on-background flex items-center justify-center mb-4">
+                    <span className="material-symbols-outlined text-2xl">
+                      content_paste_off
+                    </span>
+                  </div>
+                  <h3 className="font-headline-sm text-headline-sm text-on-surface mb-2">
+                    Shortcut &amp; Copy Lock
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">
+                    Blocks Ctrl/Cmd shortcuts, function keys (F1–F12), and
+                    unauthorized clipboard actions during active assessments.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-on-surface-variant font-semibold">
+                  Browser-native protection
+                </div>
+              </div>
+
+              {/* Tile 4: Single-Device Session */}
+              <div className="bg-surface rounded-2xl p-6 shadow-md hover:shadow-xl transition-shadow flex flex-col justify-between">
+                <div>
+                  <div className="w-12 h-12 rounded-xl bg-surface-container-highest text-on-surface flex items-center justify-center mb-4">
+                    <span className="material-symbols-outlined text-2xl">
+                      devices
+                    </span>
+                  </div>
+                  <h3 className="font-headline-sm text-headline-sm text-on-surface mb-2">
+                    Single-Device Lock
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">
+                    An attempt can only continue on the exact device where it
+                    started, preventing mid-exam session handoffs.
+                  </p>
+                </div>
+                <div className="mt-6 pt-4 border-t border-surface-container text-xs font-label-sm text-on-surface font-semibold">
+                  Zero app installation required
+                </div>
+              </div>
+            </div>
+
+            {/* The Famous Asterisk Callout Banner */}
+            <div className="bg-surface-container-highest/60 rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center gap-6">
+              <div className="w-14 h-14 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center shrink-0">
+                <span className="font-headline-lg text-headline-lg font-bold">
+                  *
+                </span>
+              </div>
+              <div className="space-y-1">
+                <h4 className="font-label-lg text-label-lg text-on-surface">
+                  The Honest Asterisk Pledge
+                </h4>
+                <p className="font-body-md text-body-md text-on-surface-variant">
+                  *Because while human ingenuity is boundless, our multi-layered
+                  browser telemetry and transparent strike system make
+                  unauthorized assistance practically impossible. We design for
+                  equity, transparency, and trust—not traps.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================ */}
+        {/* FEATURE 3 & 4: Coding Assessments + Pre-Exam Integrity Gate  */}
+        {/* ============================================================ */}
+        <section className="w-full bg-surface py-24">
+          <div className="max-w-[1280px] mx-auto px-6 lg:px-12 space-y-24">
+            {/* Sub-block A: Proctored Coding Assessments */}
+            <div
+              className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center"
+              id="coding-assessments"
+            >
+              {/* Coding Exam Screenshot */}
+              <div className="lg:col-span-7 order-2 lg:order-1">
+                <div className="bg-surface-container rounded-2xl p-3 sm:p-4 shadow-xl border border-outline-variant/40">
+                  <div className="flex items-center gap-2 pb-3 px-2">
+                    <span className="w-3 h-3 rounded-full bg-error/80 inline-block"></span>
+                    <span className="w-3 h-3 rounded-full bg-primary-container inline-block"></span>
+                    <span className="w-3 h-3 rounded-full bg-secondary/80 inline-block"></span>
+                    <span className="ml-2 font-label-sm text-xs text-on-surface-variant font-mono">
+                      proctora.app // coding-assessment
+                    </span>
+                  </div>
+                  <Image
+                    alt="Proctora coding exam interface with problem statement, Java code editor, custom stdin, and sample test runner"
+                    className="w-full h-auto rounded-xl border border-outline-variant/30 shadow-sm"
+                    width={1440}
+                    height={900}
+                    unoptimized
+                    src="/prototypes/stitch_proctored_quiz_platform_landing_page/image.png_6/screen.png"
+                  />
+                </div>
+              </div>
+
+              {/* Copy Explanation */}
+              <div className="lg:col-span-5 order-1 lg:order-2 space-y-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary-container text-on-background font-label-sm text-label-sm font-bold">
+                  <span className="material-symbols-outlined text-sm">code</span>
+                  <span>Feature 02 • Proctored Coding Assessments</span>
+                </div>
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight">
+                  Multi-language coding exams with instant sample runs.
                 </h2>
                 <p className="font-body-lg text-body-lg text-on-surface-variant">
-                  Prevent exam questions from leaking to forum sites or discord
-                  bots. Students cannot highlight text, execute shortcut copies,
-                  trigger screenshot hotkeys, or drag snippets into external LLM
-                  prompts.
+                  Run real-world programming assessments in Java, Python, and
+                  C++ right in the browser. Students get a dedicated problem
+                  statement, custom stdin testing, sample case verification, and
+                  instant submission judging.
                 </p>
                 <ul className="space-y-3 pt-2">
                   <li className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
@@ -336,7 +384,7 @@ export default function Home() {
                       check_circle
                     </span>
                     <span>
-                      Watermarked hidden rendering blocks OCR screen grabbers.
+                      Multi-language runner supporting Java, Python, and C++.
                     </span>
                   </li>
                   <li className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
@@ -344,7 +392,8 @@ export default function Home() {
                       check_circle
                     </span>
                     <span>
-                      Browser devtools and extensions are locked at runtime.
+                      Custom stdin input, sample test runs, and dark/bright
+                      editor themes.
                     </span>
                   </li>
                   <li className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
@@ -352,114 +401,89 @@ export default function Home() {
                       check_circle
                     </span>
                     <span>
-                      No custom operating system or invasive kernel drivers
-                      needed.
+                      Integrated question palette with per-problem point
+                      tracking.
                     </span>
                   </li>
                 </ul>
               </div>
             </div>
-            {/*  Sub-block B: Timed Questions & Dynamic Pacing  */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              {/*  Text details  */}
-              <div className="lg:col-span-6 space-y-6">
+
+            {/* Sub-block B: Pre-Exam Integrity Gate & Rules */}
+            <div
+              className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center"
+              id="integrity-gate"
+            >
+              {/* Text details */}
+              <div className="lg:col-span-5 space-y-6">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm">
-                  <span className="material-symbols-outlined text-sm">
-                    timer
-                  </span>
-                  <span>Feature 03 • Dynamic Time Controls</span>
+                  <span className="material-symbols-outlined text-sm">gavel</span>
+                  <span>Feature 03 • Pre-Exam Integrity Gate</span>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface tracking-tight">
-                  Per-question countdowns beat search-engine latency.
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight">
+                  Transparent proctoring rules before the clock starts.
                 </h2>
                 <p className="font-body-lg text-body-lg text-on-surface-variant">
-                  Even with another phone in hand, students cannot quickly
-                  google answers when questions are strictly paced with bespoke
-                  micro-timers. Randomized question orders ensure no two
-                  adjacent desks share identical rhythms.
+                  No hidden traps. Before entering an exam, students review the
+                  exact 3-warning strike limit, monitored actions (fullscreen
+                  exit, tab switching, restricted shortcuts), and confirm their
+                  fullscreen acknowledgment.
                 </p>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm font-label-md">
-                    <span className="text-on-surface">Section Pace Budget</span>
-                    <span className="text-secondary font-mono">
-                      18 / 20 Completed
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
+                    <span className="material-symbols-outlined text-tertiary">
+                      warning
+                    </span>
+                    <span>
+                      Clear 3-warning strike limit with automatic submission on
+                      violation 4.
                     </span>
                   </div>
-                  <div className="w-full h-3 bg-surface-container rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-secondary rounded-full"
-                      style={{ width: "82%" }}
-                    ></div>
+                  <div className="flex items-center gap-3 font-body-md text-body-md text-on-surface">
+                    <span className="material-symbols-outlined text-secondary">
+                      fullscreen
+                    </span>
+                    <span>
+                      Explicit fullscreen mode acknowledgment required to begin.
+                    </span>
                   </div>
                 </div>
               </div>
-              {/*  Visual Timer Card  */}
-              <div className="lg:col-span-6">
-                <div className="bg-surface-container rounded-2xl p-8 shadow-xl flex flex-col items-center text-center">
-                  {/*  Circular Countdown SVG  */}
-                  <div className="relative w-48 h-48 mb-6 flex items-center justify-center">
-                    <svg
-                      className="w-full h-full transform -rotate-90"
-                      viewBox="0 0 100 100"
-                    >
-                      <circle
-                        className="text-surface-container-high"
-                        cx="50"
-                        cy="50"
-                        fill="none"
-                        r="42"
-                        stroke="currentColor"
-                        strokeWidth="8"
-                      ></circle>
-                      <circle
-                        className="text-tertiary"
-                        cx="50"
-                        cy="50"
-                        fill="none"
-                        r="42"
-                        stroke="currentColor"
-                        strokeDasharray="264"
-                        strokeDashoffset="65"
-                        strokeLinecap="round"
-                        strokeWidth="8"
-                      ></circle>
-                    </svg>
-                    <div className="absolute flex flex-col items-center">
-                      <span className="font-headline-lg text-headline-lg font-bold text-on-surface tracking-tighter">
-                        00:42
-                      </span>
-                      <span className="font-label-sm text-label-sm uppercase text-tertiary font-bold">
-                        Remaining
-                      </span>
-                    </div>
-                  </div>
-                  <h4 className="font-headline-sm text-headline-sm text-on-surface mb-2">
-                    Question 04 of 15
-                  </h4>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant max-w-sm mb-6">
-                    When the clock strikes zero, answers are automatically
-                    locked and recorded to prevent retro-editing.
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <span className="px-3 py-1 bg-surface rounded-full text-xs font-label-sm text-on-surface shadow-sm">
-                      Randomized Order: Enabled
-                    </span>
-                    <span className="px-3 py-1 bg-surface rounded-full text-xs font-label-sm text-on-surface shadow-sm">
-                      Auto-Submit: Strict
-                    </span>
-                  </div>
+
+              {/* Pre-Exam Rules & Acknowledgment Screenshots */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="bg-surface-container rounded-2xl p-3 sm:p-4 shadow-xl border border-outline-variant/40">
+                  <Image
+                    alt="Proctora pre-exam integrity protocol showing 3-warning strike limit and monitored actions"
+                    className="w-full h-auto rounded-xl border border-outline-variant/30 shadow-sm"
+                    width={1440}
+                    height={840}
+                    unoptimized
+                    src="/prototypes/stitch_proctored_quiz_platform_landing_page/image.png_3/screen.png"
+                  />
+                </div>
+                <div className="bg-surface-container rounded-2xl p-3 sm:p-4 shadow-xl border border-outline-variant/40">
+                  <Image
+                    alt="Proctora acknowledgment required gate with fullscreen mode confirmation"
+                    className="w-full h-auto rounded-xl border border-outline-variant/30 shadow-sm"
+                    width={1440}
+                    height={680}
+                    unoptimized
+                    src="/prototypes/stitch_proctored_quiz_platform_landing_page/image.png_2/screen.png"
+                  />
                 </div>
               </div>
             </div>
           </div>
         </section>
-        {/*  ============================================================  */}
-        {/*  3-STEP FLOW: "How Simple It Is"                               */}
-        {/*  ============================================================  */}
+
+        {/* ============================================================ */}
+        {/* 3-STEP FLOW: "How Simple It Is"                              */}
+        {/* ============================================================ */}
         <section className="w-full bg-surface-container-high py-24">
           <div className="max-w-[1280px] mx-auto px-6 lg:px-12">
             <div className="text-center max-w-2xl mx-auto mb-16">
-              <h2 className="font-headline-xl text-headline-xl text-on-surface tracking-tight mb-4">
+              <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl text-on-surface tracking-tight mb-4">
                 How simple it is to get started.
               </h2>
               <p className="font-body-lg text-body-lg text-on-surface-variant">
@@ -468,41 +492,43 @@ export default function Home() {
                 steps.
               </p>
             </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/*  Step 1  */}
+              {/* Step 1 */}
               <div className="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="w-12 h-12 rounded-full bg-primary-container text-on-background font-headline-md text-headline-md flex items-center justify-center font-bold">
                     1
                   </div>
                   <h3 className="font-headline-sm text-headline-sm text-on-surface">
-                    Type Topic or Upload Syllabus
+                    Build Your MCQ or Coding Exam
                   </h3>
                   <p className="font-body-md text-body-md text-on-surface-variant">
-                    Let the AI read your lecture notes or paste a simple
-                    1-sentence prompt. In seconds, a verified assessment with
-                    grading rubrics appears.
+                    Add multiple-choice questions or multi-language coding
+                    problems with custom test cases, sample inputs, and point
+                    values.
                   </p>
                 </div>
                 <div className="mt-8 pt-4 border-t border-surface-container-low flex items-center gap-2 text-xs font-label-sm text-secondary">
                   <span className="material-symbols-outlined text-sm">
                     edit_note
                   </span>
-                  <span>Full human editing &amp; customization</span>
+                  <span>Full educator control &amp; customization</span>
                 </div>
               </div>
-              {/*  Step 2  */}
+
+              {/* Step 2 */}
               <div className="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="w-12 h-12 rounded-full bg-secondary text-on-secondary font-headline-md text-headline-md flex items-center justify-center font-bold">
                     2
                   </div>
                   <h3 className="font-headline-sm text-headline-sm text-on-surface">
-                    Toggle Shields &amp; Timers
+                    Configure Rules &amp; Timers
                   </h3>
                   <p className="font-body-md text-body-md text-on-surface-variant">
-                    Turn on copy-paste lockdown, choose strict per-question
-                    countdowns, and set webcam proctoring intensity with simple
+                    Set overall and per-question timers, enable fullscreen lock,
+                    and define your 3-warning strike policy with simple
                     switches.
                   </p>
                 </div>
@@ -513,45 +539,46 @@ export default function Home() {
                   <span>Zero software install for students</span>
                 </div>
               </div>
-              {/*  Step 3  */}
+
+              {/* Step 3 */}
               <div className="bg-surface rounded-2xl p-8 shadow-md relative flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="w-12 h-12 rounded-full bg-tertiary text-on-tertiary font-headline-md text-headline-md flex items-center justify-center font-bold">
                     3
                   </div>
                   <h3 className="font-headline-sm text-headline-sm text-on-surface">
-                    Let AI Create Your Exam
+                    Share Link &amp; Monitor Live
                   </h3>
                   <p className="font-body-md text-body-md text-on-surface-variant">
-                    Simply provide your questions and correct options, and our
-                    AI will instantly generate the complete exam for you. The
-                    assistant will even configure advanced settings like
-                    copy-paste prevention and timed questions.
+                    Distribute one classroom link. Observe student progress in
+                    real-time, review integrity logs, and export grades
+                    instantly.
                   </p>
                 </div>
                 <div className="mt-8 pt-4 border-t border-surface-container-low flex items-center gap-2 text-xs font-label-sm text-tertiary">
                   <span className="material-symbols-outlined text-sm">
-                    auto_awesome
+                    analytics
                   </span>
-                  <span>Automated AI exam builder</span>
+                  <span>Comprehensive integrity report card</span>
                 </div>
               </div>
             </div>
           </div>
         </section>
-        {/*  ============================================================  */}
-        {/*  FINAL CTA: Big, Warm, Mailchimp-Spirited Yellow Callout       */}
-        {/*  ============================================================  */}
+
+        {/* ============================================================ */}
+        {/* FINAL CTA: Big, Warm, Mailchimp-Spirited Yellow Callout      */}
+        {/* ============================================================ */}
         <section className="w-full bg-primary-container text-on-surface py-20 lg:py-28 relative overflow-hidden">
           <div className="max-w-[1280px] mx-auto px-6 lg:px-12 text-center relative z-10 flex flex-col items-center">
             <div className="inline-block px-4 py-1 rounded-full bg-surface text-secondary font-label-sm text-label-sm mb-6 shadow-sm">
               Free For Up To 100 Student Submissions Monthly
             </div>
-            <h2 className="font-headline-2xl text-headline-2xl tracking-tight max-w-3xl mb-6">
+            <h2 className="font-headline-2xl text-headline-2xl-mobile md:text-headline-2xl tracking-tight max-w-3xl mb-6">
               Ready to make exams smart, fair, and fun again?
             </h2>
-            <p className="font-body-xl text-body-xl text-on-surface-variant max-w-xl mb-10">
-              Join over 12,000 educators building cheat-proof* quizzes with
+            <p className="font-body-xl text-body-lg md:text-body-xl text-on-surface-variant max-w-xl mb-10">
+              Join educators running fair, proctored MCQ and coding exams with
               Proctora today.
             </p>
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-8">
@@ -559,13 +586,15 @@ export default function Home() {
                 className="px-10 py-4 rounded-full bg-secondary text-on-secondary font-label-lg text-label-lg shadow-xl hover:opacity-95 transition-all"
                 href={isLoggedIn ? "/dashboard" : "/auth"}
               >
-                {isLoggedIn ? "Go to Dashboard" : "Launch Your First Quiz Now — Free"}
+                {isLoggedIn
+                  ? "Go to Dashboard"
+                  : "Launch Your First Exam Now — Free"}
               </Link>
               <Link
                 className="px-8 py-4 rounded-full bg-surface text-on-surface font-label-lg text-label-lg shadow-md hover:bg-surface-container-lowest transition-all"
-                href="/"
+                href={isLoggedIn ? "/quizzes" : "/auth?tab=signup"}
               >
-                Book an Institutional Demo
+                {isLoggedIn ? "Browse Public Quizzes" : "Book an Institutional Demo"}
               </Link>
             </div>
             <p className="font-body-sm text-body-sm text-on-surface-variant italic">
