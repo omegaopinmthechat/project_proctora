@@ -128,7 +128,7 @@ export default function SetupChecks({
     ? { status: "passed" }
     : runnerStatus === "timeout"
     ? { status: "failed", message: "The code runner didn't start. Try again." }
-    : { status: "checking", message: "Preparing the code runner… this can take up to a minute." };
+    : { status: "checking", message: "Preparing the code runner… this can take up to 2 minutes." };
 
   const allPassed =
     browserStatus === "passed" &&

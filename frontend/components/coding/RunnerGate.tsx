@@ -107,7 +107,7 @@ export function RunnerGate({ status, onRetry, compact = false }: RunnerGateProps
         aria-hidden="true"
       />
       <span className="font-body-sm font-medium">
-        Preparing the code runner… this can take up to a minute.
+        Preparing the code runner… this can take up to 2 minutes.
       </span>
     </div>
   );

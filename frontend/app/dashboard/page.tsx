@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearAccessToken, consumeTokenFromHash } from "../../lib/auth";
 import { ApiError, SessionCheckFailed, getValidToken } from "../../lib/api";
-import { authApi, notificationApi } from "../../lib/quizApi";
+import { authApi, notificationApi, quizTakerApi } from "../../lib/quizApi";
+import { parseQuizJoinInput } from "../../lib/joinQuiz";
 import type { AuthUser } from "../../lib/types";
 import { ErrorState, SessionSkeleton } from "../../components/ui/StateViews";
 
@@ -16,6 +17,9 @@ export default function DashboardPage() {
   const [sessionError, setSessionError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "success" | "already" | "error">("idle");
+  const [joinInput, setJoinInput] = useState("");
+  const [joinLoading, setJoinLoading] = useState(false);
+  const [joinError, setJoinError] = useState("");
 
   const handleNotifyMe = async () => {
     setNotifyStatus("loading");
@@ -93,6 +97,33 @@ export default function DashboardPage() {
     router.replace("/auth?tab=login");
   };
 
+  const parsedJoin = parseQuizJoinInput(joinInput);
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (joinLoading) return;
+
+    const parsed = parseQuizJoinInput(joinInput);
+    if (parsed.kind === "empty" || parsed.kind === "invalid") {
+      setJoinError(parsed.error);
+      return;
+    }
+
+    setJoinLoading(true);
+    setJoinError("");
+    try {
+      await quizTakerApi.getBySlug(parsed.slug);
+      router.push(`/q/${encodeURIComponent(parsed.slug)}`);
+    } catch (err) {
+      setJoinError(
+        err instanceof ApiError
+          ? err.message
+          : "Couldn't open that quiz. Check the link or code and try again.",
+      );
+      setJoinLoading(false);
+    }
+  };
+
   if (sessionError) {
     return (
       <div className="min-h-screen bg-surface pt-24 px-4 flex items-center justify-center">
@@ -143,6 +174,69 @@ export default function DashboardPage() {
             and proctoring suite are still being assembled — nothing is set in
             stone yet!
           </p>
+
+          {/* Smart Join Quiz Box (auto-recognizes full link or quiz code) */}
+          <form
+            onSubmit={handleJoinSubmit}
+            className="w-full max-w-xl mb-8 p-5 rounded-2xl border-2 border-on-surface bg-surface-container-lowest shadow-[4px_4px_0px_#1c1a24] text-left"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <label
+                htmlFor="dashboard-join-quiz"
+                className="font-label-md text-label-md font-bold text-on-surface flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[18px] text-secondary">
+                  qr_code_scanner
+                </span>
+                Join a Quiz
+              </label>
+
+              {parsedJoin.kind === "link" && (
+                <span className="px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed border border-on-surface font-label-sm text-label-sm">
+                  Link detected · {parsedJoin.slug}
+                </span>
+              )}
+              {parsedJoin.kind === "code" && (
+                <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-background border border-on-surface font-label-sm text-label-sm">
+                  Code detected · {parsedJoin.slug}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="dashboard-join-quiz"
+                type="text"
+                value={joinInput}
+                onChange={(e) => {
+                  setJoinInput(e.target.value);
+                  if (joinError) setJoinError("");
+                }}
+                placeholder="Paste full quiz link (…/q/code) or enter code"
+                autoComplete="off"
+                spellCheck={false}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-surface-container-low border-2 border-on-surface text-on-surface font-body-md text-body-md placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-secondary"
+              />
+              <button
+                type="submit"
+                disabled={joinLoading}
+                className="px-6 py-2.5 rounded-xl bg-primary-container text-on-background border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] transition-all font-label-md text-label-md font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  {joinLoading ? "hourglass_top" : "arrow_forward"}
+                </span>
+                {joinLoading ? "Opening..." : "Open Quiz"}
+              </button>
+            </div>
+
+            {joinError ? (
+              <p className="mt-2 font-body-sm text-body-sm text-error">{joinError}</p>
+            ) : (
+              <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">
+                One box automatically recognizes both a full share URL and a standalone quiz code.
+              </p>
+            )}
+          </form>
 
           {/* CTA row */}
           <div className="flex flex-wrap items-center justify-center gap-3">

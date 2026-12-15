@@ -9,7 +9,19 @@ import { ApiError, getValidToken } from "../lib/api";
 import { authApi } from "../lib/quizApi";
 import type { AuthUser } from "../lib/types";
 
-export default function Navbar() {
+type NavItem = {
+  href: string;
+  label: string;
+  icon: string;
+};
+
+const PRIMARY_NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard/quizzes", label: "My Quizzes", icon: "quiz" },
+  { href: "/quizzes", label: "Browse Quizzes", icon: "explore" },
+  { href: "/dashboard/attempts", label: "My Attempts", icon: "history" },
+];
+
+export default function Navbar({ children }: { children?: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const isAuthPage = pathname === "/auth";
@@ -18,6 +30,8 @@ export default function Navbar() {
   const hasCheckedOnceRef = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
+  // "auto" starts open on PC (>= md) and closed on mobile (< md) with zero SSR mismatch.
+  const [menuMode, setMenuMode] = useState<"auto" | "open" | "closed">("auto");
 
   useEffect(() => {
     let active = true;
@@ -62,6 +76,16 @@ export default function Navbar() {
     };
   }, [pathname]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && typeof window !== "undefined" && window.innerWidth < 768) {
+        setMenuMode("closed");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const handleLogout = async () => {
     try {
       await authApi.logout();
@@ -71,8 +95,40 @@ export default function Navbar() {
     clearAccessToken();
     setIsLoggedIn(false);
     setUser(null);
+    setMenuMode("auto");
     router.replace("/auth?tab=login");
   };
+
+  const handleToggleHamburger = () => {
+    const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
+    setMenuMode((prev) => {
+      const currentlyOpen = prev === "open" || (prev === "auto" && isDesktop);
+      return currentlyOpen ? "closed" : "open";
+    });
+  };
+
+  const closeOnMobile = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMenuMode("closed");
+    }
+  };
+
+  if (isExamSurface) {
+    return <div className="flex-1 flex flex-col min-w-0">{children}</div>;
+  }
+
+  const showMemberMenu = !checkingSession && !isAuthPage && isLoggedIn;
+  const mobileBackdropOpen = showMemberMenu && menuMode === "open";
+
+  const sidebarTranslateClass =
+    menuMode === "closed"
+      ? "-translate-x-full"
+      : menuMode === "open"
+        ? "translate-x-0"
+        : "-translate-x-full md:translate-x-0";
+
+  const contentShiftClass =
+    showMemberMenu && menuMode !== "closed" ? "md:pl-64" : "pl-0";
 
   const displayName = user?.username ?? user?.email ?? "Scholar";
   const initials = displayName
@@ -82,121 +138,244 @@ export default function Navbar() {
     .slice(0, 2)
     .toUpperCase();
 
-  const navLinkClass = (href: string) =>
-    `font-label-md text-label-md px-3 py-1.5 rounded-full transition-colors ${
-      pathname?.startsWith(href)
-        ? "bg-primary-container text-on-background font-bold"
-        : "text-white/90 hover:text-primary-container"
-    }`;
+  const isNavItemActive = (href: string) =>
+    href === "/dashboard" ? pathname === "/dashboard" : Boolean(pathname?.startsWith(href));
 
-  if (isExamSurface) {
-    return null;
-  }
+  const sidebarLinkClass = (href: string) => {
+    const active = isNavItemActive(href);
+    return `w-full px-3.5 py-2.5 rounded-xl font-label-md text-label-md flex items-center gap-3 transition-all border-2 ${
+      active
+        ? "bg-primary-container text-on-background border-on-surface shadow-[3px_3px_0px_#1c1a24] font-bold"
+        : "text-on-surface border-transparent hover:bg-surface-container hover:border-on-surface/30"
+    }`;
+  };
 
   return (
-    <header
-      className={`fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24] ${
-        checkingSession ? "pointer-events-none select-none" : ""
-      }`}
-    >
-      <div className="h-20 max-w-[1280px] mx-auto px-6 lg:px-12 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
-          <Link
-            aria-disabled={checkingSession}
-            href="/"
-            className="flex items-center gap-3 bg-surface-container-lowest/10 px-3 py-1.5 rounded-full border-2 border-surface-container-lowest/20 hover:opacity-80 transition-opacity"
-            tabIndex={checkingSession ? -1 : undefined}
-          >
-            <Image
-              alt="Profile"
-              className="w-8 h-8 rounded-full object-cover ring-2 ring-primary-container"
-              width={32}
-              height={32}
-              src="/doodle.png"
-            />
-            <span className="font-headline-sm text-headline-sm text-on-secondary font-semibold tracking-tight">
-              Proctora
-            </span>
-          </Link>
-
-          {!checkingSession && !isAuthPage && isLoggedIn && (
-            <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
-              <Link href="/dashboard/quizzes" className={navLinkClass("/dashboard/quizzes")}>
-                My Quizzes
-              </Link>
-              <Link href="/quizzes" className={navLinkClass("/quizzes")}>
-                Browse Quizzes
-              </Link>
-              <Link href="/dashboard/attempts" className={navLinkClass("/dashboard/attempts")}>
-                My Attempts
-              </Link>
-            </nav>
-          )}
-        </div>
-
-        <div className="flex items-center gap-4">
-          {checkingSession ? (
-            <div aria-hidden="true" className="flex items-center gap-3 animate-pulse">
-              <div className="hidden sm:block h-9 w-24 rounded-full bg-white/15" />
-              <div className="h-10 w-32 rounded-full bg-primary-container/50 border-2 border-on-background/30" />
-            </div>
-          ) : isAuthPage ? (
-            <Link
-              className="font-label-lg text-label-lg bg-primary-container text-on-background px-6 py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
-              href="/"
-            >
-              Main Landing Page
-            </Link>
-          ) : isLoggedIn ? (
-            <div className="flex items-center gap-3 pl-2">
-              <Link
-                href="/dashboard"
-                className="flex items-center gap-2 hover:opacity-85 transition-opacity"
-              >
-                {user?.pictureUrl ? (
-                  <Image
-                    src={user.pictureUrl}
-                    alt={displayName}
-                    width={32}
-                    height={32}
-                    className="w-8 h-8 rounded-full object-cover border-2 border-white/30"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-primary-container text-on-surface font-bold text-label-md flex items-center justify-center">
-                    {initials}
-                  </div>
-                )}
-                <span className="hidden lg:inline-block font-label-md text-label-md text-white/90">
-                  @{displayName.split(" ")[0].toLowerCase()}
-                </span>
-              </Link>
+    <>
+      <header
+        className={`fixed top-0 left-0 right-0 w-full z-50 bg-[#5003C0] shadow-[0_4px_0_#1c1a24] ${
+          checkingSession ? "pointer-events-none select-none" : ""
+        }`}
+      >
+        <div className="h-20 w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {showMemberMenu && (
               <button
                 type="button"
-                onClick={handleLogout}
-                className="ml-1 flex items-center gap-1 font-label-sm text-label-sm text-white/75 hover:text-white transition-colors cursor-pointer"
-                title="Logout"
+                onClick={handleToggleHamburger}
+                aria-controls="proctora-left-sidebar"
+                aria-label="Toggle navigation sidebar"
+                title="Toggle sidebar"
+                className="w-10 h-10 rounded-xl bg-surface-container-lowest/15 text-white border-2 border-surface-container-lowest/30 hover:bg-primary-container hover:text-on-background hover:border-on-background transition-all flex items-center justify-center cursor-pointer flex-shrink-0"
               >
-                <span className="material-symbols-outlined text-[18px]">logout</span>
+                {menuMode === "open" ? (
+                  <>
+                    <span className="inline-flex md:hidden items-center justify-center">
+                      <span className="material-symbols-outlined text-[22px] leading-none">
+                        close
+                      </span>
+                    </span>
+                    <span className="hidden md:inline-flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[22px] leading-none">
+                        menu_open
+                      </span>
+                    </span>
+                  </>
+                ) : menuMode === "closed" ? (
+                  <span className="material-symbols-outlined text-[22px] leading-none">menu</span>
+                ) : (
+                  <>
+                    <span className="inline-flex md:hidden items-center justify-center">
+                      <span className="material-symbols-outlined text-[22px] leading-none">
+                        menu
+                      </span>
+                    </span>
+                    <span className="hidden md:inline-flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[22px] leading-none">
+                        menu_open
+                      </span>
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <Link
+              aria-disabled={checkingSession}
+              href="/"
+              onClick={closeOnMobile}
+              className="flex items-center gap-2 sm:gap-3 bg-surface-container-lowest/10 px-2.5 sm:px-3 py-1.5 rounded-full border-2 border-surface-container-lowest/20 hover:opacity-80 transition-opacity flex-shrink-0"
+              tabIndex={checkingSession ? -1 : undefined}
+            >
+              <Image
+                alt="Profile"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover ring-2 ring-primary-container"
+                width={32}
+                height={32}
+                src="/doodle.png"
+              />
+              <span className="font-headline-sm text-base sm:text-headline-sm text-on-secondary font-semibold tracking-tight">
+                Proctora
+              </span>
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+            {checkingSession ? (
+              <div aria-hidden="true" className="flex items-center gap-3 animate-pulse">
+                <div className="hidden sm:block h-9 w-24 rounded-full bg-white/15" />
+                <div className="h-10 w-24 sm:w-32 rounded-full bg-primary-container/50 border-2 border-on-background/30" />
+              </div>
+            ) : isAuthPage ? (
+              <Link
+                className="font-label-lg text-sm sm:text-label-lg bg-primary-container text-on-background px-4 sm:px-6 py-2 sm:py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
+                href="/"
+              >
+                Main Landing Page
+              </Link>
+            ) : isLoggedIn ? (
+              <div className="flex items-center gap-2 sm:gap-3 pl-1 sm:pl-2">
+                <Link
+                  href="/dashboard"
+                  onClick={closeOnMobile}
+                  className="flex items-center gap-2 hover:opacity-85 transition-opacity"
+                >
+                  {user?.pictureUrl ? (
+                    <Image
+                      src={user.pictureUrl}
+                      alt={displayName}
+                      width={32}
+                      height={32}
+                      className="w-8 h-8 rounded-full object-cover border-2 border-white/30"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-primary-container text-on-surface font-bold text-label-md flex items-center justify-center">
+                      {initials}
+                    </div>
+                  )}
+                  <span className="hidden sm:inline-block font-label-md text-label-md text-white/90">
+                    @{displayName.split(" ")[0].toLowerCase()}
+                  </span>
+                </Link>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 sm:gap-3">
+                <Link
+                  className="font-label-lg text-sm sm:text-label-lg text-on-secondary hover:text-primary-container px-2.5 sm:px-4 py-2 transition-colors whitespace-nowrap"
+                  href="/auth?tab=login"
+                >
+                  Log In
+                </Link>
+                <Link
+                  className="font-label-lg text-sm sm:text-label-lg bg-primary-container text-on-background px-3.5 sm:px-6 py-2 sm:py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
+                  href="/auth?tab=signup"
+                >
+                  Sign Up Free
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {mobileBackdropOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMenuMode("closed")}
+          className="fixed inset-0 top-20 z-30 bg-on-surface/40 backdrop-blur-[1px] md:hidden"
+        />
+      )}
+
+      {showMemberMenu && (
+        <aside
+          id="proctora-left-sidebar"
+          aria-label="Sidebar Navigation"
+          className={`fixed top-20 left-0 bottom-0 w-64 max-w-[82vw] z-40 bg-surface-container-lowest border-r-2 border-on-surface shadow-[4px_0_0_rgba(28,26,36,0.12)] flex flex-col justify-between transition-transform duration-200 ease-out ${sidebarTranslateClass}`}
+        >
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="px-4 py-3 border-b border-outline-variant/60 flex items-center justify-between">
+              <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">
+                Workspace
+              </span>
+              <button
+                type="button"
+                onClick={() => setMenuMode("closed")}
+                aria-label="Close sidebar"
+                title="Close sidebar"
+                className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
               </button>
             </div>
-          ) : (
-            <>
+
+            <nav className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-2">
+              {PRIMARY_NAV_ITEMS.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={closeOnMobile}
+                  className={sidebarLinkClass(item.href)}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+
+              <div className="my-2 border-t border-outline-variant/50" />
+
               <Link
-                className="font-label-lg text-label-lg text-on-secondary hover:text-primary-container px-4 py-2 transition-colors"
-                href="/auth?tab=login"
+                href="/dashboard"
+                onClick={closeOnMobile}
+                className={sidebarLinkClass("/dashboard")}
               >
-                Log In
+                <span className="material-symbols-outlined text-[20px]">dashboard</span>
+                <span>Dashboard</span>
               </Link>
-              <Link
-                className="font-label-lg text-label-lg bg-primary-container text-on-background px-6 py-2.5 rounded-full border-2 border-on-background shadow-[3px_3px_0px_#1c1a24] hover:shadow-[1px_1px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
-                href="/auth?tab=signup"
-              >
-                Sign Up Free
-              </Link>
-            </>
-          )}
-        </div>
+            </nav>
+          </div>
+
+          <div className="p-3 border-t border-outline-variant/60 bg-surface-container-low flex items-center justify-between gap-2">
+            <Link
+              href="/dashboard"
+              onClick={closeOnMobile}
+              className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity"
+            >
+              {user?.pictureUrl ? (
+                <Image
+                  src={user.pictureUrl}
+                  alt={displayName}
+                  width={32}
+                  height={32}
+                  className="w-8 h-8 rounded-full object-cover border border-on-surface flex-shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-primary-container border border-on-surface text-on-background font-bold text-label-sm flex items-center justify-center flex-shrink-0">
+                  {initials}
+                </div>
+              )}
+              <span className="font-label-sm text-label-sm text-on-surface truncate">
+                @{displayName.split(" ")[0].toLowerCase()}
+              </span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="px-2.5 py-1.5 rounded-full border border-on-surface bg-surface-container-lowest hover:bg-error-container hover:text-on-error-container font-label-sm text-label-sm flex items-center gap-1 cursor-pointer flex-shrink-0 transition-colors"
+              title="Logout"
+            >
+              <span className="material-symbols-outlined text-[16px]">logout</span>
+              <span>Logout</span>
+            </button>
+          </div>
+        </aside>
+      )}
+
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out ${contentShiftClass}`}
+      >
+        {children}
       </div>
-    </header>
+    </>
   );
 }
