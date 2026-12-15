@@ -159,6 +159,18 @@ export class QuizRepository {
     });
   }
 
+  async findQrMetaForOwner(id: string, ownerId: string) {
+    return prisma.quiz.findFirst({
+      where: { id, ownerId, deleted: false },
+      select: {
+        id: true,
+        title: true,
+        shareSlug: true,
+        status: true,
+      },
+    });
+  }
+
   async listForOwner(
     ownerId: string,
     options: {

@@ -144,10 +144,10 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
   }
 }
 
-async function performRequest<T>(
+async function executeAuthorizedFetch(
   path: string,
   options: ApiRequestOptions = {},
-): Promise<{ data: T; meta?: PageMeta }> {
+): Promise<Response> {
   const {
     method = "GET",
     body,
@@ -238,8 +238,24 @@ async function performRequest<T>(
     throw await parseErrorResponse(res);
   }
 
+  return res;
+}
+
+async function performRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<{ data: T; meta?: PageMeta }> {
+  const res = await executeAuthorizedFetch(path, options);
   const json = (await res.json()) as { data: T; meta?: PageMeta };
   return { data: json.data, meta: json.meta };
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<Blob> {
+  const res = await executeAuthorizedFetch(path, options);
+  return res.blob();
 }
 
 export async function apiRequest<T>(

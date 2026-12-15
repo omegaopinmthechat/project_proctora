@@ -522,6 +522,61 @@
           }
         },
         {
+          "name": "Get Quiz QR Code (PNG)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is image/png', function () { pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/qr",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "qr"]
+            }
+          }
+        },
+        {
+          "name": "Download Quiz QR Code (PNG)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Disposition is attachment', function () { pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/qr?download=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "qr"],
+              "query": [
+                { "key": "download", "value": "1" }
+              ]
+            }
+          }
+        },
+        {
           "name": "Update Quiz",
           "event": [
             {

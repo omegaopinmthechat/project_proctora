@@ -11,6 +11,7 @@ import { QuizValidationError } from "./quiz.errors.js";
 import {
   createQuizHandler,
   getQuizHandler,
+  getQuizQrHandler,
   listQuizzesHandler,
   updateQuizHandler,
   deleteQuizHandler,
@@ -80,6 +81,9 @@ quizRouter.get("/", ...listQuizzesHandler);
 
 // GET /api/quizzes/:id — get quiz with questions (owner only)
 quizRouter.get("/:id", getQuizHandler);
+
+// GET /api/quizzes/:id/qr — generate branded Proctora QR code PNG for quiz share URL (owner only)
+quizRouter.get("/:id/qr", getQuizQrHandler);
 
 // PATCH /api/quizzes/:id — update quiz settings
 quizRouter.patch("/:id", quizWriteLimit, ...updateQuizHandler);

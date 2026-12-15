@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestWithMeta, generateIdempotencyKey } from "./api";
+import { apiFetchBlob, apiRequest, apiRequestWithMeta, generateIdempotencyKey } from "./api";
 import type {
   ActiveExamResponse,
   AttemptHistoryItem,
@@ -140,6 +140,10 @@ export const quizCreatorApi = {
 
   get(quizId: string) {
     return apiRequest<QuizDetail>(`/api/quizzes/${quizId}`);
+  },
+
+  getQrBlob(quizId: string, download = false) {
+    return apiFetchBlob(`/api/quizzes/${quizId}/qr${download ? "?download=1" : ""}`);
   },
 
   create(body: Record<string, unknown>, idempotencyKey = generateIdempotencyKey()) {

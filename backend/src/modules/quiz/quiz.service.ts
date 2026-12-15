@@ -6,7 +6,9 @@ import { QuizValidationError, RevisionConflictError } from "./quiz.errors.js";
 import { MAX_VIOLATIONS_MIN, MAX_VIOLATIONS_MAX } from "../attempts/proctor.constants.js";
 import { validateQuestionSemantics } from "./quiz.schema.js";
 import { resolveSectionSettings } from "./sectionConfig.js";
+import { env } from "../../config/env.js";
 import type { CodingQuestionInput, PatchCodingQuestionInput } from "../coding/coding.schema.js";
+import { generateQuizQrPng, sanitizeQrFilename } from "./quiz.qr.js";
 
 function validateAllowedEmailDomains(domains: string[]): void {
   for (const domain of domains) {
@@ -254,6 +256,21 @@ export class QuizService {
     const quiz = await this.repository.findByIdForOwner(id, ownerId);
     if (!quiz) throw new NotFoundError("Quiz not found");
     return quiz;
+  }
+
+  async getQuizQr(id: string, ownerId: string) {
+    const quiz = await this.repository.findQrMetaForOwner(id, ownerId);
+    if (!quiz) throw new NotFoundError("Quiz not found");
+
+    const shareUrl = `${env.FRONTEND_URL}/q/${quiz.shareSlug}`;
+    const png = await generateQuizQrPng(shareUrl);
+    const filename = sanitizeQrFilename(quiz.title, quiz.shareSlug);
+    return {
+      png,
+      filename,
+      shareUrl,
+      status: quiz.status,
+    };
   }
 
   async listQuizzes(

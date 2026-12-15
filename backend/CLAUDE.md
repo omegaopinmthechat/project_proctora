@@ -100,7 +100,7 @@ backend/
 │  │  │                             constants, types, reconcile (pure)
 │  │  ├─ notifications/           ← launch waitlist email signup
 │  │  ├─ quiz/                    ← routes, controller, service, repository, schema, constants, errors,
-│  │  │                             lifecycle, discovery, analytics, access, order, scoring, snapshot
+│  │  │                             lifecycle, discovery, analytics, access, order, scoring, snapshot, quiz.qr.ts
 │  │  ├─ attempts/                ← attempt.{routes,controller,service,repository}, sectionTiming,
 │  │  │                             enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
 │  │  └─ coding/                  ← coding.{routes,controller,service,repository,schema,constants,errors},
@@ -190,6 +190,7 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `GET` | `/api/quizzes/s/:slug` | **requireAuth** | — | taker quiz detail + eligibility + enforcement flags |
 | `POST` / `GET` | `/api/quizzes` | **requireAuth** (`Idempotency-Key` on create) | quiz definition + questions | created quiz / owner quiz list |
 | `GET` / `PATCH` / `DELETE` | `/api/quizzes/:id` | **requireAuth** (owner) | partial quiz settings + enforcement toggles | quiz / updated quiz / soft delete |
+| `GET` | `/api/quizzes/:id/qr` | **requireAuth** (owner) | `?download=1\|true` (optional) | Branded `image/png` QR for `${FRONTEND_URL}/q/:shareSlug` with `public/doodle.png` center badge |
 | `POST` / `PATCH` / `DELETE` / `PUT` | `/api/quizzes/:id/questions*` | **requireAuth** (owner) | questions / order | updated questions |
 | `POST` | `/api/quizzes/:id/{publish,unpublish,archive,unarchive}` | **requireAuth** (owner) | — | lifecycle transition |
 | `POST` | `/api/quizzes/:id/attempts` | **requireAuth** (10/min; `X-Exam-Tab` header) | `{ consentGiven, proctorMode?, deviceReport? }` | start or resume attempt + claimed tab |
@@ -241,7 +242,7 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `COOKIE_SAME_SITE` | no | `lax` | `lax`\|`strict`\|`none` |
 | `VISITOR_COOKIE_MAX_AGE` | no | `15552000` | seconds (180 days) |
 | `CORS_ORIGIN` | no | `*` | exact origin in prod |
-| `FRONTEND_URL` | no | first non-wildcard `CORS_ORIGIN` | public frontend origin; used for OAuth redirect |
+| `FRONTEND_URL` | no | first non-wildcard `CORS_ORIGIN` | public frontend origin; used for OAuth redirect and QR share links (`${FRONTEND_URL}/q/:shareSlug`) |
 | `JWT_ACCESS_SECRET` | **yes** | — | signs short-lived access tokens (`>= 32` chars, distinct from refresh secret) |
 | `JWT_REFRESH_SECRET` | **yes** | — | signs long-lived refresh tokens + OTP HMAC key (`>= 32` chars, distinct) |
 | `JWT_ACCESS_EXPIRES_IN` | no | `15m` | access token lifetime |
@@ -304,6 +305,18 @@ pnpm start               # node dist/server.js
    five non-negotiable rules in [`09-security.md`](.claude/rules/09-security.md).
 7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
+
+### 2026-12-15 — Branded Quiz QR Code Generator (`GET /api/quizzes/:id/qr`) & Frontend Share/Download UI
+
+**Type:** feature
+**What & why:** Added on-demand branded PNG QR generation (`backend/src/modules/quiz/quiz.qr.ts`, `GET /api/quizzes/:id/qr`) embedding `backend/public/doodle.png` for every quiz's share link (`${env.FRONTEND_URL}/q/${shareSlug}`), plus `Share QR` modal and direct `Download QR` controls on every quiz in the creator dashboard (`frontend/app/dashboard/quizzes/page.tsx`).
+**AI decisions / fixes:**
+- Generated QR codes dynamically on demand using `qrcode` (Error Correction Level `H`, Royal Purple `#5003C0` modules on `#FFFFFF`, Ink `#1C1A24` + Yellow `#FFD51E` Proctora border frame) composited via `sharp` over a cached `152x152` rounded white badge containing `backend/public/doodle.png` (`124x124`), avoiding stale disk URLs across local/Render/Vercel deploys.
+- Added `GET /api/quizzes/:id/qr` (`requireAuth`, owner-only via `QuizRepository.findQrMetaForOwner`) supporting `?download=1|true` (`Content-Disposition: attachment` vs `inline`) and returning `X-Quiz-Share-Url`.
+- Extracted shared `executeAuthorizedFetch` in `frontend/lib/api.ts` and exported `apiFetchBlob`, wired `quizCreatorApi.getQrBlob` in `frontend/lib/quizApi.ts`, and added `QuizQrModal` (`frontend/components/ui/QuizQrModal.tsx`) + per-card `Share QR` / `Download QR` actions on `frontend/app/dashboard/quizzes/page.tsx`.
+- Added `Get Quiz QR Code (PNG)` and `Download Quiz QR Code (PNG)` requests to `backend/tests/postman/postman_collection.json`.
+**Files:** `backend/package.json`, `backend/pnpm-lock.yaml`, `backend/src/modules/quiz/{quiz.qr,quiz.repository,quiz.service,quiz.controller,quiz.routes}.ts`, `backend/tests/postman/postman_collection.json`, `backend/CLAUDE.md`, `frontend/lib/{api,quizApi}.ts`, `frontend/components/ui/QuizQrModal.tsx`, `frontend/app/dashboard/quizzes/page.tsx`.
+**Follow-ups:** Ensure `FRONTEND_URL` in production backend env matches the public frontend origin so generated QR codes link to the live domain instead of `http://localhost:3000`.
 
 ### 2026-12-13 — Fix local Windows Python runner probe & unbounded QuizBuilder runner polling
 

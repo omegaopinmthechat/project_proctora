@@ -5,6 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
+import QuizQrModal, {
+  buildQrFilename,
+  triggerBlobDownload,
+} from "../../../components/ui/QuizQrModal";
 import {
   EmptyState,
   ErrorState,
@@ -47,6 +51,8 @@ export default function CreatorQuizzesDashboardPage() {
   const [actionError, setActionError] = useState("");
   const [hasRevisionConflict, setHasRevisionConflict] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [qrQuiz, setQrQuiz] = useState<QuizSummary | null>(null);
+  const [downloadingQrId, setDownloadingQrId] = useState<string | null>(null);
 
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -89,6 +95,21 @@ export default function CreatorQuizzesDashboardPage() {
       }, 2000);
     } catch {
       setActionError(`Share link: ${url}`);
+    }
+  };
+
+  const handleDownloadQr = async (quiz: QuizSummary) => {
+    setActionError("");
+    setDownloadingQrId(quiz.id);
+    try {
+      const blob = await quizCreatorApi.getQrBlob(quiz.id, true);
+      triggerBlobDownload(blob, buildQrFilename(quiz.title, quiz.shareSlug));
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Failed to download QR code.",
+      );
+    } finally {
+      setDownloadingQrId((prev) => (prev === quiz.id ? null : prev));
     }
   };
 
@@ -300,36 +321,49 @@ export default function CreatorQuizzesDashboardPage() {
                 {quizzes.map((quiz) => (
                   <article
                     key={quiz.id}
-                    className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[4px_4px_0px_#1c1a24] p-5 flex flex-col gap-4"
                   >
                     <div className="flex flex-col gap-2 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`px-3 py-0.5 rounded-full border border-on-surface font-label-sm text-label-sm uppercase tracking-wider ${STATUS_STYLES[quiz.status]}`}
-                        >
-                          {quiz.status}
-                        </span>
-
-                        {quiz.hasUnpublishedChanges && (
-                          <span className="px-3 py-0.5 rounded-full border border-on-surface bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm uppercase tracking-wider">
-                            Unpublished changes
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`px-3 py-0.5 rounded-full border border-on-surface font-label-sm text-label-sm uppercase tracking-wider ${STATUS_STYLES[quiz.status]}`}
+                          >
+                            {quiz.status}
                           </span>
-                        )}
 
-                        {quiz.topic && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
-                            {quiz.topic}
-                          </span>
-                        )}
+                          {quiz.hasUnpublishedChanges && (
+                            <span className="px-3 py-0.5 rounded-full border border-on-surface bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm uppercase tracking-wider">
+                              Unpublished changes
+                            </span>
+                          )}
 
-                        {quiz.difficulty && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm capitalize">
-                            {quiz.difficulty}
+                          {quiz.topic && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+                              {quiz.topic}
+                            </span>
+                          )}
+
+                          {quiz.difficulty && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm capitalize">
+                              {quiz.difficulty}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm">
+                          {quiz.currentVersionNumber !== null && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
+                              v{quiz.currentVersionNumber}
+                            </span>
+                          )}
+                          <span className="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
+                            rev {quiz.revision}
                           </span>
-                        )}
+                        </div>
                       </div>
 
-                      <h2 className="font-headline-sm text-headline-sm text-on-surface truncate">
+                      <h2 className="font-headline-sm text-headline-sm text-on-surface break-words">
                         {quiz.title}
                       </h2>
 
@@ -339,8 +373,8 @@ export default function CreatorQuizzesDashboardPage() {
                         </p>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-4 text-on-surface-variant font-body-sm text-body-sm pt-1">
-                        <span className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-on-surface-variant font-body-sm text-body-sm pt-1">
+                        <span className="flex items-center gap-1.5">
                           <span className="material-symbols-outlined text-[16px]">
                             help_outline
                           </span>
@@ -357,95 +391,114 @@ export default function CreatorQuizzesDashboardPage() {
                             );
                           })()}
                         </span>
-                        <span className="flex items-center gap-1">
+                        <span className="flex items-center gap-1.5">
                           <span className="material-symbols-outlined text-[16px]">timer</span>
                           {formatDuration(quiz.durationSeconds)}
                         </span>
-                        <span className="flex items-center gap-1">
+                        <span className="flex items-center gap-1.5">
                           <span className="material-symbols-outlined text-[16px]">group</span>
                           {quiz._count.attempts}{" "}
                           {quiz._count.attempts === 1 ? "attempt" : "attempts"}
                         </span>
-                        {quiz.currentVersionNumber !== null && (
-                          <span>v{quiz.currentVersionNumber}</span>
-                        )}
-                        <span>rev {quiz.revision}</span>
                       </div>
                     </div>
 
                     {/* Action Controls */}
-                    <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(quiz)}
-                        className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">
-                          {copiedId === quiz.id ? "check" : "link"}
-                        </span>
-                        {copiedId === quiz.id ? "Copied!" : "Copy Share Link"}
-                      </button>
-
-                      <Link
-                        href={`/dashboard/quizzes/${quiz.id}/edit`}
-                        className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
-                      >
-                        Edit
-                      </Link>
-
-                      <Link
-                        href={`/dashboard/quizzes/${quiz.id}/preview`}
-                        className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
-                      >
-                        Preview
-                      </Link>
-
-                      <Link
-                        href={`/dashboard/quizzes/${quiz.id}/results`}
-                        className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
-                      >
-                        Results
-                      </Link>
-
-                      {(quiz.status === "draft" ||
-                        quiz.status === "unpublished" ||
-                        quiz.hasUnpublishedChanges) && (
+                    <div className="pt-3.5 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => openAction("publish", quiz)}
-                          className="px-4 py-2 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm text-label-sm font-bold cursor-pointer"
+                          onClick={() => handleCopyLink(quiz)}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm flex items-center gap-1.5 cursor-pointer"
                         >
-                          {quiz.hasUnpublishedChanges ? "Republish" : "Publish"}
+                          <span className="material-symbols-outlined text-[16px]">
+                            {copiedId === quiz.id ? "check" : "link"}
+                          </span>
+                          {copiedId === quiz.id ? "Copied!" : "Copy Share Link"}
                         </button>
-                      )}
 
-                      {(quiz.status === "published" || quiz.status === "archived") && (
                         <button
                           type="button"
-                          onClick={() => openAction("unpublish", quiz)}
-                          className="px-3.5 py-2 rounded-full bg-secondary-fixed text-on-secondary-fixed border border-on-surface font-label-sm text-label-sm cursor-pointer"
+                          onClick={() => setQrQuiz(quiz)}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm flex items-center gap-1.5 cursor-pointer"
                         >
-                          Unpublish
+                          <span className="material-symbols-outlined text-[16px]">qr_code_2</span>
+                          Share QR
                         </button>
-                      )}
 
-                      {(quiz.status === "published" || quiz.status === "unpublished") && (
                         <button
                           type="button"
-                          onClick={() => openAction("archive", quiz)}
-                          className="px-3.5 py-2 rounded-full bg-surface-container-highest text-on-surface border border-on-surface font-label-sm text-label-sm cursor-pointer"
+                          disabled={downloadingQrId === quiz.id}
+                          onClick={() => void handleDownloadQr(quiz)}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                         >
-                          Archive
+                          <span className="material-symbols-outlined text-[16px]">download</span>
+                          {downloadingQrId === quiz.id ? "Downloading..." : "Download QR"}
                         </button>
-                      )}
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => openAction("delete", quiz)}
-                        className="px-3.5 py-2 rounded-full bg-error-container text-on-error-container border border-on-surface font-label-sm text-label-sm cursor-pointer"
-                      >
-                        Delete
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/dashboard/quizzes/${quiz.id}/edit`}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
+                        >
+                          Edit
+                        </Link>
+
+                        <Link
+                          href={`/dashboard/quizzes/${quiz.id}/preview`}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
+                        >
+                          Preview
+                        </Link>
+
+                        <Link
+                          href={`/dashboard/quizzes/${quiz.id}/results`}
+                          className="px-3.5 py-2 rounded-full bg-surface-container text-on-surface border border-on-surface hover:bg-surface-container-high font-label-sm text-label-sm"
+                        >
+                          Results
+                        </Link>
+
+                        {(quiz.status === "draft" ||
+                          quiz.status === "unpublished" ||
+                          quiz.hasUnpublishedChanges) && (
+                          <button
+                            type="button"
+                            onClick={() => openAction("publish", quiz)}
+                            className="px-4 py-2 rounded-full bg-primary-container text-on-surface border-2 border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm text-label-sm font-bold cursor-pointer"
+                          >
+                            {quiz.hasUnpublishedChanges ? "Republish" : "Publish"}
+                          </button>
+                        )}
+
+                        {(quiz.status === "published" || quiz.status === "archived") && (
+                          <button
+                            type="button"
+                            onClick={() => openAction("unpublish", quiz)}
+                            className="px-3.5 py-2 rounded-full bg-secondary-fixed text-on-secondary-fixed border border-on-surface font-label-sm text-label-sm cursor-pointer"
+                          >
+                            Unpublish
+                          </button>
+                        )}
+
+                        {(quiz.status === "published" || quiz.status === "unpublished") && (
+                          <button
+                            type="button"
+                            onClick={() => openAction("archive", quiz)}
+                            className="px-3.5 py-2 rounded-full bg-surface-container-highest text-on-surface border border-on-surface font-label-sm text-label-sm cursor-pointer"
+                          >
+                            Archive
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => openAction("delete", quiz)}
+                          className="px-3.5 py-2 rounded-full bg-error-container text-on-error-container border border-on-surface font-label-sm text-label-sm cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -495,6 +548,8 @@ export default function CreatorQuizzesDashboardPage() {
           onConfirm={executePendingAction}
           onCancel={() => setPendingAction(null)}
         />
+
+        <QuizQrModal quiz={qrQuiz} onClose={() => setQrQuiz(null)} />
       </DoodleBackground>
     </RequireAuth>
   );

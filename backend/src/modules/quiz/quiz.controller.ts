@@ -83,6 +83,23 @@ export class QuizController {
     });
   };
 
+  getQuizQr: RequestHandler = async (req, res) => {
+    const { png, filename, shareUrl } = await this.service.getQuizQr(
+      req.params.id as string,
+      req.user!.id,
+    );
+    const isDownload = req.query.download === "1" || req.query.download === "true";
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader(
+      "Content-Disposition",
+      `${isDownload ? "attachment" : "inline"}; filename="${filename}"`,
+    );
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("X-Quiz-Share-Url", shareUrl);
+    res.setHeader("Vary", "Origin");
+    res.send(png);
+  };
+
   listQuizzes: RequestHandler = async (req, res) => {
     const { page, pageSize, status, includeArchived } = QuizListQuerySchema.parse(req.query);
     const { quizzes, total } = await this.service.listQuizzes(req.user!.id, {
@@ -207,6 +224,7 @@ export const createQuizHandler = [
 ];
 
 export const getQuizHandler = quizController.getQuiz;
+export const getQuizQrHandler = quizController.getQuizQr;
 
 export const listQuizzesHandler = [
   (req: any, res: any, next: any) => {
