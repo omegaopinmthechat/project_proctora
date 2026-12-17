@@ -10,6 +10,16 @@ interface PythonInputPattern {
 
 const PYTHON_INPUT_PATTERNS: PythonInputPattern[] = [
   {
+    title: "1 value at a time (like C++ cin / Java Scanner)",
+    exampleStdin: "5 3 ↵ 45 90 ...",
+    snippet: "n, k = next_int(), next_int()\nfor _ in range(n):\n    x = next_int()",
+  },
+  {
+    title: "Loop integers on one line (no list)",
+    exampleStdin: "45 90 70 90 60",
+    snippet: "for x in map(int, input().split()):\n    # uses each x one by one",
+  },
+  {
     title: "1 integer on a line",
     exampleStdin: "5",
     snippet: "n = int(input())",
@@ -25,11 +35,6 @@ const PYTHON_INPUT_PATTERNS: PythonInputPattern[] = [
     snippet: "arr = list(map(int, input().split()))",
   },
   {
-    title: "All integers (across spaces & lines)",
-    exampleStdin: "5 3 ↵ 45 90 70",
-    snippet: "import sys\nnums = list(map(int, sys.stdin.read().split()))",
-  },
-  {
     title: "1 decimal number (float)",
     exampleStdin: "3.14",
     snippet: "x = float(input())",
@@ -42,7 +47,7 @@ const PYTHON_INPUT_PATTERNS: PythonInputPattern[] = [
   {
     title: "1 word (string without spaces)",
     exampleStdin: "proctora",
-    snippet: "s = input().strip()",
+    snippet: "s = next_str()   # or input().strip()",
   },
   {
     title: "Full line string (with spaces)",
@@ -58,14 +63,19 @@ const PYTHON_INPUT_PATTERNS: PythonInputPattern[] = [
 
 const PYTHON_GOTCHAS: Array<{ label: string; detail: string }> = [
   {
-    label: "ValueError",
+    label: "Use next_int() or input(), not both together",
     detail:
-      "Using int(input()) when the line has multiple numbers like '5 3' or is blank. Use map(int, input().split()) instead.",
+      "The starter template includes next_int() and next_str() for token-by-token input across spaces or lines. Do not mix them with input() in the same program.",
   },
   {
-    label: "EOFError",
+    label: "ValueError",
     detail:
-      "Calling input() when no lines are left to read. Check loop counts or read all lines with sys.stdin.read().splitlines().",
+      "Happens if you call int(input()) on multiple numbers like '5 3' or a blank line. Use next_int() or map(int, input().split()) instead.",
+  },
+  {
+    label: "EOFError / StopIteration",
+    detail:
+      "Happens when reading more values than exist in stdin. Check your loop count (for _ in range(n)).",
   },
   {
     label: "No prompt inside input()",
@@ -80,16 +90,16 @@ const PYTHON_GOTCHAS: Array<{ label: string; detail: string }> = [
   {
     label: "RecursionError / Time Limit (N ≤ 10^5)",
     detail:
-      "Add sys.setrecursionlimit(200000) for deep recursion and use sys.stdin.read().split() for fast input.",
+      "Add sys.setrecursionlimit(200000) for deep recursion. next_int() uses sys.stdin.read() so large inputs stay fast.",
   },
 ];
 
 export function getPythonStderrHint(stderr: string): string | null {
   if (/ValueError:\s*invalid literal for int\(\)/i.test(stderr)) {
-    return "Tip: Multiple numbers on one line (like '5 3') cannot be read with int(input()). Use map(int, input().split()) or list(map(int, input().split())).";
+    return "Tip: Multiple numbers on one line (like '5 3') cannot be read with int(input()). Use next_int() from the starter template or map(int, input().split()).";
   }
-  if (/EOFError:\s*EOF when reading a line/i.test(stderr)) {
-    return "Tip: input() reached the end of stdin. Check how many lines you read, or use sys.stdin.read().split().";
+  if (/EOFError:\s*EOF when reading a line/i.test(stderr) || /StopIteration/i.test(stderr)) {
+    return "Tip: Reached the end of stdin (make sure you aren't mixing next_int() with input() or reading past the last value).";
   }
   if (/RecursionError/i.test(stderr)) {
     return "Tip: Increase recursion depth with sys.setrecursionlimit(200000) or write an iterative loop.";
@@ -122,7 +132,7 @@ export default function PythonInputGuide({
             Python Input &amp; Exceptions Guide
           </span>
           <span className="px-2 py-0.5 rounded bg-surface-container-lowest border border-on-surface text-[10px] font-mono font-semibold text-secondary">
-            stdin
+            stdin / next_int()
           </span>
         </div>
         <span className="text-xs font-semibold text-on-surface shrink-0">
@@ -133,8 +143,11 @@ export default function PythonInputGuide({
       {expanded && (
         <div className="p-3 space-y-3 text-xs text-on-surface">
           <p className="text-on-surface-variant leading-relaxed">
-            <code className="font-mono bg-surface-container px-1 rounded">input()</code> always reads{" "}
-            <strong>one full line as a string</strong>. Pick the snippet matching your input:
+            Use <code className="font-mono bg-surface-container px-1 rounded">next_int()</code> /{" "}
+            <code className="font-mono bg-surface-container px-1 rounded">next_str()</code> from the
+            starter template to read one value at a time (even across spaces), or use standard{" "}
+            <code className="font-mono bg-surface-container px-1 rounded">input()</code> (which
+            always reads one full line):
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

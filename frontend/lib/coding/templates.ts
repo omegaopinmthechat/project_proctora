@@ -1,7 +1,24 @@
 import type { CodeLanguage } from "./constants";
 
 export const DEFAULT_STARTER_TEMPLATES: Record<CodeLanguage, string> = {
-  python: "import sys\n\n",
+  python: [
+    "import sys",
+    "",
+    "# Built-in token reader: reads one value at a time across spaces/newlines (like C++ cin / Java Scanner).",
+    "# Standard input() still works if you don't call next_int() or next_str().",
+    "_tokens = None",
+    "def _next_token():",
+    "    global _tokens",
+    "    if _tokens is None:",
+    "        _tokens = iter(sys.stdin.read().split())",
+    "    return next(_tokens)",
+    "",
+    "def next_int(): return int(_next_token())",
+    "def next_str(): return _next_token()",
+    "",
+    "# Example: n, k = next_int(), next_int()",
+    "",
+  ].join("\n"),
   java: [
     "import java.util.*;",
     "",
