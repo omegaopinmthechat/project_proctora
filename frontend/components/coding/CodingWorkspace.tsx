@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CodeEditor from "@/components/coding/CodeEditor";
+import PythonInputGuide, {
+  getPythonStderrHint,
+} from "@/components/coding/PythonInputGuide";
 import { ApiError } from "@/lib/api";
 import {
   CODE_LANGUAGES,
@@ -1189,6 +1192,8 @@ export default function CodingWorkspace({
                 ))}
               </div>
             )}
+
+            {activeLang === "python" && <PythonInputGuide id="python-input-guide" />}
           </div>
         </section>
 
@@ -1256,11 +1261,36 @@ export default function CodingWorkspace({
                 )}
               </div>
 
-              <div className="w-full text-on-surface-variant font-body-sm text-xs pt-1 border-t border-outline-variant/50 flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-sm text-tertiary">info</span>
-                <span>
-                  Java: keep class named <strong className="text-on-surface">Main</strong>
-                </span>
+              <div className="w-full text-on-surface-variant font-body-sm text-xs pt-1 border-t border-outline-variant/50 flex flex-wrap items-center justify-between gap-2">
+                {activeLang === "python" ? (
+                  <>
+                    <span>
+                      Python: <code className="font-mono text-on-surface">input()</code> reads one
+                      full line
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileTab("problem");
+                        window.setTimeout(() => {
+                          document
+                            .getElementById("python-input-guide")
+                            ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                        }, 60);
+                      }}
+                      className="px-2 py-0.5 rounded bg-primary-container text-on-surface border border-on-surface font-semibold cursor-pointer"
+                    >
+                      Python Input &amp; Exceptions Guide
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm text-tertiary">info</span>
+                    <span>
+                      Java: keep class named <strong className="text-on-surface">Main</strong>
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1282,9 +1312,23 @@ export default function CodingWorkspace({
                 ))}
               </select>
 
-              <span className="text-xs text-on-surface-variant font-medium hidden xl:inline">
-                Java: keep the class named <code className="font-mono text-on-surface">Main</code>
-              </span>
+              {activeLang === "python" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById("python-input-guide")
+                      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  }}
+                  className="px-2.5 py-1 rounded border border-on-surface bg-primary-container text-on-surface text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+                >
+                  Python Input &amp; Exceptions Guide
+                </button>
+              ) : (
+                <span className="text-xs text-on-surface-variant font-medium hidden xl:inline">
+                  Java: keep the class named <code className="font-mono text-on-surface">Main</code>
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1554,6 +1598,12 @@ export default function CodingWorkspace({
                       </button>
                     )}
                   </div>
+                  {activeLang === "python" && (
+                    <p className="text-[11px] text-on-surface-variant">
+                      Python tip: use <code className="font-mono">map(int, input().split())</code>{" "}
+                      for space-separated numbers on one line.
+                    </p>
+                  )}
                   <textarea
                     id={`custom-stdin-${activeCq.id}`}
                     data-allow-editor-shortcuts="true"
@@ -1630,6 +1680,12 @@ export default function CodingWorkspace({
                               <pre className="rounded border border-red-300 bg-red-50/70 p-2 text-red-900 whitespace-pre-wrap break-words">
                                 {latestJob.result.custom.stderr}
                               </pre>
+                              {latestJob.language === "python" &&
+                                getPythonStderrHint(latestJob.result.custom.stderr) && (
+                                  <p className="mt-1.5 font-sans text-[11px] font-medium text-on-surface bg-primary-container/50 border border-on-surface/30 rounded px-2 py-1">
+                                    {getPythonStderrHint(latestJob.result.custom.stderr)}
+                                  </p>
+                                )}
                             </div>
                           )}
                         </div>
@@ -1715,9 +1771,17 @@ export default function CodingWorkspace({
                                     {test.stdout ?? ""}
                                   </pre>
                                   {test.stderr && test.stderr.trim().length > 0 && (
-                                    <pre className="font-mono text-error whitespace-pre-wrap break-words mt-1 pt-1 border-t border-red-200">
-                                      {test.stderr}
-                                    </pre>
+                                    <div className="mt-1 pt-1 border-t border-red-200 space-y-1">
+                                      <pre className="font-mono text-error whitespace-pre-wrap break-words">
+                                        {test.stderr}
+                                      </pre>
+                                      {latestJob.language === "python" &&
+                                        getPythonStderrHint(test.stderr) && (
+                                          <p className="font-sans text-[11px] font-medium text-on-surface bg-primary-container/50 border border-on-surface/30 rounded px-2 py-1">
+                                            {getPythonStderrHint(test.stderr)}
+                                          </p>
+                                        )}
+                                    </div>
                                   )}
                                 </div>
                               </div>

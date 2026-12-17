@@ -19,6 +19,7 @@ import { DEFAULT_STARTER_TEMPLATES } from "../../lib/coding/templates";
 import { loadEditorTheme, saveEditorTheme } from "../../lib/coding/themes";
 import type { JobView } from "../../lib/types";
 import CodeEditor from "../coding/CodeEditor";
+import PythonInputGuide from "../coding/PythonInputGuide";
 import ConfirmDialog from "../ui/ConfirmDialog";
 
 export function totalCodingQuestionPoints(cq: BuilderCodingQuestionInput): number {
@@ -559,20 +560,27 @@ export default function CodingQuestionEditorCard({
         </div>
 
         {showStarter && (
-          <CodeEditor
-            value={cq.starterCode[starterLang] ?? ""}
-            onChange={(val) =>
-              onChange((p) => ({
-                ...p,
-                starterCode: { ...p.starterCode, [starterLang]: val },
-              }))
-            }
-            language={starterLang}
-            theme={editorTheme}
-            height="180px"
-            allowShortcuts={false}
-            ariaLabel={`Starter code (${CODE_LANGUAGE_LABELS[starterLang]})`}
-          />
+          <>
+            <CodeEditor
+              value={cq.starterCode[starterLang] ?? ""}
+              onChange={(val) =>
+                onChange((p) => ({
+                  ...p,
+                  starterCode: { ...p.starterCode, [starterLang]: val },
+                }))
+              }
+              language={starterLang}
+              theme={editorTheme}
+              height="180px"
+              allowShortcuts={false}
+              ariaLabel={`Starter code (${CODE_LANGUAGE_LABELS[starterLang]})`}
+            />
+            {starterLang === "python" && (
+              <div className="p-3 bg-surface border-t border-on-surface/20">
+                <PythonInputGuide id={`${prefix}-starter-python-guide`} defaultExpanded={false} />
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -672,6 +680,12 @@ export default function CodingQuestionEditorCard({
             allowShortcuts={false}
             ariaLabel={`Reference solution (${CODE_LANGUAGE_LABELS[cq.referenceLanguage]})`}
           />
+        )}
+
+        {cq.referenceLanguage === "python" && (
+          <div className="p-3 bg-surface border-t border-on-surface/20">
+            <PythonInputGuide id={`${prefix}-ref-python-guide`} />
+          </div>
         )}
 
         {refError && (
