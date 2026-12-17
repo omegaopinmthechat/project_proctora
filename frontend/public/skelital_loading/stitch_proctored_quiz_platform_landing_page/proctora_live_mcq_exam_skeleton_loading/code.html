@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Proctora — Loading Exam</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline-variant": "#d0c6ab",
+            "secondary": "#6a35d9",
+            "on-tertiary-fixed-variant": "#900039",
+            "on-error": "#ffffff",
+            "inverse-primary": "#ebc300",
+            "on-primary-container": "#715c00",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-container": "#ffccd3",
+            "on-tertiary-container": "#bc024c",
+            "error": "#ba1a1a",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#ffe177",
+            "surface-bright": "#fcf8ff",
+            "tertiary-fixed-dim": "#ffb2be",
+            "outline": "#7f7760",
+            "on-tertiary": "#ffffff",
+            "on-background": "#1c1a24",
+            "secondary-fixed-dim": "#cfbcff",
+            "on-secondary-container": "#fffbff",
+            "primary-fixed-dim": "#ebc300",
+            "error-container": "#ffdad6",
+            "primary": "#715d00",
+            "surface-dim": "#dcd8e5",
+            "on-primary": "#ffffff",
+            "surface-tint": "#715d00",
+            "surface-variant": "#e5e0ee",
+            "secondary-container": "#8353f4",
+            "surface-container-highest": "#e5e0ee",
+            "primary-container": "#ffd51e",
+            "on-secondary-fixed": "#22005c",
+            "surface-container-high": "#ebe6f4",
+            "tertiary": "#bc024c",
+            "surface-container": "#f0ecf9",
+            "background": "#fcf8ff",
+            "surface": "#fcf8ff",
+            "inverse-on-surface": "#f3effc",
+            "on-secondary-fixed-variant": "#5410c4",
+            "on-secondary": "#ffffff",
+            "surface-container-low": "#f6f1ff",
+            "inverse-surface": "#312f39",
+            "on-primary-fixed-variant": "#554500",
+            "on-tertiary-fixed": "#400015",
+            "secondary-fixed": "#e9ddff",
+            "tertiary-fixed": "#ffd9de",
+            "on-primary-fixed": "#231b00",
+            "on-surface-variant": "#4d4632",
+            "on-surface": "#1c1a24"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem",
+            "margin": "3rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "gutter-sm": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2.5rem",
+            "margin-mobile": "1.25rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Newsreader"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-2xl": ["Newsreader"],
+            "headline-2xl-mobile": ["Newsreader"],
+            "headline-md": ["Newsreader"],
+            "headline-xl": ["Newsreader"],
+            "body-xl": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "headline-lg": ["Newsreader"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Newsreader"],
+            "label-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-sm": ["22px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+            "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["14px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-2xl": ["64px", { "lineHeight": "72px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+            "headline-2xl-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-md": ["28px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "body-xl": ["20px", { "lineHeight": "32px", "fontWeight": "400" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-xl-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "label-lg": ["16px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    @keyframes editorialShimmer {
+      0% {
+        background-position: -200% 0;
+      }
+      100% {
+        background-position: 200% 0;
+      }
+    }
+    .skeleton-shimmer {
+      background: linear-gradient(
+        90deg,
+        #ece7f5 25%,
+        #f4f0fa 50%,
+        #e2dce9 75%
+      );
+      background-size: 200% 100%;
+      animation: editorialShimmer 2.2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen font-body-md text-body-md antialiased">
+<!-- 1) Top Exam Control Strip -->
+<header class="w-full bg-surface-container-lowest border-b-2 border-on-surface px-4 md:px-8 py-3">
+<div class="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-3">
+<!-- Left Pill Skeleton (Question Type) -->
+<div class="flex items-center">
+<div class="h-8 w-36 rounded-full skeleton-shimmer border border-surface-container-highest"></div>
+</div>
+<!-- Center User Pill Skeleton -->
+<div class="hidden sm:flex items-center">
+<div class="h-9 w-48 rounded-full skeleton-shimmer border border-surface-container-highest"></div>
+</div>
+<!-- Right Timer + End Exam Button Skeletons -->
+<div class="flex items-center gap-3">
+<div class="h-9 w-28 rounded-full skeleton-shimmer border border-surface-container-highest"></div>
+<div class="h-9 w-28 rounded-full skeleton-shimmer border-2 border-surface-dim"></div>
+</div>
+</div>
+</header>
+<!-- 2) Two-Column Exam Workspace -->
+<main class="max-w-[1280px] mx-auto px-4 md:px-8 py-6 md:py-8">
+<div class="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 items-start">
+<!-- Left Column (280px): Question Palette Card -->
+<aside class="w-full lg:w-[280px] bg-surface-container-lowest border-2 border-on-surface rounded-xl p-5 shadow-[4px_4px_0px_#1c1a24]">
+<!-- Palette Title Skeleton -->
+<div class="h-5 w-36 rounded skeleton-shimmer mb-4"></div>
+<!-- 4-Stat Summary Row Skeleton -->
+<div class="grid grid-cols-4 gap-2 mb-5">
+<div class="bg-surface-container-low border border-surface-container-highest rounded-lg p-2 flex flex-col items-center gap-1.5">
+<div class="h-4 w-5 rounded skeleton-shimmer"></div>
+<div class="h-2.5 w-8 rounded skeleton-shimmer"></div>
+</div>
+<div class="bg-surface-container-low border border-surface-container-highest rounded-lg p-2 flex flex-col items-center gap-1.5">
+<div class="h-4 w-5 rounded skeleton-shimmer"></div>
+<div class="h-2.5 w-8 rounded skeleton-shimmer"></div>
+</div>
+<div class="bg-surface-container-low border border-surface-container-highest rounded-lg p-2 flex flex-col items-center gap-1.5">
+<div class="h-4 w-5 rounded skeleton-shimmer"></div>
+<div class="h-2.5 w-8 rounded skeleton-shimmer"></div>
+</div>
+<div class="bg-surface-container-low border border-surface-container-highest rounded-lg p-2 flex flex-col items-center gap-1.5">
+<div class="h-4 w-5 rounded skeleton-shimmer"></div>
+<div class="h-2.5 w-8 rounded skeleton-shimmer"></div>
+</div>
+</div>
+<!-- Grid of Small Square Question Number Skeletons -->
+<div class="grid grid-cols-5 gap-2 mb-6">
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+<div class="aspect-square rounded-lg skeleton-shimmer"></div>
+</div>
+<!-- 4-Row Legend Matrix Skeleton -->
+<div class="pt-4 border-t-2 border-surface-container-highest space-y-2.5">
+<div class="flex items-center gap-2.5">
+<div class="w-4 h-4 rounded skeleton-shimmer shrink-0"></div>
+<div class="h-3 w-28 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-2.5">
+<div class="w-4 h-4 rounded skeleton-shimmer shrink-0"></div>
+<div class="h-3 w-32 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-2.5">
+<div class="w-4 h-4 rounded skeleton-shimmer shrink-0"></div>
+<div class="h-3 w-24 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-2.5">
+<div class="w-4 h-4 rounded skeleton-shimmer shrink-0"></div>
+<div class="h-3 w-36 rounded skeleton-shimmer"></div>
+</div>
+</div>
+</aside>
+<!-- Right Column: Large Bordered Question Card -->
+<section class="w-full bg-surface-container-lowest border-2 border-on-surface rounded-xl p-6 md:p-8 shadow-[4px_4px_0px_#1c1a24]">
+<!-- 'Question' Heading Skeleton -->
+<div class="h-7 w-40 rounded skeleton-shimmer mb-5"></div>
+<!-- 2 Lines of Question Text Skeleton -->
+<div class="space-y-3 mb-8">
+<div class="h-5 w-full rounded skeleton-shimmer"></div>
+<div class="h-5 w-4/5 rounded skeleton-shimmer"></div>
+</div>
+<!-- 4 Full-Width Option Row Skeletons -->
+<div class="space-y-3.5 mb-8">
+<div class="flex items-center gap-4 p-4 rounded-xl border-2 border-surface-container-highest bg-surface-container-low/50">
+<div class="w-8 h-8 rounded-lg skeleton-shimmer shrink-0"></div>
+<div class="h-4 w-3/5 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-4 p-4 rounded-xl border-2 border-surface-container-highest bg-surface-container-low/50">
+<div class="w-8 h-8 rounded-lg skeleton-shimmer shrink-0"></div>
+<div class="h-4 w-2/3 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-4 p-4 rounded-xl border-2 border-surface-container-highest bg-surface-container-low/50">
+<div class="w-8 h-8 rounded-lg skeleton-shimmer shrink-0"></div>
+<div class="h-4 w-1/2 rounded skeleton-shimmer"></div>
+</div>
+<div class="flex items-center gap-4 p-4 rounded-xl border-2 border-surface-container-highest bg-surface-container-low/50">
+<div class="w-8 h-8 rounded-lg skeleton-shimmer shrink-0"></div>
+<div class="h-4 w-3/4 rounded skeleton-shimmer"></div>
+</div>
+</div>
+<!-- Bottom Action Bar -->
+<div class="flex flex-wrap items-center justify-between gap-4 pt-6 border-t-2 border-surface-container-highest">
+<div class="flex flex-wrap items-center gap-3">
+<!-- Previous Button Skeleton -->
+<div class="h-11 w-32 rounded-full skeleton-shimmer"></div>
+<!-- Mark for Review Button Skeleton -->
+<div class="h-11 w-40 rounded-full skeleton-shimmer"></div>
+</div>
+<!-- Save & Next Button Skeleton -->
+<div class="h-11 w-36 rounded-full skeleton-shimmer"></div>
+</div>
+</section>
+</div>
+</main>
+</body></html>

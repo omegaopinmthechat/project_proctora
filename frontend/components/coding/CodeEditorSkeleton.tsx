@@ -32,7 +32,7 @@ export default function CodeEditorSkeleton({
   className = "",
 }: CodeEditorSkeletonProps) {
   const palette = theme === "light" ? MONOKAI_LIGHT_PALETTE : MONOKAI_DARK_PALETTE;
-  const barBg = theme === "light" ? "bg-[#E6E4D6]" : "bg-[#3E3D32]";
+  const barClass = theme === "light" ? "skeleton-shimmer-alt" : "skeleton-shimmer-dark";
   const borderCol = theme === "light" ? "border-[#D4CFC0]" : "border-[#49483E]";
 
   return (
@@ -58,7 +58,7 @@ export default function CodeEditorSkeleton({
               className="h-[20px] flex items-center"
               style={{ paddingLeft: `${(SKELETON_INDENTS[i] ?? 0) * 18}px` }}
             >
-              <div className={`h-3.5 rounded ${widthClass} ${barBg} animate-pulse`} />
+              <div className={`h-3.5 rounded-full ${widthClass} ${barClass}`} />
             </div>
           ))}
         </div>

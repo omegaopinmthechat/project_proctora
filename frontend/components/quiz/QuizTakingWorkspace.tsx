@@ -1,14 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import type { CodeLanguage, JobView, ProctorMode, TakerAttempt } from "../../lib/types";
 import type { WarningKind } from "../../lib/proctor/useProctor";
 import DoodleBackground from "../ui/DoodleBackground";
+import { CodingExamSkeleton } from "../ui/PageSkeletons";
 import ProctorBadge from "../proctor/ProctorBadge";
 import ProctorOverlay from "../proctor/ProctorOverlay";
 import { RunnerGate } from "../coding/RunnerGate";
-import CodingWorkspace from "../coding/CodingWorkspace";
 import type { RunnerGateStatus } from "../../lib/coding/useRunnerStatus";
+
+const CodingWorkspace = dynamic(() => import("../coding/CodingWorkspace"), {
+  ssr: false,
+  loading: () => <CodingExamSkeleton label="Loading coding exam workspace..." />,
+});
 
 export type SaveStatus = "idle" | "saving" | "saved" | "failed";
 

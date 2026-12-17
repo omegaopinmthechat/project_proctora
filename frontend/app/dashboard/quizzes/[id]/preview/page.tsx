@@ -8,9 +8,9 @@ import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import {
   ErrorState,
-  LoadingState,
   RevisionConflictBanner,
 } from "../../../../../components/ui/StateViews";
+import { CardsListSkeleton } from "../../../../../components/ui/PageSkeletons";
 import { ApiError, generateIdempotencyKey } from "../../../../../lib/api";
 import { quizCreatorApi } from "../../../../../lib/quizApi";
 import type { QuizDetail } from "../../../../../lib/types";
@@ -92,7 +92,9 @@ export default function PreviewQuizPage() {
     <RequireAuth>
       <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
         <div className="max-w-4xl mx-auto flex flex-col gap-6">
-          {state === "loading" && <LoadingState label="Loading quiz preview..." />}
+          {state === "loading" && (
+            <CardsListSkeleton label="Loading quiz preview..." count={3} />
+          )}
 
           {state === "error" && (
             <ErrorState message={errorMsg} onRetry={() => void loadQuiz()} />

@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
-import { ErrorState, LoadingState } from "../../../components/ui/StateViews";
+import { ErrorState } from "../../../components/ui/StateViews";
+import { PreExamReadinessSkeleton } from "../../../components/ui/PageSkeletons";
 import RulesScreen from "../../../components/proctor/RulesScreen";
 import EnforcementStatusScreen, {
   type EnforcementScreenKind,
@@ -304,8 +305,16 @@ export default function QuizEntryPage() {
   return (
     <RequireAuth>
       <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6">
-        <div className={info?.proctored ? "max-w-[1040px] mx-auto" : "max-w-2xl mx-auto"}>
-          {state === "loading" && <LoadingState label="Checking quiz access..." />}
+        <div
+          className={
+            state === "loading" || info?.proctored
+              ? "max-w-[1040px] mx-auto"
+              : "max-w-2xl mx-auto"
+          }
+        >
+          {state === "loading" && (
+            <PreExamReadinessSkeleton label="Checking quiz access..." />
+          )}
 
           {state === "forbidden" && (
             <div className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl shadow-[5px_5px_0px_#1c1a24] p-8 text-center space-y-4">

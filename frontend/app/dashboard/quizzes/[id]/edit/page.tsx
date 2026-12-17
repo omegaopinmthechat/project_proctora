@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import QuizBuilder from "../../../../../components/quiz/QuizBuilder";
-import { ErrorState, LoadingState } from "../../../../../components/ui/StateViews";
+import { ErrorState } from "../../../../../components/ui/StateViews";
+import { EducatorReviewSkeleton } from "../../../../../components/ui/PageSkeletons";
 import { ApiError } from "../../../../../lib/api";
 import { quizCreatorApi } from "../../../../../lib/quizApi";
 import type { QuizDetail } from "../../../../../lib/types";
@@ -38,8 +39,10 @@ export default function EditQuizPage() {
   return (
     <RequireAuth>
       {state === "loading" && (
-        <DoodleBackground className="pt-28 pb-16 px-4">
-          <LoadingState label="Loading quiz editor..." />
+        <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
+          <div className="max-w-5xl mx-auto">
+            <EducatorReviewSkeleton showKpis={false} label="Loading quiz editor..." rowCount={4} />
+          </div>
         </DoodleBackground>
       )}
       {state === "error" && (

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
-import { EmptyState, ErrorState, LoadingState } from "../../../components/ui/StateViews";
+import { EmptyState, ErrorState } from "../../../components/ui/StateViews";
+import { CardsListSkeleton } from "../../../components/ui/PageSkeletons";
 import { ApiError } from "../../../lib/api";
 import { quizTakerApi } from "../../../lib/quizApi";
 import type { AttemptHistoryItem, PageMeta } from "../../../lib/types";
@@ -59,7 +60,9 @@ export default function AttemptHistoryPage() {
             </Link>
           </div>
 
-          {state === "loading" && <LoadingState label="Loading your attempts..." />}
+          {state === "loading" && (
+            <CardsListSkeleton label="Loading your attempts..." count={4} />
+          )}
           {state === "error" && (
             <ErrorState message={errorMsg} onRetry={() => void loadHistory()} />
           )}

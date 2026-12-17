@@ -1,5 +1,7 @@
 "use client";
 
+import { DashboardSkeleton, EducatorReviewSkeleton } from "./PageSkeletons";
+
 export function LoadingState({ label = "Loading..." }: { label?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 text-center gap-4">
@@ -18,6 +20,10 @@ export function SessionSkeleton({
   variant?: "page" | "dashboard" | "auth" | "landing";
   label?: string;
 }) {
+  if (variant === "dashboard") {
+    return <DashboardSkeleton label={label} />;
+  }
+
   return (
     <div
       aria-busy="true"
@@ -53,69 +59,20 @@ export function SessionSkeleton({
               <div className="h-12 w-full rounded-full bg-[#5003C0]/20" />
             </div>
           </div>
-        ) : variant === "dashboard" ? (
-          <div className="max-w-2xl mx-auto pt-4 space-y-6 animate-pulse text-center flex flex-col items-center">
-            <div className="w-72 h-56 rounded-3xl bg-primary-container/35 border-2 border-on-surface/15" />
-            <div className="h-10 w-64 rounded-xl bg-surface-container-high" />
-            <div className="h-4 w-96 max-w-full rounded bg-surface-container" />
-            <div className="h-4 w-80 max-w-full rounded bg-surface-container" />
-            <div className="flex flex-wrap justify-center gap-4 pt-2">
-              <div className="h-12 w-44 rounded-full bg-[#5003C0]/20 border-2 border-on-surface/15" />
-              <div className="h-12 w-44 rounded-full bg-surface-container-lowest border-2 border-on-surface/15" />
-            </div>
-          </div>
         ) : variant === "landing" ? (
-          <div className="space-y-8 animate-pulse">
+          <div className="space-y-8">
             <div className="rounded-3xl bg-primary-container/35 border-2 border-on-surface/15 p-8 sm:p-14 flex flex-col items-center gap-5">
-              <div className="h-12 w-3/4 max-w-2xl rounded-2xl bg-on-surface/10" />
-              <div className="h-5 w-2/3 max-w-xl rounded bg-on-surface/10" />
+              <div className="h-12 w-3/4 max-w-2xl rounded-2xl skeleton-shimmer" />
+              <div className="h-5 w-2/3 max-w-xl rounded skeleton-shimmer-alt" />
               <div className="flex flex-wrap justify-center gap-4 pt-2">
-                <div className="h-12 w-52 rounded-full bg-[#5003C0]/25" />
-                <div className="h-12 w-52 rounded-full bg-surface" />
+                <div className="h-12 w-52 rounded-full skeleton-shimmer" />
+                <div className="h-12 w-52 rounded-full skeleton-shimmer-alt" />
               </div>
-              <div className="h-60 w-full max-w-2xl rounded-2xl bg-surface/80 mt-4" />
+              <div className="h-60 w-full max-w-2xl rounded-2xl skeleton-shimmer mt-4" />
             </div>
           </div>
         ) : (
-          <div className="space-y-6 animate-pulse">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-2.5">
-                <div className="h-9 w-56 rounded-xl bg-surface-container-high" />
-                <div className="h-4 w-80 max-w-full rounded bg-surface-container" />
-              </div>
-              <div className="h-11 w-40 rounded-full bg-[#5003C0]/20 border-2 border-on-surface/15" />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[0, 1, 2].map((item) => (
-                <div
-                  key={item}
-                  className="bg-surface-container-lowest border-2 border-on-surface/15 rounded-2xl shadow-[4px_4px_0px_rgba(28,26,36,0.08)] p-5 space-y-3"
-                >
-                  <div className="h-4 w-24 rounded bg-surface-container" />
-                  <div className="h-8 w-20 rounded-lg bg-surface-container-high" />
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-4">
-              {[0, 1, 2].map((item) => (
-                <div
-                  key={item}
-                  className="bg-surface-container-lowest border-2 border-on-surface/15 rounded-2xl shadow-[4px_4px_0px_rgba(28,26,36,0.08)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="space-y-2.5 flex-1">
-                    <div className="h-6 w-2/5 min-w-44 rounded-lg bg-surface-container-high" />
-                    <div className="h-4 w-3/5 rounded bg-surface-container" />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-24 rounded-full bg-surface-container" />
-                    <div className="h-9 w-28 rounded-full bg-primary-container/40" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <EducatorReviewSkeleton label={label} rowCount={4} />
         )}
       </div>
     </div>

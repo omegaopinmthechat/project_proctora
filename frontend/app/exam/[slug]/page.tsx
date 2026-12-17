@@ -16,7 +16,8 @@ import EnforcementStatusScreen, {
   type EnforcementScreenKind,
 } from "../../../components/enforcement/EnforcementStatusScreen";
 import AttemptTakingClient from "../../../components/quiz/AttemptTakingClient";
-import { ErrorState, LoadingState } from "../../../components/ui/StateViews";
+import { ErrorState } from "../../../components/ui/StateViews";
+import { PreExamReadinessSkeleton } from "../../../components/ui/PageSkeletons";
 import { ApiError } from "../../../lib/api";
 import { quizTakerApi } from "../../../lib/quizApi";
 import {
@@ -422,7 +423,9 @@ function ExamTabContent() {
   return (
     <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4 sm:px-6">
       <div className="max-w-[1040px] mx-auto">
-        {viewState === "loading" && <LoadingState label="Preparing dedicated exam tab..." />}
+        {viewState === "loading" && (
+          <PreExamReadinessSkeleton label="Preparing dedicated exam tab..." />
+        )}
 
         {viewState === "forbidden" && (
           <EnforcementStatusScreen kind="EXAM_TAB_REQUIRED" quizSlug={slug} />

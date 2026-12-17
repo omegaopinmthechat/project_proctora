@@ -5,7 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../components/ui/RequireAuth";
 import DoodleBackground from "../../components/ui/DoodleBackground";
-import { EmptyState, ErrorState, LoadingState } from "../../components/ui/StateViews";
+import { EmptyState, ErrorState } from "../../components/ui/StateViews";
+import {
+  CardsListSkeleton,
+  EducatorReviewSkeleton,
+} from "../../components/ui/PageSkeletons";
 import { ApiError } from "../../lib/api";
 import { quizTakerApi } from "../../lib/quizApi";
 import { summarizeQuestionCounts } from "../../lib/coding/questionCount";
@@ -85,7 +89,9 @@ function PublicQuizzesContent() {
           />
         </div>
 
-        {state === "loading" && <LoadingState label="Loading available quizzes..." />}
+        {state === "loading" && (
+          <CardsListSkeleton label="Loading available quizzes..." count={4} />
+        )}
 
         {state === "error" && (
           <ErrorState message={errorMsg} onRetry={() => void loadQuizzes()} />
@@ -198,7 +204,15 @@ function PublicQuizzesContent() {
 export default function PublicQuizzesPage() {
   return (
     <RequireAuth>
-      <Suspense fallback={<LoadingState label="Loading..." />}>
+      <Suspense
+        fallback={
+          <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
+            <div className="max-w-5xl mx-auto">
+              <EducatorReviewSkeleton showKpis={false} rowCount={4} />
+            </div>
+          </DoodleBackground>
+        }
+      >
         <PublicQuizzesContent />
       </Suspense>
     </RequireAuth>

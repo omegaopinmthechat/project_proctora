@@ -8,7 +8,8 @@ import TerminatedScreen from "../proctor/TerminatedScreen";
 import EnforcementStatusScreen, {
   type EnforcementScreenKind,
 } from "../enforcement/EnforcementStatusScreen";
-import { ErrorState, LoadingState } from "../ui/StateViews";
+import { ErrorState } from "../ui/StateViews";
+import { LiveMcqExamSkeleton } from "../ui/PageSkeletons";
 import { ApiError } from "../../lib/api";
 import { authApi, quizTakerApi } from "../../lib/quizApi";
 import { useEnforcement } from "../../lib/enforcement/useEnforcement";
@@ -533,11 +534,7 @@ export default function AttemptTakingClient({
   };
 
   if (state === "loading") {
-    return (
-      <DoodleBackground className="min-h-[100dvh] pt-12 pb-16 px-4">
-        <LoadingState label="Preparing your exam workspace..." />
-      </DoodleBackground>
-    );
+    return <LiveMcqExamSkeleton label="Preparing your exam workspace..." />;
   }
 
   if (state === "error") {

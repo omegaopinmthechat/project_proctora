@@ -168,3 +168,30 @@
   user-select: text !important;
   -webkit-user-select: text !important;
 }
+
+@keyframes editorialShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #ece7f5 25%, #f5f2fb 50%, #ece7f5 75%);
+  background-size: 200% 100%;
+  animation: editorialShimmer 1.8s ease-in-out infinite;
+}
+
+.skeleton-shimmer-alt {
+  background: linear-gradient(90deg, #e5e0ee 25%, #dcd8e5 50%, #e5e0ee 75%);
+  background-size: 200% 100%;
+  animation: editorialShimmer 2.2s ease-in-out infinite;
+}
+
+.skeleton-shimmer-dark {
+  background: linear-gradient(90deg, #3e3d32 25%, #4b4a3e 50%, #3e3d32 75%);
+  background-size: 200% 100%;
+  animation: editorialShimmer 1.8s ease-in-out infinite;
+}

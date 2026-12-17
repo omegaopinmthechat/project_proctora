@@ -12,9 +12,9 @@ import QuizQrModal, {
 import {
   EmptyState,
   ErrorState,
-  LoadingState,
   RevisionConflictBanner,
 } from "../../../components/ui/StateViews";
+import { CardsListSkeleton } from "../../../components/ui/PageSkeletons";
 import { ApiError, generateIdempotencyKey } from "../../../lib/api";
 import { quizCreatorApi } from "../../../lib/quizApi";
 import { summarizeQuestionCounts } from "../../../lib/coding/questionCount";
@@ -284,7 +284,9 @@ export default function CreatorQuizzesDashboardPage() {
           )}
 
           {/* 4-State Body */}
-          {loadState === "loading" && <LoadingState label="Loading your quizzes..." />}
+          {loadState === "loading" && (
+            <CardsListSkeleton label="Loading your quizzes..." count={3} />
+          )}
 
           {loadState === "error" && (
             <ErrorState message={loadError} onRetry={loadQuizzes} />

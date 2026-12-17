@@ -6,7 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../../../components/ui/RequireAuth";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
-import { EmptyState, ErrorState, LoadingState } from "../../../../../components/ui/StateViews";
+import { EmptyState, ErrorState } from "../../../../../components/ui/StateViews";
+import {
+  AttemptDetailModalSkeleton,
+  EducatorReviewSkeleton,
+} from "../../../../../components/ui/PageSkeletons";
 import { ApiError } from "../../../../../lib/api";
 import { quizCreatorApi } from "../../../../../lib/quizApi";
 import { CODE_LANGUAGE_LABELS } from "../../../../../lib/coding/constants";
@@ -248,7 +252,9 @@ export default function CreatorQuizResultsPage() {
     <RequireAuth>
       <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
         <div className="max-w-6xl mx-auto flex flex-col gap-6">
-          {state === "loading" && <LoadingState label="Loading quiz analytics..." />}
+          {state === "loading" && (
+            <EducatorReviewSkeleton label="Loading quiz analytics..." />
+          )}
 
           {state === "not_found" && (
             <EmptyState
@@ -639,7 +645,7 @@ export default function CreatorQuizResultsPage() {
                 </button>
               </div>
 
-              {detailLoading && <LoadingState label="Loading attempt detail..." />}
+              {detailLoading && <AttemptDetailModalSkeleton />}
               {detailError && <ErrorState message={detailError} />}
 
               {attemptDetail && (() => {

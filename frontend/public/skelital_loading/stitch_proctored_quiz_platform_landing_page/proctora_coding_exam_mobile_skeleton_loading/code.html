@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Proctora - Loading Coding Exam</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline-variant": "#d0c6ab",
+            "secondary": "#6a35d9",
+            "on-tertiary-fixed-variant": "#900039",
+            "on-error": "#ffffff",
+            "inverse-primary": "#ebc300",
+            "on-primary-container": "#715c00",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-container": "#ffccd3",
+            "on-tertiary-container": "#bc024c",
+            "error": "#ba1a1a",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#ffe177",
+            "surface-bright": "#fcf8ff",
+            "tertiary-fixed-dim": "#ffb2be",
+            "outline": "#7f7760",
+            "on-tertiary": "#ffffff",
+            "on-background": "#1c1a24",
+            "secondary-fixed-dim": "#cfbcff",
+            "on-secondary-container": "#fffbff",
+            "primary-fixed-dim": "#ebc300",
+            "error-container": "#ffdad6",
+            "primary": "#715d00",
+            "surface-dim": "#dcd8e5",
+            "on-primary": "#ffffff",
+            "surface-tint": "#715d00",
+            "surface-variant": "#e5e0ee",
+            "secondary-container": "#8353f4",
+            "surface-container-highest": "#e5e0ee",
+            "primary-container": "#ffd51e",
+            "on-secondary-fixed": "#22005c",
+            "surface-container-high": "#ebe6f4",
+            "tertiary": "#bc024c",
+            "surface-container": "#f0ecf9",
+            "background": "#fcf8ff",
+            "surface": "#fcf8ff",
+            "inverse-on-surface": "#f3effc",
+            "on-secondary-fixed-variant": "#5410c4",
+            "on-secondary": "#ffffff",
+            "surface-container-low": "#f6f1ff",
+            "inverse-surface": "#312f39",
+            "on-primary-fixed-variant": "#554500",
+            "on-tertiary-fixed": "#400015",
+            "secondary-fixed": "#e9ddff",
+            "tertiary-fixed": "#ffd9de",
+            "on-primary-fixed": "#231b00",
+            "on-surface-variant": "#4d4632",
+            "on-surface": "#1c1a24"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem",
+            "margin": "3rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "gutter-sm": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2.5rem",
+            "margin-mobile": "1.25rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Newsreader"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-2xl": ["Newsreader"],
+            "headline-2xl-mobile": ["Newsreader"],
+            "headline-md": ["Newsreader"],
+            "headline-xl": ["Newsreader"],
+            "body-xl": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "headline-lg": ["Newsreader"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Newsreader"],
+            "label-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-sm": ["22px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+            "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["14px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-2xl": ["64px", { "lineHeight": "72px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+            "headline-2xl-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-md": ["28px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "body-xl": ["20px", { "lineHeight": "32px", "fontWeight": "400" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-xl-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "label-lg": ["16px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    @keyframes editorial-shimmer {
+      0% {
+        background-position: -200% 0;
+      }
+      100% {
+        background-position: 200% 0;
+      }
+    }
+    .skeleton-shimmer {
+      background: linear-gradient(90deg, #ece7f5 25%, #e2dce9 50%, #ece7f5 75%);
+      background-size: 200% 100%;
+      animation: editorial-shimmer 1.8s infinite ease-in-out;
+    }
+    .skeleton-shimmer-dark {
+      background: linear-gradient(90deg, #3e3d32 25%, #49483b 50%, #3e3d32 75%);
+      background-size: 200% 100%;
+      animation: editorial-shimmer 1.8s infinite ease-in-out;
+    }
+    .editor-canvas-dark {
+      background-color: #272822;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md min-h-screen flex flex-col pb-20">
+<!-- 1) Compact Top Strip -->
+<header class="bg-secondary border-b-2 border-on-surface flex justify-between items-center w-full px-4 py-2 sticky top-0 z-40">
+<!-- Proctora Logo Skeleton -->
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded-lg bg-secondary-container/60 animate-pulse border border-on-secondary/20"></div>
+<div class="w-20 h-5 rounded-full bg-secondary-container/60 animate-pulse"></div>
+</div>
+<!-- MCQ/Coding Toggle Pill Skeleton -->
+<div class="flex items-center bg-secondary-container/40 rounded-full p-1 border border-on-secondary/20 gap-1">
+<div class="w-12 h-6 rounded-full bg-on-secondary/20 animate-pulse"></div>
+<div class="w-14 h-6 rounded-full bg-primary-container/80 animate-pulse"></div>
+</div>
+<!-- Finish Button Skeleton -->
+<div class="w-16 h-8 rounded-full bg-primary-container/80 border-2 border-on-surface animate-pulse"></div>
+</header>
+<main class="flex-1 flex flex-col px-4 pt-3 gap-3 max-w-md w-full mx-auto">
+<!-- 2) Second Row: Runner status pill, username, and timer pill skeletons -->
+<section class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2">
+<div class="w-24 h-7 rounded-full skeleton-shimmer border border-outline-variant"></div>
+<div class="w-20 h-4 rounded-full skeleton-shimmer"></div>
+</div>
+<div class="w-20 h-7 rounded-full skeleton-shimmer border border-outline-variant"></div>
+</section>
+<!-- 3) Horizontal scrollable row of 3 question pill skeletons + Best score and Mark for Review pill skeletons -->
+<section class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+<div class="w-12 h-8 rounded-full skeleton-shimmer border-2 border-on-surface shrink-0"></div>
+<div class="w-12 h-8 rounded-full skeleton-shimmer border border-outline-variant shrink-0"></div>
+<div class="w-12 h-8 rounded-full skeleton-shimmer border border-outline-variant shrink-0"></div>
+<div class="w-24 h-8 rounded-full skeleton-shimmer border border-outline-variant shrink-0 ml-1"></div>
+<div class="w-32 h-8 rounded-full skeleton-shimmer border border-outline-variant shrink-0"></div>
+</section>
+<!-- 4) Language selector + Dark toggle card skeleton -->
+<section class="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-3 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-16 h-4 rounded-full skeleton-shimmer"></div>
+<div class="w-28 h-8 rounded-lg skeleton-shimmer border border-outline-variant"></div>
+</div>
+<div class="flex items-center gap-2">
+<div class="w-10 h-4 rounded-full skeleton-shimmer"></div>
+<div class="w-11 h-6 rounded-full skeleton-shimmer border border-outline-variant"></div>
+</div>
+</section>
+<!-- 5) Dark-tinted (#272822) code editor skeleton with 8 indented code line bars in muted #3e3d32 -->
+<section class="editor-canvas-dark border-2 border-on-surface rounded-xl p-4 flex-1 min-h-[280px] flex flex-col gap-3">
+<!-- Line 1 -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-36 h-3.5 rounded-full skeleton-shimmer-dark"></div>
+</div>
+<!-- Line 2 (indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-48 h-3.5 rounded-full skeleton-shimmer-dark ml-4"></div>
+</div>
+<!-- Line 3 (indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-28 h-3.5 rounded-full skeleton-shimmer-dark ml-4"></div>
+</div>
+<!-- Line 4 (double indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-52 h-3.5 rounded-full skeleton-shimmer-dark ml-8"></div>
+</div>
+<!-- Line 5 (double indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-40 h-3.5 rounded-full skeleton-shimmer-dark ml-8"></div>
+</div>
+<!-- Line 6 (triple indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-44 h-3.5 rounded-full skeleton-shimmer-dark ml-12"></div>
+</div>
+<!-- Line 7 (indented) -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-24 h-3.5 rounded-full skeleton-shimmer-dark ml-4"></div>
+</div>
+<!-- Line 8 -->
+<div class="flex items-center gap-3">
+<div class="w-4 h-3 rounded-sm skeleton-shimmer-dark opacity-50"></div>
+<div class="w-16 h-3.5 rounded-full skeleton-shimmer-dark"></div>
+</div>
+</section>
+<!-- 6) Action bar with Run, Run Samples, and Submit button skeletons -->
+<section class="flex items-center justify-between gap-2 pt-1 pb-2">
+<div class="flex items-center gap-2">
+<div class="w-20 h-10 rounded-full skeleton-shimmer border-2 border-on-surface"></div>
+<div class="w-28 h-10 rounded-full skeleton-shimmer border-2 border-on-surface"></div>
+</div>
+<div class="w-24 h-10 rounded-full skeleton-shimmer border-2 border-on-surface"></div>
+</section>
+</main>
+<!-- 7) Bottom 3-tab bar skeleton (Problem, Code, Output) -->
+<nav class="bg-surface border-t-2 border-on-surface fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 py-2">
+<!-- Tab 1: Problem -->
+<div class="flex flex-col items-center justify-center px-4 py-1.5 gap-1">
+<div class="w-5 h-5 rounded-md skeleton-shimmer"></div>
+<div class="w-12 h-2.5 rounded-full skeleton-shimmer"></div>
+</div>
+<!-- Tab 2: Code (Active pill) -->
+<div class="flex flex-col items-center justify-center bg-primary-container/40 rounded-full px-5 py-1.5 gap-1 border border-on-surface/20">
+<div class="w-5 h-5 rounded-md skeleton-shimmer"></div>
+<div class="w-10 h-2.5 rounded-full skeleton-shimmer"></div>
+</div>
+<!-- Tab 3: Output -->
+<div class="flex flex-col items-center justify-center px-4 py-1.5 gap-1">
+<div class="w-5 h-5 rounded-md skeleton-shimmer"></div>
+<div class="w-12 h-2.5 rounded-full skeleton-shimmer"></div>
+</div>
+</nav>
+</body></html>
