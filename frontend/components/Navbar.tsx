@@ -6,12 +6,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { clearAccessToken, consumeTokenFromHash } from "../lib/auth";
 import { ApiError, getValidToken } from "../lib/api";
+import {
+  AI_CONVERSATIONS_CHANGED_EVENT,
+  aiApi,
+  type AiConversationSummary,
+} from "../lib/aiApi";
 import { authApi } from "../lib/quizApi";
 import type { AuthUser } from "../lib/types";
 
 type NavItem = {
   href: string;
   label: string;
+  subtitle?: string;
   icon: string;
 };
 
@@ -19,6 +25,12 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/quizzes", label: "My Quizzes", icon: "quiz" },
   { href: "/quizzes", label: "Browse Quizzes", icon: "explore" },
   { href: "/dashboard/attempts", label: "My Attempts", icon: "history" },
+  {
+    href: "/dashboard/ai",
+    label: "Quillix",
+    subtitle: "AI Chatbot",
+    icon: "auto_awesome",
+  },
 ];
 
 export default function Navbar({ children }: { children?: React.ReactNode }) {
@@ -30,6 +42,8 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
   const hasCheckedOnceRef = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [recentChats, setRecentChats] = useState<AiConversationSummary[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   // "auto" starts open on PC (>= md) and closed on mobile (< md) with zero SSR mismatch.
   const [menuMode, setMenuMode] = useState<"auto" | "open" | "closed">("auto");
 
@@ -75,6 +89,40 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
       active = false;
     };
   }, [pathname]);
+
+  useEffect(() => {
+    const syncActiveChat = () => {
+      if (typeof window === "undefined") return;
+      if (!window.location.pathname.startsWith("/dashboard/ai")) {
+        setActiveChatId(null);
+        return;
+      }
+      const cid = new URLSearchParams(window.location.search).get("c");
+      setActiveChatId(cid);
+    };
+
+    const loadRecentChats = () => {
+      syncActiveChat();
+      if (!isLoggedIn || isAuthPage || !pathname?.startsWith("/dashboard/ai")) return;
+      aiApi
+        .listConversations(1, 12, true)
+        .then((res) => {
+          setRecentChats(res.data ?? []);
+        })
+        .catch(() => {
+          // Leave existing recents intact on transient network failure.
+        });
+    };
+
+    const timer = window.setTimeout(loadRecentChats, 0);
+    window.addEventListener(AI_CONVERSATIONS_CHANGED_EVENT, loadRecentChats);
+    window.addEventListener("popstate", syncActiveChat);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(AI_CONVERSATIONS_CHANGED_EVENT, loadRecentChats);
+      window.removeEventListener("popstate", syncActiveChat);
+    };
+  }, [isLoggedIn, isAuthPage, pathname]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -317,11 +365,16 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
                   className={sidebarLinkClass(item.href)}
                 >
                   <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-                  <span>{item.label}</span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="truncate leading-tight">{item.label}</span>
+                    {item.subtitle && (
+                      <span className="text-[11px] font-normal text-on-surface-variant truncate leading-tight">
+                        {item.subtitle}
+                      </span>
+                    )}
+                  </div>
                 </Link>
               ))}
-
-              <div className="my-2 border-t border-outline-variant/50" />
 
               <Link
                 href="/dashboard"
@@ -331,6 +384,69 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
                 <span className="material-symbols-outlined text-[20px]">dashboard</span>
                 <span>Dashboard</span>
               </Link>
+
+              {Boolean(pathname?.startsWith("/dashboard/ai")) && (
+                <>
+                  <div className="my-2 border-t border-outline-variant/60" />
+
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Link
+                      href="/dashboard/ai"
+                      onClick={() => {
+                        setActiveChatId(null);
+                        closeOnMobile();
+                      }}
+                      className="w-full bg-secondary text-on-secondary border-2 border-on-surface rounded-full py-2 px-3 flex items-center justify-center gap-1.5 font-label-sm text-label-sm shadow-[2px_2px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all"
+                    >
+                      <span className="material-symbols-outlined text-[17px]">add</span>
+                      <span>New Chat</span>
+                    </Link>
+
+                    <div className="px-1.5 pt-1 flex items-center justify-between">
+                      <span className="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant font-bold">
+                        Recent Conversations
+                      </span>
+                    </div>
+
+                    {recentChats.length === 0 ? (
+                      <div className="rounded-xl border-2 border-dashed border-outline-variant bg-surface-container-low/70 p-3 text-center">
+                        <span className="material-symbols-outlined text-on-surface-variant text-[20px] block mb-0.5">
+                          forum
+                        </span>
+                        <p className="font-body-sm text-[12px] text-on-surface-variant">
+                          No conversations yet
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        {recentChats.map((chat) => {
+                          const isActive = activeChatId === chat.id;
+                          return (
+                            <Link
+                              key={chat.id}
+                              href={`/dashboard/ai?c=${chat.id}`}
+                              onClick={() => {
+                                setActiveChatId(chat.id);
+                                closeOnMobile();
+                              }}
+                              className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 transition-all border-2 ${
+                                isActive
+                                  ? "bg-primary-container text-on-primary-fixed border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold"
+                                  : "bg-transparent text-on-surface border-transparent hover:bg-surface-container hover:border-on-surface/20 font-body-sm text-[13px]"
+                              }`}
+                              title={chat.title || "Untitled conversation"}
+                            >
+                              <span className="truncate">
+                                {chat.title?.trim() || "Untitled quiz chat"}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </nav>
           </div>
 

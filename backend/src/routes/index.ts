@@ -8,6 +8,7 @@ import { notificationRouter } from "../modules/notifications/notification.routes
 import { quizRouter } from "../modules/quiz/quiz.routes.js";
 import { attemptRouter } from "../modules/attempts/attempt.routes.js";
 import { codingRouter } from "../modules/coding/coding.routes.js";
+import { aiRouter } from "../modules/ai/ai.routes.js";
 
 /**
  * The /api aggregator.
@@ -32,4 +33,5 @@ apiRouter.use("/notifications", notificationRouter);
 apiRouter.use("/coding", codingRouter);
 apiRouter.use("/quizzes", quizRouter);
 apiRouter.use("/attempts", attemptRouter);
+apiRouter.use("/ai", aiRouter);
 

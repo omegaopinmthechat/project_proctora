@@ -19,11 +19,8 @@ import {
 import {
   DURATION_MIN_SECONDS,
   DURATION_MAX_SECONDS,
-  MIN_OPTIONS_PER_QUESTION,
-  MAX_OPTIONS_PER_QUESTION,
-  SINGLE_CORRECT_COUNT,
-  MULTI_MIN_CORRECT,
 } from "./quiz.constants.js";
+import { validateQuestionSemantics } from "./quiz.schema.js";
 import { assertRevision } from "../../core/utils/revision.js";
 
 function withUnpublishedChanges<T extends { publishedRevision: number | null; revision: number }>(
@@ -163,41 +160,17 @@ export class QuizLifecycleService {
       const options = q.options as Array<{ id?: string; text?: string; isCorrect?: boolean }>;
       if (
         !Array.isArray(options) ||
-        options.length < MIN_OPTIONS_PER_QUESTION ||
-        options.length > MAX_OPTIONS_PER_QUESTION
+        options.some((o) => typeof o.text !== "string" || typeof o.isCorrect !== "boolean")
       ) {
-        throw new QuizValidationError(
-          `Question ${q.id} must have between ${MIN_OPTIONS_PER_QUESTION} and ${MAX_OPTIONS_PER_QUESTION} options`,
-        );
+        throw new QuizValidationError(`Question ${q.id} has invalid options`);
       }
 
-      const normalizedTexts = new Set<string>();
-      for (const opt of options) {
-        if (typeof opt.text !== "string" || opt.text.trim().length === 0) {
-          throw new QuizValidationError(`Question ${q.id} has an option with empty text`);
-        }
-        const key = opt.text.trim().toLowerCase();
-        if (normalizedTexts.has(key)) {
-          throw new QuizValidationError(
-            `Question ${q.id} option texts must be unique (case-insensitive)`,
-          );
-        }
-        normalizedTexts.add(key);
-      }
-
-      const correctCount = options.filter((o) => o.isCorrect === true).length;
-      if (q.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
-        throw new QuizValidationError(
-          `Question ${q.id} (single_choice) must have exactly ${SINGLE_CORRECT_COUNT} correct option`,
-        );
-      }
-      if (
-        q.type === "multi_choice" &&
-        (correctCount < MULTI_MIN_CORRECT || correctCount > options.length)
-      ) {
-        throw new QuizValidationError(
-          `Question ${q.id} (multi_choice) must have at least ${MULTI_MIN_CORRECT} correct option`,
-        );
+      const semanticError = validateQuestionSemantics({
+        type: q.type as "single_choice" | "multi_choice",
+        options: options.map((o) => ({ text: o.text as string, isCorrect: o.isCorrect as boolean })),
+      });
+      if (semanticError) {
+        throw new QuizValidationError(`Question ${q.id}: ${semanticError}`);
       }
     }
   }

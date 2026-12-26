@@ -1,0 +1,431 @@
+<!DOCTYPE html><html class="light" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Proctora Assistant — AI Assessment &amp; Integrity Copilot</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-fixed": "#ffd9de",
+            "on-error-container": "#93000a",
+            "tertiary": "#bc024c",
+            "surface-variant": "#e5e0ee",
+            "primary-fixed": "#ffe177",
+            "on-tertiary-fixed-variant": "#900039",
+            "secondary-fixed-dim": "#cfbcff",
+            "surface-container-highest": "#e5e0ee",
+            "error": "#ba1a1a",
+            "background": "#fcf8ff",
+            "surface-dim": "#dcd8e5",
+            "on-secondary": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "on-secondary-container": "#fffbff",
+            "surface-container": "#f0ecf9",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#231b00",
+            "tertiary-fixed-dim": "#ffb2be",
+            "secondary-container": "#8353f4",
+            "on-primary-container": "#715c00",
+            "outline": "#7f7760",
+            "on-surface-variant": "#4d4632",
+            "on-error": "#ffffff",
+            "on-surface": "#1c1a24",
+            "inverse-on-surface": "#f3effc",
+            "primary": "#715d00",
+            "surface-container-low": "#f6f1ff",
+            "on-secondary-fixed": "#22005c",
+            "on-tertiary-container": "#bc024c",
+            "on-background": "#1c1a24",
+            "surface-bright": "#fcf8ff",
+            "secondary-fixed": "#e9ddff",
+            "secondary": "#6a35d9",
+            "surface": "#fcf8ff",
+            "outline-variant": "#d0c6ab",
+            "primary-fixed-dim": "#ebc300",
+            "surface-tint": "#715d00",
+            "on-primary-fixed-variant": "#554500",
+            "surface-container-high": "#ebe6f4",
+            "on-secondary-fixed-variant": "#5410c4",
+            "primary-container": "#ffd51e",
+            "inverse-primary": "#ebc300",
+            "tertiary-container": "#ffccd3",
+            "inverse-surface": "#312f39",
+            "on-tertiary-fixed": "#400015",
+            "error-container": "#ffdad6",
+            "surface-container-lowest": "#ffffff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin-mobile": "1.25rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1.5rem",
+            "gutter-sm": "1rem",
+            "space-md": "1rem",
+            "space-xl": "2.5rem",
+            "space-sm": "0.5rem",
+            "margin": "3rem"
+          },
+          "fontFamily": {
+            "body-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Newsreader"],
+            "headline-lg": ["Newsreader"],
+            "label-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "headline-2xl-mobile": ["Newsreader"],
+            "headline-2xl": ["Newsreader"],
+            "label-lg": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Newsreader"],
+            "headline-sm": ["Newsreader"],
+            "body-xl": ["Plus Jakarta Sans"],
+            "headline-xl": ["Newsreader"],
+            "label-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-md": ["28px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["14px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-2xl-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-2xl": ["64px", { "lineHeight": "72px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+            "label-lg": ["16px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "700" }],
+            "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-sm": ["22px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "body-xl": ["20px", { "lineHeight": "32px", "fontWeight": "400" }],
+            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .sticker-shadow-sm {
+      box-shadow: 2px 2px 0px #1c1a24;
+    }
+    .sticker-shadow {
+      box-shadow: 3px 3px 0px #1c1a24;
+    }
+    .sticker-shadow-lg {
+      box-shadow: 4px 4px 0px #1c1a24;
+    }
+    .sticker-btn {
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    .sticker-btn:hover {
+      transform: translate(1px, 1px);
+      box-shadow: 2px 2px 0px #1c1a24;
+    }
+    .sticker-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px #1c1a24;
+    }
+    /* Custom subtle scrollbar for editorial feel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d0c6ab;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #7f7760;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md h-screen flex flex-col overflow-hidden selection:bg-primary-container selection:text-on-primary-fixed">
+<!-- Top Navigation Bar -->
+
+<!-- Main Workspace -->
+<div class="flex flex-1 overflow-hidden relative">
+<!-- Mobile Backdrop -->
+<div class="fixed inset-0 bg-on-surface/30 z-20 hidden md:hidden" id="sidebar-backdrop"></div>
+<!-- Left Sidebar (260px) -->
+<aside class="fixed md:static inset-y-0 left-0 z-30 w-[260px] shrink-0 bg-surface-container-low border-r-2 border-on-surface flex flex-col justify-between transition-transform duration-200 -translate-x-full md:translate-x-0" id="sidebar">
+<!-- Top: New Chat Button & Recent Conversations -->
+<div class="p-4 flex flex-col gap-5 overflow-y-auto flex-1">
+<div class="flex items-center justify-between"><button aria-label="Toggle sidebar" class="p-2 rounded-lg border-2 border-on-surface bg-surface-container-lowest hover:bg-surface-container-high text-on-surface sticker-shadow-sm sticker-btn flex items-center justify-center" type="button"><span class="material-symbols-outlined text-[20px]">menu</span></button></div><button class="w-full bg-secondary text-on-secondary border-2 border-on-surface rounded-full py-2.5 px-4 flex items-center justify-center gap-2 font-label-lg text-label-lg sticker-shadow sticker-btn" id="new-chat-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>New Chat</span>
+</button>
+<div class="flex flex-col gap-1.5">
+<div class="px-2 pb-1 flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Recent Conversations</span>
+</div>
+<nav aria-label="Recent conversations" class="flex flex-col gap-1.5" id="conversation-list">
+<button class="chat-item w-full text-left px-3 py-2.5 rounded-xl bg-primary-container text-on-primary-fixed border-2 border-on-surface sticker-shadow-sm flex items-center gap-2.5 font-label-md text-label-md transition-all" data-chat="python-quiz" type="button">
+
+<span class="truncate">Generate Python Coding Quiz</span>
+</button>
+<button class="chat-item w-full text-left px-3 py-2.5 rounded-xl bg-transparent hover:bg-surface-container-high text-on-surface border-2 border-transparent hover:border-on-surface/20 flex items-center gap-2.5 font-body-sm text-body-sm transition-all" data-chat="flagged-402" type="button">
+
+<span class="truncate">Review Flagged Attempt #402</span>
+</button>
+<button class="chat-item w-full text-left px-3 py-2.5 rounded-xl bg-transparent hover:bg-surface-container-high text-on-surface border-2 border-transparent hover:border-on-surface/20 flex items-center gap-2.5 font-body-sm text-body-sm transition-all" data-chat="integrity-charter" type="button">
+
+<span class="truncate">Draft Integrity Charter</span>
+</button>
+<button class="chat-item w-full text-left px-3 py-2.5 rounded-xl bg-transparent hover:bg-surface-container-high text-on-surface border-2 border-transparent hover:border-on-surface/20 flex items-center gap-2.5 font-body-sm text-body-sm transition-all" data-chat="mcq-distractors" type="button">
+
+<span class="truncate">MCQ Distractor Suggestions</span>
+</button>
+</nav>
+</div>
+</div>
+<!-- Bottom: Compact Model / Mode Indicator -->
+<div class="p-3.5 border-t-2 border-on-surface bg-surface-container">
+<div class="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-2.5 flex items-center justify-between">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-7 h-7 rounded-lg bg-secondary-fixed border border-on-surface flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-sm text-label-sm text-on-surface truncate">Quillix</span>
+<span class="font-body-sm text-[11px] leading-tight text-on-surface-variant truncate">Assessment Mode</span>
+</div>
+</div>
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container border border-on-surface shrink-0" title="Model Ready"></span>
+</div>
+</div>
+</aside>
+<!-- Main Chat Area -->
+<main class="flex-1 flex flex-col bg-surface overflow-hidden relative">
+<!-- Scrollable Conversation Container -->
+<div class="flex-1 overflow-y-auto px-4 sm:px-6 md:px-10 py-6 md:py-8" id="chat-scroll-area">
+<div class="max-w-3xl mx-auto flex flex-col gap-6" id="chat-thread">
+<!-- Context Header -->
+<div class="border-b-2 border-on-surface/15 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+<div>
+
+<h1 class="font-headline-md text-headline-md text-on-surface">Generate Python Coding Quiz</h1>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Today, 10:24 AM</span>
+</div>
+<!-- User Message Bubble (Aligned Right) -->
+<div class="flex justify-end">
+<div class="max-w-[85%] sm:max-w-[75%] bg-secondary-fixed/70 text-on-surface border-2 border-on-surface rounded-2xl rounded-tr-sm px-4 py-3 sticker-shadow-sm">
+<p class="font-body-md text-body-md">Create a 15-minute timed MCQ quiz on Python Data Structures with 2 questions. Write the missing wrong options for me.</p>
+</div>
+</div>
+<!-- AI Assistant Response (Aligned Left) -->
+<div class="flex items-start gap-3.5">
+<!-- Proctora Mascot / Assistant Icon -->
+<div class="w-9 h-9 rounded-xl bg-primary-container border-2 border-on-surface sticker-shadow-sm flex items-center justify-center text-on-primary-fixed shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="flex-1 min-w-0 flex flex-col gap-4">
+<div class="flex items-center gap-2">
+<span class="font-label-md text-label-md text-on-surface">Proctora Assistant</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high border border-on-surface/20 font-label-sm text-label-sm text-on-surface-variant">Draft Ready</span>
+</div>
+<div class="font-body-md text-body-md text-on-surface space-y-3"><p>Here is your 15-minute timed MCQ quiz on <strong>Python Data Structures</strong>. I've generated the missing distractor options (badged with <strong>AI</strong>) to ensure balanced difficulty.</p></div>
+<!-- Code / Quiz Preview Card -->
+<div class="bg-surface-container-lowest border-2 border-on-surface rounded-xl overflow-hidden sticker-shadow"><div class="bg-primary-container border-b-2 border-on-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="material-symbols-outlined text-[18px] text-on-primary-fixed">quiz</span><span class="font-label-lg text-label-lg text-on-primary-fixed truncate">Python Data Structures Quiz</span></div><div class="flex flex-wrap items-center gap-1.5"><span class="px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-on-surface font-label-sm text-label-sm text-on-surface">Timed: 15 min</span><span class="px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-on-surface font-label-sm text-label-sm text-on-surface">2 Questions</span><span class="px-2.5 py-0.5 rounded-full bg-secondary text-on-secondary border border-on-surface font-label-sm text-label-sm">MCQ</span></div></div><div class="p-4 flex flex-col gap-4 bg-surface-container-lowest"><div class="border-2 border-on-surface/15 rounded-xl p-3.5 flex flex-col gap-2.5 bg-surface-container-low"><div class="flex items-start justify-between gap-2"><p class="font-label-md text-label-md text-on-surface">1. Which Python data structure preserves insertion order and allows duplicate elements?</p><span class="px-2 py-0.5 rounded-full bg-surface-container-high border border-on-surface/20 font-label-sm text-label-sm text-on-surface-variant shrink-0">Single Choice</span></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><div class="px-3 py-2 rounded-lg border-2 border-on-surface bg-primary-container/40 flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>A.</strong> list</span><span class="material-symbols-outlined text-[16px] text-on-primary-fixed">check_circle</span></div><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>B.</strong> set</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>C.</strong> frozenset</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>D.</strong> dict_keys</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div></div></div><div class="border-2 border-on-surface/15 rounded-xl p-3.5 flex flex-col gap-2.5 bg-surface-container-low"><div class="flex items-start justify-between gap-2"><p class="font-label-md text-label-md text-on-surface">2. What is the average time complexity for looking up a key in a Python dictionary?</p><span class="px-2 py-0.5 rounded-full bg-surface-container-high border border-on-surface/20 font-label-sm text-label-sm text-on-surface-variant shrink-0">Single Choice</span></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>A.</strong> O(n)</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div><div class="px-3 py-2 rounded-lg border-2 border-on-surface bg-primary-container/40 flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>B.</strong> O(1)</span><span class="material-symbols-outlined text-[16px] text-on-primary-fixed">check_circle</span></div><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>C.</strong> O(log n)</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div><div class="px-3 py-2 rounded-lg border border-on-surface/20 bg-surface-container-lowest flex items-center justify-between gap-2"><span class="font-body-sm text-body-sm text-on-surface"><strong>D.</strong> O(n log n)</span><span class="px-1.5 py-0.5 rounded bg-secondary-fixed border border-on-surface font-label-sm text-[10px] text-on-secondary-fixed">AI</span></div></div></div></div></div>
+<div class="bg-surface-container-low border-2 border-on-surface rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticker-shadow-sm"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-secondary">save</span><span class="font-label-md text-label-md text-on-surface">Save this as a draft?</span></div><div class="flex items-center gap-2"><button class="px-3.5 py-1.5 rounded-full bg-surface-container-lowest border-2 border-on-surface font-label-sm text-label-sm text-on-surface sticker-btn" type="button">Cancel</button><button class="px-4 py-1.5 rounded-full bg-secondary text-on-secondary border-2 border-on-surface font-label-sm text-label-sm sticker-shadow-sm sticker-btn" type="button">Save Draft</button></div></div></div>
+</div>
+</div>
+</div>
+<!-- Bottom Docked Composer Area -->
+<div class="shrink-0 px-4 sm:px-6 md:px-10 pb-5 pt-2 bg-surface">
+<div class="max-w-3xl mx-auto flex flex-col gap-3">
+<!-- Quick-Action Prompt Chips -->
+<div class="flex flex-wrap items-center gap-2">
+<button class="prompt-chip px-3 py-1.5 rounded-full bg-surface-container-lowest hover:bg-primary-container border-2 border-on-surface font-label-sm text-label-sm text-on-surface flex items-center gap-1.5 sticker-shadow-sm sticker-btn" data-prompt="Create 5 MCQ questions on Python data structures with 4 options each." type="button">
+<span class="material-symbols-outlined text-[15px] text-secondary">bolt</span>
+<span>Create 5 MCQ questions</span>
+</button>
+<button class="prompt-chip px-3 py-1.5 rounded-full bg-surface-container-lowest hover:bg-primary-container border-2 border-on-surface font-label-sm text-label-sm text-on-surface flex items-center gap-1.5 sticker-shadow-sm sticker-btn" data-prompt="Generate 4 edge-case coding test cases for the current problem." type="button">
+<span class="material-symbols-outlined text-[15px] text-secondary">terminal</span>
+<span>Generate coding test cases</span>
+</button>
+<button class="prompt-chip px-3 py-1.5 rounded-full bg-surface-container-lowest hover:bg-primary-container border-2 border-on-surface font-label-sm text-label-sm text-on-surface flex items-center gap-1.5 sticker-shadow-sm sticker-btn" data-prompt="Explain our fair-use proctoring rules in a friendly student-facing summary." type="button">
+<span class="material-symbols-outlined text-[15px] text-tertiary">shield</span>
+<span>Explain proctoring rules</span>
+</button>
+</div>
+<!-- Prompt Composer -->
+<form class="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-2.5 sticker-shadow-lg focus-within:ring-2 focus-within:ring-primary-container transition-all" id="chat-form">
+<textarea class="w-full resize-none border-0 bg-transparent px-2 py-1.5 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:ring-0 focus:outline-none" id="prompt-input" placeholder="Ask Proctora AI anything about quizzes, coding tests, or integrity..." rows="2"></textarea>
+<div class="flex items-center justify-between pt-2 border-t border-on-surface/10 mt-1 px-1">
+<div class="flex items-center gap-1.5">
+<button class="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Attach file or rubric" type="button">
+<span class="material-symbols-outlined text-[20px]">attach_file</span>
+</button>
+<span class="font-body-sm text-[12px] text-on-surface-variant hidden sm:inline">Shift + Enter for new line</span>
+</div>
+<button class="bg-secondary text-on-secondary border-2 border-on-surface rounded-full px-4 py-1.5 font-label-md text-label-md flex items-center gap-1.5 sticker-shadow-sm sticker-btn" type="submit">
+<span>Send</span>
+<span class="material-symbols-outlined text-[18px]">arrow_upward</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+</main>
+</div>
+<script>
+    (function () {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      const promptInput = document.getElementById('prompt-input');
+      const chatForm = document.getElementById('chat-form');
+      const chatThread = document.getElementById('chat-thread');
+      const chatScrollArea = document.getElementById('chat-scroll-area');
+      const newChatBtn = document.getElementById('new-chat-btn');
+
+      // Mobile sidebar toggle
+      function toggleSidebar(open) {
+        if (open) {
+          sidebar.classList.remove('-translate-x-full');
+          backdrop.classList.remove('hidden');
+        } else {
+          sidebar.classList.add('-translate-x-full');
+          backdrop.classList.add('hidden');
+        }
+      }
+
+      mobileMenuBtn?.addEventListener('click', () => {
+        const isClosed = sidebar.classList.contains('-translate-x-full');
+        toggleSidebar(isClosed);
+      });
+      backdrop?.addEventListener('click', () => toggleSidebar(false));
+
+      // Conversation item active state
+      const chatItems = document.querySelectorAll('.chat-item');
+      chatItems.forEach((item) => {
+        item.addEventListener('click', () => {
+          chatItems.forEach((el) => {
+            el.classList.remove('bg-primary-container', 'text-on-primary-fixed', 'border-on-surface', 'sticker-shadow-sm', 'font-label-md', 'text-label-md');
+            el.classList.add('bg-transparent', 'text-on-surface', 'border-transparent', 'font-body-sm', 'text-body-sm');
+          });
+          item.classList.remove('bg-transparent', 'border-transparent', 'font-body-sm', 'text-body-sm');
+          item.classList.add('bg-primary-container', 'text-on-primary-fixed', 'border-on-surface', 'sticker-shadow-sm', 'font-label-md', 'text-label-md');
+          if (window.innerWidth < 768) toggleSidebar(false);
+        });
+      });
+
+      // Quick-action prompt chips
+      document.querySelectorAll('.prompt-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          promptInput.value = chip.getAttribute('data-prompt') || '';
+          promptInput.focus();
+        });
+      });
+
+      // Copy & Insert buttons
+      document.addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('.copy-code-btn');
+        if (copyBtn) {
+          const codeEl = copyBtn.closest('.bg-surface-container-lowest')?.querySelector('code');
+          if (codeEl && navigator.clipboard) {
+            navigator.clipboard.writeText(codeEl.textContent || '');
+          }
+          const label = copyBtn.querySelector('span:last-child');
+          if (label) {
+            const orig = label.textContent;
+            label.textContent = 'Copied!';
+            setTimeout(() => { label.textContent = orig; }, 1500);
+          }
+        }
+
+        const insertBtn = e.target.closest('.insert-quiz-btn');
+        if (insertBtn) {
+          const label = insertBtn.querySelector('span:last-child');
+          if (label) {
+            const orig = label.textContent;
+            label.textContent = 'Inserted ✓';
+            setTimeout(() => { label.textContent = orig; }, 1800);
+          }
+        }
+      });
+
+      // New Chat
+      newChatBtn?.addEventListener('click', () => {
+        chatThread.innerHTML = `
+          <div class="py-12 text-center flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-primary-container border-2 border-on-surface sticker-shadow flex items-center justify-center text-on-primary-fixed">
+              <span class="material-symbols-outlined text-[26px]" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+            </div>
+            <h1 class="font-headline-md text-headline-md text-on-surface">How can Proctora help today?</h1>
+            <p class="font-body-md text-body-md text-on-surface-variant max-w-md">
+              Draft fair coding challenges, generate MCQ distractors, or review proctoring insights with full transparency.
+            </p>
+          </div>
+        `;
+        promptInput.focus();
+        if (window.innerWidth < 768) toggleSidebar(false);
+      });
+
+      // Submit message
+      function appendMessage(text) {
+        const userBubble = document.createElement('div');
+        userBubble.className = 'flex justify-end';
+        userBubble.innerHTML = `
+          <div class="max-w-[85%] sm:max-w-[75%] bg-secondary-fixed/70 text-on-surface border-2 border-on-surface rounded-2xl rounded-tr-sm px-4 py-3 sticker-shadow-sm">
+            <p class="font-body-md text-body-md"></p>
+          </div>
+        `;
+        userBubble.querySelector('p').textContent = text;
+        chatThread.appendChild(userBubble);
+
+        const aiReply = document.createElement('div');
+        aiReply.className = 'flex items-start gap-3.5';
+        aiReply.innerHTML = `
+          <div class="w-9 h-9 rounded-xl bg-primary-container border-2 border-on-surface sticker-shadow-sm flex items-center justify-center text-on-primary-fixed shrink-0 mt-0.5">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-label-md text-label-md text-on-surface">Proctora Assistant</span>
+            </div>
+            <p class="font-body-md text-body-md text-on-surface">
+              I've noted your request. Would you like me to structure this as a timed assessment module or a practice exercise?
+            </p>
+          </div>
+        `;
+        chatThread.appendChild(aiReply);
+        chatScrollArea.scrollTop = chatScrollArea.scrollHeight;
+      }
+
+      chatForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = promptInput.value.trim();
+        if (!text) return;
+        appendMessage(text);
+        promptInput.value = '';
+      });
+
+      promptInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          chatForm.dispatchEvent(new Event('submit'));
+        }
+      });
+    })();
+  </script>
+
+
+
+
+</body></html>

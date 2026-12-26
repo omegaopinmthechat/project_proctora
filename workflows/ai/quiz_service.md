@@ -124,7 +124,7 @@ this table's status column reads `CONFIRMED`.
 | O2 | Technical (not product) limits: (a) raise `express.json` body limit for quiz routes? (b) are points positive **integers**? | (a) `2mb` on quiz routes only; (b) yes, positive integers | CONFIRMED |
 | O3 | Exact status set and transitions. | `draft`, `published`, `unpublished`, `archived`. Transitions: draft→published; published→unpublished; unpublished→published; published/unpublished→archived; archived→unpublished. `unpublished`/`archived` = no new attempts; results stay readable; `archived` hidden from default dashboard list | CONFIRMED |
 | O4 | `resultDisplay` enum values. | `score_and_answers` (default, = D22), `score_only` | CONFIRMED |
-| O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) | CONFIRMED |
+| O5 | Multi-choice rules: option count, allowed number of correct options, scoring. | Both types have **exactly 4 options**. single = exactly 1 correct. multi = 1–3 correct. Scoring **all-or-nothing** (full points only if selected set == correct set) *(Amended: `OPTIONS_MIN = 2` to `OPTIONS_MAX = 12` options per question; `single_choice`: 1 correct; `multi_choice`: ≥ 3 options and `1 ≤ correct ≤ options − 1` — see [`AI_QUIZ_AGENT_SPEC.md`](AI_QUIZ_AGENT_SPEC.md) §4.5 / A1.)* | CONFIRMED |
 | O6 | Proctor event types and visibility. | Event types per §4.1 of `PROCTOR_SPEC.md`. Events visible to the quiz owner. The taker sees only their own warning counter, warnings and termination reason. Events never change how a score is computed; reaching the limit auto-submits the attempt (see `PROCTOR_SPEC.md`). | CONFIRMED |
 | O7 | Access combination rules. | Eligible = authenticated AND (both lists empty OR lowercase email domain ∈ `allowedEmailDomains` OR lowercase email ∈ `allowedEmails`). Ineligible slug holder → 403 `NOT_ELIGIBLE`. Public listing shows only `listedPublicly` + `published` quizzes the viewer is eligible for. Owner may attempt own quiz *(Amended: `allowedEmailDomains` also accepts wildcard patterns; single eligibility matcher in [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §8)* | CONFIRMED |
 | O8 | Attempt expiry vs `closesAt`. | `expiresAt = timed ? min(startedAt + duration, closesAt ?? ∞) : (closesAt ?? null)` | CONFIRMED |
@@ -329,9 +329,7 @@ Question and option **ids are copied unchanged** from the working copy into the 
 
 ### 4.2 Questions
 
-- `single_choice`: exactly **4** options, exactly **1** correct. `multi_choice`: exactly **4**
-  options, **1–3** correct ⟦O5⟧. Option text trimmed, non-empty; option texts unique
-  (case-insensitive) within a question; prompt trimmed, non-empty.
+- `single_choice`: `OPTIONS_MIN`–`OPTIONS_MAX` (2–12) options, exactly **1** correct. `multi_choice`: `MULTI_MIN_OPTIONS`–`OPTIONS_MAX` (3–12) options, **1 to `options.length - 1`** correct ⟦O5⟧. *(Amended — see [`AI_QUIZ_AGENT_SPEC.md`](AI_QUIZ_AGENT_SPEC.md) §4.5 / A1.)* Option text trimmed, non-empty; option texts unique (case-insensitive) within a question; prompt trimmed, non-empty.
 - `points`: positive integer ⟦O2⟧, default 1 when omitted.
 - Server generates option `id`s (uuid v4) on create/update; clients never supply option ids
   on create. On question update, the body replaces `options` wholesale (new ids).
@@ -536,8 +534,7 @@ type AttemptResult = {
 ## 6. Validation schemas (Zod 4, all `.strict()`)
 
 Constants live in `src/modules/quiz/quiz.constants.ts`: `DURATION_MIN_SECONDS`,
-`DURATION_MAX_SECONDS` (O1), `OPTIONS_PER_QUESTION = 4`, `MULTI_MIN_CORRECT`,
-`MULTI_MAX_CORRECT` (O5), `PAGE_DEFAULT = 20`, `PAGE_MAX = 100`. **Do not hardcode these
+`DURATION_MAX_SECONDS` (O1), `OPTIONS_MIN = 2`, `OPTIONS_MAX = 12`, `MULTI_MIN_OPTIONS = 3` (A1 — see [`AI_QUIZ_AGENT_SPEC.md`](AI_QUIZ_AGENT_SPEC.md) §4.5), `PAGE_DEFAULT = 20`, `PAGE_MAX = 100`. **Do not hardcode these
 anywhere else.**
 
 ```ts
@@ -545,9 +542,9 @@ const Option   = z.object({ text: z.string().trim().min(1), isCorrect: z.boolean
 const Question = z.object({
   type: z.enum(["single_choice", "multi_choice"]),
   prompt: z.string().trim().min(1),
-  options: z.array(Option).length(OPTIONS_PER_QUESTION),
+  options: z.array(Option).min(OPTIONS_MIN).max(OPTIONS_MAX),
   points: z.number().int().positive().default(1),
-}).strict().superRefine(/* single: 1 correct; multi: MIN..MAX correct; unique option text (ci) */);
+}).strict().superRefine(/* single: 1 correct; multi: options >= 3 and 1 <= correct <= options - 1; unique option text (ci) */);
 
 const Settings = z.object({
   title: z.string().trim().min(1),
@@ -649,8 +646,7 @@ the same color-shift pattern as the existing "Notify me" button.
    preselected**; "Next" disabled until chosen. If Timed: a duration field (minutes in UI,
    seconds on the wire), **empty by default**, required, within server bounds. No
    suggestion, no placeholder number that looks like a default.
-3. **Step 2 Questions:** add/edit/remove/reorder (plus "Import from file" per [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §7); per question: type, prompt, 4 options,
-   correct selection per type rules, points (shown as `1` default, editable).
+3. **Step 2 Questions:** add/edit/remove/reorder (plus "Import from file" per [`BULK_IMPORT_SPEC.md`](BULK_IMPORT_SPEC.md) §7); per question: type, prompt, `OPTIONS_MIN`–`OPTIONS_MAX` (2–12) options (add/remove rows; see [`AI_QUIZ_AGENT_SPEC.md`](AI_QUIZ_AGENT_SPEC.md) §4.5 / A1), correct selection per type rules, points (shown as `1` default, editable).
 4. **Step 3 Review/validate:** run the same rules client-side; list every error with a link to
    the offending field. **Save as draft** → `POST /api/quizzes`.
 5. **Preview** → explicit **Create Quiz** button → confirm dialog → `publish`. Never publish

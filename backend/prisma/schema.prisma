@@ -179,9 +179,10 @@ model User {
   refreshTokens RefreshToken[]
   notifications Notification[]
 
-  quizzes       Quiz[]         @relation("QuizOwner")
-  attempts      Attempt[]
-  attemptGrants AttemptGrant[]
+  quizzes         Quiz[]           @relation("QuizOwner")
+  attempts        Attempt[]
+  attemptGrants   AttemptGrant[]
+  aiConversations AiConversation[]
 
   @@index([email])
 }
@@ -529,4 +530,64 @@ model RunnerStatusCache {
   id        Int      @id
   state     String   // "ready"
   checkedAt DateTime
+}
+
+// ---------------------------------------------------------------------------
+// AI Quiz Agent models (AI_QUIZ_AGENT_SPEC §4.1)
+// ---------------------------------------------------------------------------
+
+enum AiMessageRole {
+  user
+  assistant
+}
+
+enum AiConversationStatus {
+  active
+  archived
+}
+
+model AiConversation {
+  id            String               @id @default(uuid())
+  userId        String
+  user          User                 @relation(fields: [userId], references: [id])
+  title         String?
+  state         Json                 // Python AgentState snapshot (never contains the access token)
+  version       Int                  @default(0) // optimistic lock for turns
+  status        AiConversationStatus @default(active)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  lastMessageAt DateTime             @default(now())
+  messages      AiMessage[]
+
+  @@index([userId, lastMessageAt])
+}
+
+model AiMessage {
+  id             String         @id @default(uuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  turnId         String
+  role           AiMessageRole
+  content        String
+  ui             Json?
+  createdAt      DateTime       @default(now())
+
+  @@unique([conversationId, turnId, role])
+  @@index([conversationId, createdAt])
+}
+
+model AiUsageEvent {
+  id             String   @id @default(uuid())
+  userId         String
+  conversationId String?
+  turnId         String
+  inputTokens    Int
+  outputTokens   Int
+  thinkingTokens Int
+  totalTokens    Int
+  llmCalls       Int
+  model          String
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

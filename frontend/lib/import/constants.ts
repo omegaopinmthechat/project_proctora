@@ -53,16 +53,42 @@ export const DOMAIN_HEADER_WORDS: ReadonlySet<string> = new Set([
   "alloweddomains",
 ]);
 
-export const QUESTION_REQUIRED_COLUMNS = [
-  "prompt",
+export const QUESTION_OPTION_COLUMNS = [
   "option_a",
   "option_b",
   "option_c",
   "option_d",
+  "option_e",
+  "option_f",
+  "option_g",
+  "option_h",
+  "option_i",
+  "option_j",
+  "option_k",
+  "option_l",
+] as const;
+
+export const QUESTION_REQUIRED_COLUMNS = [
+  "prompt",
+  "option_a",
+  "option_b",
   "correct",
 ] as const;
 
-export const QUESTION_OPTIONAL_COLUMNS = ["type", "points"] as const;
+export const QUESTION_OPTIONAL_COLUMNS = [
+  "option_c",
+  "option_d",
+  "option_e",
+  "option_f",
+  "option_g",
+  "option_h",
+  "option_i",
+  "option_j",
+  "option_k",
+  "option_l",
+  "type",
+  "points",
+] as const;
 
 export const QUESTION_KNOWN_COLUMNS: ReadonlySet<string> = new Set([
   ...QUESTION_REQUIRED_COLUMNS,

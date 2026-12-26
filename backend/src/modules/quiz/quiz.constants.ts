@@ -3,10 +3,10 @@
 export const DURATION_MIN_SECONDS = 60;
 export const DURATION_MAX_SECONDS = 28800; // 8 hours
 
-export const MIN_OPTIONS_PER_QUESTION = 2;
-export const MAX_OPTIONS_PER_QUESTION = 10;
+export const OPTIONS_MIN = 2;
+export const OPTIONS_MAX = 12;
+export const MULTI_MIN_OPTIONS = 3;
 export const SINGLE_CORRECT_COUNT = 1;
-export const MULTI_MIN_CORRECT = 1;
 
 export const PAGE_DEFAULT = 20;
 export const PAGE_MAX = 100;

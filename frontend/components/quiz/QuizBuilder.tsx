@@ -1817,7 +1817,9 @@ export default function QuizBuilder({
                 <div id={`question-${qIdx}-options`} className="space-y-2">
                   <p className="font-label-sm text-on-surface-variant">
                     Options (min {MIN_OPTIONS_PER_QUESTION}, max {MAX_OPTIONS_PER_QUESTION}; mark{" "}
-                    {q.type === "single_choice" ? "1 correct" : "at least 1 correct"}):
+                    {q.type === "single_choice"
+                      ? "1 correct"
+                      : `1 to ${Math.max(1, q.options.length - 1)} correct (min 3 options)`}):
                   </p>
                   {q.options.map((opt, oIdx) => (
                     <div key={oIdx} className="flex items-center gap-3">
@@ -1857,25 +1859,28 @@ export default function QuizBuilder({
                         placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
                         className="flex-1 px-3.5 py-2 bg-surface border-2 border-on-surface rounded-xl font-body-sm"
                       />
-                      {q.options.length > MIN_OPTIONS_PER_QUESTION && (
-                        <button
-                          type="button"
-                          aria-label={`Remove option ${oIdx + 1}`}
-                          onClick={() =>
-                            updateQuestionField(qIdx, (prev) => {
-                              if (prev.options.length <= MIN_OPTIONS_PER_QUESTION) return prev;
-                              return {
-                                ...prev,
-                                options: prev.options.filter((_, idx) => idx !== oIdx),
-                              };
-                            })
-                          }
-                          className="px-2.5 py-2 rounded-xl bg-surface-container border-2 border-on-surface font-label-sm font-bold text-error hover:bg-red-50 cursor-pointer"
-                          title="Remove option"
-                        >
-                          Remove
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={q.options.length <= MIN_OPTIONS_PER_QUESTION}
+                        aria-label={`Remove option ${oIdx + 1}`}
+                        onClick={() =>
+                          updateQuestionField(qIdx, (prev) => {
+                            if (prev.options.length <= MIN_OPTIONS_PER_QUESTION) return prev;
+                            return {
+                              ...prev,
+                              options: prev.options.filter((_, idx) => idx !== oIdx),
+                            };
+                          })
+                        }
+                        className="px-2.5 py-2 rounded-xl bg-surface-container border-2 border-on-surface font-label-sm font-bold text-error hover:bg-red-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={
+                          q.options.length <= MIN_OPTIONS_PER_QUESTION
+                            ? `At least ${MIN_OPTIONS_PER_QUESTION} options required`
+                            : "Remove option"
+                        }
+                      >
+                        Remove
+                      </button>
                     </div>
                   ))}
                   <div className="flex justify-end pt-1">

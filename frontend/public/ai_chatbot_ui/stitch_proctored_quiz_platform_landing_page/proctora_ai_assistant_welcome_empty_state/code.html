@@ -1,0 +1,366 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Proctora AI Assistant</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary": "#715d00",
+            "surface-container": "#f0ecf9",
+            "error-container": "#ffdad6",
+            "surface-dim": "#dcd8e5",
+            "inverse-on-surface": "#f3effc",
+            "secondary-fixed-dim": "#cfbcff",
+            "surface-container-high": "#ebe6f4",
+            "surface-container-low": "#f6f1ff",
+            "on-secondary-fixed": "#22005c",
+            "on-tertiary-fixed": "#400015",
+            "on-secondary": "#ffffff",
+            "inverse-primary": "#ebc300",
+            "outline": "#7f7760",
+            "inverse-surface": "#312f39",
+            "surface-tint": "#715d00",
+            "tertiary-container": "#ffccd3",
+            "surface-variant": "#e5e0ee",
+            "tertiary": "#bc024c",
+            "surface-container-highest": "#e5e0ee",
+            "surface-bright": "#fcf8ff",
+            "on-primary-fixed": "#231b00",
+            "on-primary-container": "#715c00",
+            "surface-container-lowest": "#ffffff",
+            "error": "#ba1a1a",
+            "on-error-container": "#93000a",
+            "background": "#fcf8ff",
+            "secondary-container": "#8353f4",
+            "secondary-fixed": "#e9ddff",
+            "on-background": "#1c1a24",
+            "on-primary": "#ffffff",
+            "on-secondary-container": "#fffbff",
+            "outline-variant": "#d0c6ab",
+            "on-primary-fixed-variant": "#554500",
+            "tertiary-fixed": "#ffd9de",
+            "on-surface-variant": "#4d4632",
+            "on-secondary-fixed-variant": "#5410c4",
+            "on-tertiary": "#ffffff",
+            "secondary": "#6a35d9",
+            "surface": "#fcf8ff",
+            "on-tertiary-fixed-variant": "#900039",
+            "on-tertiary-container": "#bc024c",
+            "tertiary-fixed-dim": "#ffb2be",
+            "primary-fixed": "#ffe177",
+            "primary-fixed-dim": "#ebc300",
+            "on-error": "#ffffff",
+            "on-surface": "#1c1a24",
+            "primary-container": "#ffd51e"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "3rem",
+            "margin-mobile": "1.25rem",
+            "gutter": "1.5rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "gutter-sm": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-xl": [
+              "Newsreader"
+            ],
+            "body-xl": [
+              "Plus Jakarta Sans"
+            ],
+            "label-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-2xl-mobile": [
+              "Newsreader"
+            ],
+            "label-sm": [
+              "Plus Jakarta Sans"
+            ],
+            "body-sm": [
+              "Plus Jakarta Sans"
+            ],
+            "body-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-md": [
+              "Newsreader"
+            ],
+            "headline-2xl": [
+              "Newsreader"
+            ],
+            "label-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-xl-mobile": [
+              "Newsreader"
+            ],
+            "headline-sm": [
+              "Newsreader"
+            ],
+            "headline-lg": [
+              "Newsreader"
+            ]
+          },
+          "fontSize": {
+            "body-lg": [
+              "18px",
+              {
+                "lineHeight": "28px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-xl": [
+              "48px",
+              {
+                "lineHeight": "56px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "500"
+              }
+            ],
+            "body-xl": [
+              "20px",
+              {
+                "lineHeight": "32px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-md": [
+              "14px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-2xl-mobile": [
+              "40px",
+              {
+                "lineHeight": "48px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "500"
+              }
+            ],
+            "label-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.04em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-sm": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "28px",
+              {
+                "lineHeight": "36px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-2xl": [
+              "64px",
+              {
+                "lineHeight": "72px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "500"
+              }
+            ],
+            "label-lg": [
+              "16px",
+              {
+                "lineHeight": "20px",
+                "letterSpacing": "0.01em",
+                "fontWeight": "700"
+              }
+            ],
+            "headline-xl-mobile": [
+              "32px",
+              {
+                "lineHeight": "40px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-sm": [
+              "22px",
+              {
+                "lineHeight": "30px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg": [
+              "36px",
+              {
+                "lineHeight": "44px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<div class="flex h-screen w-full overflow-hidden">
+<aside class="w-72 shrink-0 bg-surface-container-low border-r-2 border-on-surface flex flex-col justify-between p-4">
+<div class="flex flex-col gap-6">
+<button class="w-full flex items-center justify-center gap-2 bg-secondary text-on-secondary font-label-lg text-label-lg rounded-full border-2 border-on-surface py-3 px-5 shadow-[3px_3px_0px_#1c1a24] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_#1c1a24] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-all duration-150" id="new-chat-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>New Chat</span>
+</button>
+<div class="flex flex-col gap-3">
+<div class="px-2">
+<h2 class="font-label-sm text-label-sm text-on-surface-variant tracking-wider">RECENT CONVERSATIONS</h2>
+</div>
+<div class="rounded-xl border-2 border-dashed border-outline-variant bg-surface-container/60 p-4 text-center">
+<span class="material-symbols-outlined text-on-surface-variant text-[24px] mb-1 block">forum</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">No conversations yet</p>
+</div>
+</div>
+</div>
+<div class="rounded-xl bg-surface-container-lowest border-2 border-on-surface p-3.5 shadow-[3px_3px_0px_#1c1a24] flex items-center justify-between gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-primary-container border-2 border-on-surface flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary-fixed text-[20px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+</div>
+<div class="min-w-0">
+<p class="font-label-md text-label-md text-on-surface truncate">Quillix</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Assessment Mode</p>
+</div>
+</div>
+<span class="w-2.5 h-2.5 rounded-full bg-secondary border border-on-surface shrink-0" title="Active"></span>
+</div>
+</aside>
+<main class="flex-1 bg-surface flex flex-col items-center justify-between px-8 py-8 overflow-y-auto">
+<div class="flex-1 flex flex-col items-center justify-center w-full max-w-3xl mx-auto">
+
+<h1 class="font-headline-xl text-headline-xl text-on-surface text-center mb-3" id="greeting-heading">
+          Good Afternoon, Amar
+        </h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant text-center max-w-xl mb-10">
+          Ready to build a quiz, generate distractor options, or review results?
+        </p>
+<div class="grid grid-cols-2 gap-3.5 w-full max-w-2xl">
+<button class="prompt-chip group text-left bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] hover:bg-primary-container hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all duration-150 flex items-start gap-3" data-prompt="Create a 15-min MCQ quiz on Data Structures with 10 questions." type="button">
+<div class="w-9 h-9 rounded-lg bg-secondary-fixed border-2 border-on-surface flex items-center justify-center shrink-0 group-hover:bg-surface-container-lowest transition-colors">
+<span class="material-symbols-outlined text-on-secondary-fixed text-[20px]">quiz</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface mb-0.5">Create a 15-min MCQ quiz</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Draft timed questions with answer keys</p>
+</div>
+</button>
+<button class="prompt-chip group text-left bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] hover:bg-primary-container hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all duration-150 flex items-start gap-3" data-prompt="Generate 3 plausible missing wrong options for my current question." type="button">
+<div class="w-9 h-9 rounded-lg bg-tertiary-fixed border-2 border-on-surface flex items-center justify-center shrink-0 group-hover:bg-surface-container-lowest transition-colors">
+<span class="material-symbols-outlined text-on-tertiary-fixed text-[20px]">psychology</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface mb-0.5">Generate missing wrong options</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Create balanced, realistic distractors</p>
+</div>
+</button>
+<button class="prompt-chip group text-left bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] hover:bg-primary-container hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all duration-150 flex items-start gap-3" data-prompt="Review my quizzes for clarity, difficulty balance, and edge cases." type="button">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed border-2 border-on-surface flex items-center justify-center shrink-0 group-hover:bg-surface-container-lowest transition-colors">
+<span class="material-symbols-outlined text-on-primary-fixed text-[20px]">fact_check</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface mb-0.5">Review my quizzes</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Audit wording, difficulty, and fairness</p>
+</div>
+</button>
+<button class="prompt-chip group text-left bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] hover:bg-primary-container hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all duration-150 flex items-start gap-3" data-prompt="Summarize exam results and highlight questions with high miss rates." type="button">
+<div class="w-9 h-9 rounded-lg bg-surface-container border-2 border-on-surface flex items-center justify-center shrink-0 group-hover:bg-surface-container-lowest transition-colors">
+<span class="material-symbols-outlined text-on-surface text-[20px]">analytics</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface mb-0.5">Summarize exam results</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Spot score trends and integrity signals</p>
+</div>
+</button>
+</div>
+</div>
+<div class="w-full max-w-3xl mx-auto pt-6">
+<form class="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-4 shadow-[4px_4px_0px_#1c1a24] focus-within:ring-2 focus-within:ring-primary-container transition-shadow" id="composer-form">
+<textarea class="w-full resize-none border-0 bg-transparent p-0 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0 focus:outline-none" id="prompt-input" placeholder="Ask Proctora AI anything about quizzes, coding tests, or integrity..." rows="2"></textarea>
+<div class="flex items-center justify-between pt-3 mt-2 border-t border-surface-variant">
+<div class="flex items-center gap-3">
+<button class="w-9 h-9 rounded-full border-2 border-on-surface bg-surface-container-low hover:bg-primary-container flex items-center justify-center transition-colors" title="Attach file" type="button">
+<span class="material-symbols-outlined text-on-surface text-[18px]">attach_file</span>
+</button>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Shift + Enter for new line</span>
+</div>
+<button class="inline-flex items-center gap-1.5 bg-secondary text-on-secondary font-label-md text-label-md rounded-full border-2 border-on-surface px-5 py-2 shadow-[2px_2px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#1c1a24] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all duration-150" type="submit">
+<span>Send</span>
+<span class="font-label-md text-label-md">↑</span>
+</button>
+</div>
+</form>
+<p class="font-body-sm text-body-sm text-on-surface-variant text-center mt-3">
+          Your messages and quiz content are processed by Google's Gemini API.
+        </p>
+</div>
+</main>
+</div>
+<script>
+    const promptInput = document.getElementById('prompt-input');
+    const promptChips = document.querySelectorAll('.prompt-chip');
+    const newChatBtn = document.getElementById('new-chat-btn');
+    const composerForm = document.getElementById('composer-form');
+
+    promptChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        promptInput.value = chip.getAttribute('data-prompt') || '';
+        promptInput.focus();
+      });
+    });
+
+    newChatBtn.addEventListener('click', () => {
+      promptInput.value = '';
+      promptInput.focus();
+    });
+
+    composerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!promptInput.value.trim()) {
+        promptInput.focus();
+      }
+    });
+  </script>
+
+
+</body></html>

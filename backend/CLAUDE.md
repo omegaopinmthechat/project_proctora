@@ -9,7 +9,7 @@
 > them before writing or reviewing code. This file is the *map and journal*; the rules
 > are the *law*.
 >
-> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`](../workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md) (proctor enforcement addendum: multi-screen, VM, new-tab, console lockdown, single-device sessions), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes), and [`CODING_QUESTIONS_SPEC.md`](../CODING_QUESTIONS_SPEC.md) (coding questions, sections, Monaco/CodeMirror editor & Render `runner/` service).
+> **Feature specs:** [`workflows/ai/quiz_service.md`](../workflows/ai/quiz_service.md) (quiz authoring/attempts), [`workflows/ai/PROCTOR_SPEC.md`](../workflows/ai/PROCTOR_SPEC.md) (fullscreen proctoring addendum), [`workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md`](../workflows/ai/PROCTOR_ENFORCEMENT_SPEC.md) (proctor enforcement addendum: multi-screen, VM, new-tab, console lockdown, single-device sessions), [`workflows/ai/BULK_IMPORT_SPEC.md`](../workflows/ai/BULK_IMPORT_SPEC.md) (bulk import addendum + wildcard domains), [`workflows/ai/auth_fix.md`](../workflows/ai/auth_fix.md) (auth security, race, verification & forgot-password fixes), [`CODING_QUESTIONS_SPEC.md`](../CODING_QUESTIONS_SPEC.md) (coding questions, sections, Monaco/CodeMirror editor & Render `runner/` service), and [`workflows/ai/AI_QUIZ_AGENT_SPEC.md`](../workflows/ai/AI_QUIZ_AGENT_SPEC.md) (FastAPI + LangGraph + Gemini quiz agent `ai-service/` + backend `ai` module; addendum A3).
 
 ---
 
@@ -105,6 +105,7 @@ backend/
 │  │  │                             enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
 │  │  └─ coding/                  ← coding.{routes,controller,service,repository,schema,constants,errors},
 │  │                                runner.client.ts (X-Runner-Secret HTTP client to runner/)
+│  │  └─ ai/                      ← ai.{routes,controller,service,repository,schema,constants,errors,client} (proxy to ai-service/)
 │  ├─ routes/index.ts             ← /api aggregator (/auth & /internal before visitorMiddleware)
 │  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user with sid)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
@@ -126,11 +127,20 @@ frontend/ (related coding modules)
 ├─ lib/coding/                     ← constants, templates, themes (Monokai dark/bright), verdicts, useRunnerStatus
 ├─ lib/enforcement/editorClipboard ← memory-only internal copy/cut tracking for proctored editors
 └─ components/coding/              ← CodeEditor, Monaco/CodeMirror backends, RunnerGate, CodingWorkspace
+
+frontend/
+├─ lib/aiApi.ts                    ← AI chat API types/client, time-greeting helper, sidebar conversation sync event
+├─ components/ai/AiUiBlocks.tsx    ← Editorial UI renderers (quiz_preview w/ AI badges, confirm, quick_replies, quiz_list, link)
+└─ app/dashboard/ai/page.tsx       ← Quillix AI assistant page (empty greeting state, docked composer, usage indicator)
+
+ai-service/                        ← stateless Python FastAPI + LangGraph + Gemini AI Quiz Agent (Vercel project; `AI_QUIZ_AGENT_SPEC.md`)
+├─ .env / .env.example             ← `GOOGLE_API_KEY`, `AI_SERVICE_SECRET`, `NODE_API_URL`, Gemini & graph limits
+└─ app/                            ← (AQ5–AQ11) `main.py`, `config.py`, `security.py`, `schemas/`, `rules/`, `api_client/`, `llm/`, `graph/`, `templates/`
 ```
 
 ## 5. Data model
 
-Postgres via the pg driver adapter. Consent is a **separate, hybrid** model (device +
+Postgres (Neon) via the pg driver adapter. Consent is a **separate, hybrid** model (device +
 account) with an **append-only audit log**; categories are validated JSON so new ones
 need no migration. See [`04-prisma-and-data.md`](.claude/rules/04-prisma-and-data.md)
 and [`07-consent.md`](.claude/rules/07-consent.md).
@@ -157,8 +167,9 @@ and [`07-consent.md`](.claude/rules/07-consent.md).
 - **`Attempt`, `AttemptAnswer`, `CodingDraft`, `CodeJob` & `RunnerStatusCache`** — taker attempt state: `id`, `quizId`, `quizVersionId`, `userId`, `attemptNumber`, `status` (`AttemptStatus`), `startedAt`, `expiresAt?`, `submittedAt?`, `score?`, `maxScore?`, `questionOrder` Json, `optionOrders` Json, `firstSectionFinishedAt?`, `firstSectionType?`, proctor & enforcement fields. `CodingDraft` (`[attemptId, codingQuestionId, language]`) persists per-language buffers; `CodeJob` stores `run_custom`/`run_samples`/`submit`/`reference_check` state, `earnedWeight`, `totalWeight`, and `result` JSON; `RunnerStatusCache` caches `/ready` probes for 30 s.
 - **`ProctorEvent` & `AttemptGrant`** — deduplicated (`[attemptId, clientEventId]`) proctoring events (`type`, `detail?`, `counted`, `clientOccurredAt?`, `createdAt`) and creator per-user `extraAttempts` grants (`[quizId, userId]`).
 - **`IdempotencyKey` & `RateLimitBucket`** — persistent idempotency responses and Postgres-backed fixed-window rate-limit counters.
+- **`AiConversation`, `AiMessage` & `AiUsageEvent`** — AI quiz-builder chat state snapshots (`state` JSON <= 64 KB, optimistic `version`, 30-day retention), turn-deduplicated messages (`[conversationId, turnId, role]`), and token usage ledger (`inputTokens`, `outputTokens`, `thinkingTokens`, `totalTokens`, `llmCalls`, `model`).
 
-Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`), `SectionMode`, `SectionOrder`, `TimingMode`, `CodeLanguage` (`python`, `java`, `cpp`), `CodeJobKind`, `CodeJobStatus`.
+Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`), `SectionMode`, `SectionOrder`, `TimingMode`, `CodeLanguage` (`python`, `java`, `cpp`), `CodeJobKind`, `CodeJobStatus`, `AiMessageRole` (`user`, `assistant`), `AiConversationStatus` (`active`, `archived`).
 
 ## 6. API reference
 
@@ -185,7 +196,7 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `POST` | `/api/auth/refresh` | none (cookie, no rate limit) | — (reads refresh cookie) | `{ user, accessToken }` (15s rotation grace; never clears cookies) |
 | `POST` | `/api/auth/logout` | **none** (cookie-only) | — | `{ ok: true }` (revokes cookie + clears cookies) |
 | `GET` | `/api/auth/me` | **requireAuth** | — | `{ user }` |
-| `GET` | `/api/internal/cleanup` | Bearer `CRON_SECRET` (before visitorMiddleware) | — | `{ deleted: { refreshTokens, idempotencyKeys, rateLimitBuckets } }` |
+| `GET` | `/api/internal/cleanup` | Bearer `CRON_SECRET` (before visitorMiddleware) | — | `{ deleted: { refreshTokens, idempotencyKeys, rateLimitBuckets, aiConversations } }` |
 | `GET` | `/api/quizzes/public` | **requireAuth** | query filters | public published quiz directory |
 | `GET` | `/api/quizzes/s/:slug` | **requireAuth** | — | taker quiz detail + eligibility + enforcement flags |
 | `POST` / `GET` | `/api/quizzes` | **requireAuth** (`Idempotency-Key` on create) | quiz definition + questions | created quiz / owner quiz list |
@@ -214,6 +225,11 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `POST` | `/api/attempts/:attemptId/coding/:cqId/{runs,sample-runs,submissions}` | **requireAuth** (`X-Exam-Tab`) | `{ language, code, stdin? }` | `202 { jobId }` (custom run, sample tests, or full judging) |
 | `GET` | `/api/coding/runner-status` | **requireAuth** | — | `{ state: "ready" \| "starting", checkedAt, cached, serverNow }` |
 | `GET` | `/api/coding/jobs/:jobId` | **requireAuth** | — | `JobView` (queued/running/completed/failed; hidden data stripped on `submit`) |
+| `POST` | `/api/ai/chat` | **requireAuth** | `{ conversationId?, turnId, message? \| action? }` | `{ conversationId, turnId, reply, ui, usage }` |
+| `GET` | `/api/ai/conversations` | **requireAuth** | query `page`, `pageSize` | paginated `{ id, title, lastMessageAt }` |
+| `GET` | `/api/ai/conversations/:id` | **requireAuth** (owner) | — | `{ id, title, messages }` |
+| `DELETE` | `/api/ai/conversations/:id` | **requireAuth** (owner) | — | `{ deleted: true }` |
+| `GET` | `/api/ai/usage` | **requireAuth** | — | `{ quota, used, remaining, resetsAt, approxQuestionsLeft }` |
 
 **Runner-internal endpoints (`runner/`, never called by browser):** `GET /health` (open), `GET /ready` (`X-Runner-Secret`), `POST /jobs` (`X-Runner-Secret`, returns `202 { runnerJobId }`), `GET /jobs/:runnerJobId` (`X-Runner-Secret`, `JOB_NOT_FOUND` 404 after TTL).
 
@@ -261,6 +277,18 @@ Validated in [`src/config/env.ts`](src/config/env.ts) (fail fast). Documented in
 | `BACKEND_API_URL` | frontend | `NEXT_PUBLIC_API_URL` / dev/prod URL | `frontend/next.config.ts` `/api/:path*` rewrite origin |
 | `RUNNER_URL` | prod **yes** | `""` | Base URL of the Render `runner/` service (server-side only; never exposed to browser) |
 | `RUNNER_SECRET` | prod **yes** | `""` | Shared secret sent in `X-Runner-Secret` to `runner/` |
+| `AI_SERVICE_URL` | prod **yes** | `""` | Base URL of the FastAPI `ai-service/` deployment |
+| `AI_SERVICE_SECRET` | prod **yes** | `""` | Shared secret (`>= 32` chars) sent in `X-AI-Service-Secret` |
+| `AI_SERVICE_TIMEOUT_MS` | no | `30000` | Python AI service request timeout (ms) |
+| `AI_USER_TOKEN_QUOTA` | no | `50000` | Per-user daily UTC token budget |
+| `AI_QUOTA_WINDOW` | no | `utc_day` | Quota window mode |
+| `AI_MESSAGES_PER_HOUR` | no | `60` | Per-user hourly `/api/ai/chat` rate limit |
+| `AI_MAX_MESSAGE_CHARS` | no | `4000` | Max user chat message characters |
+| `AI_TURN_TOKEN_CAP` | no | `6000` | Max tokens per turn |
+| `AI_PROJECT_DAILY_REQUEST_CAP` | no | `900` | Shared daily Gemini LLM call cap |
+| `AI_PROJECT_MINUTE_REQUEST_CAP` | no | `15` | Shared per-minute Gemini LLM call cap |
+| `AI_TOKENS_PER_QUESTION_ESTIMATE` | no | `500` | Token estimate per question for UI remaining indicator |
+| `AI_MAX_STATE_BYTES` | no | `65536` | Max persisted `AiConversation.state` JSON size |
 
 **`runner/` service env (`runner/src/config/env.ts`):** `PORT` (`8080`), `RUNNER_SECRET` (required, ≥ 32 chars), `RUNNER_MAX_CONCURRENT` (`1`), `RUNNER_MAX_QUEUE` (`50`), `RUNNER_JOB_TTL_SECONDS` (`300`), `RUNNER_UID_POOL` (`65534`), `RUNNER_WORK_ROOT` (`/tmp/proctora-jobs`), `RUNNER_READY_CACHE_MS` (`30000`), `LOG_LEVEL` (`info`).
 
@@ -305,6 +333,101 @@ pnpm start               # node dist/server.js
    five non-negotiable rules in [`09-security.md`](.claude/rules/09-security.md).
 7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
+
+### 2026-12-26 — AQ2, AQ3, AQ13: Frontend variable options (2–12), bulk import & Quillix AI Chat UI (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Completed frontend modules `AQ2` (builder 2–12 options + taking workspace `A–L` letters), `AQ3` (CSV/XLSX bulk import `option_a`–`option_l`, gapless blank validation, `A–L` letters, updated templates & `FormatGuide`), and `AQ13` (`Quillix` chat workspace at `/dashboard/ai`, editorial UI block renderers, time-aware greeting, and hamburger sidebar integration).
+**AI decisions / fixes:**
+- Matched `frontend/public/ai_chatbot_ui/` Stitch editorial layouts using existing `#fcf8ff` / `#f6f1ff` / `#ffd51e` / `#6a35d9` / `#1c1a24` tokens, Newsreader + Plus Jakarta Sans typography, disabled `Remove` at 2 options and `Add` at 12 options, and reused `AiConversation` sync events.
+- Added `Quillix` (`AI Chatbot`) menu item + `+ New Chat` + `Recent Conversations` directly inside the collapsible hamburger sidebar in `Navbar.tsx` below Workspace links, plus time-of-day greeting (`Good Morning/Afternoon/Evening, <Name>` or `Night shift? <Name>` after 9 PM) on fresh/empty chats.
+- Verified `pnpm exec tsc --noEmit` (`0` errors) and targeted ESLint (`0` errors on all new/edited chat, builder, validation, layout, and bulk-import files; 1 pre-existing `set-state-in-effect` error on line 149 in `QuizTakingWorkspace.tsx`).
+**Files:** `frontend/lib/{aiApi,quizValidation}.ts`, `frontend/lib/import/{constants,questionImport,templates}.ts`, `frontend/components/{Navbar,Footer}.tsx`, `frontend/components/ai/AiUiBlocks.tsx`, `frontend/components/quiz/{QuizBuilder,QuizTakingWorkspace,import/FormatGuide}.tsx`, `frontend/app/dashboard/ai/page.tsx`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Add `GOOGLE_API_KEY` to `ai-service/.env` and execute `AQ14` live Gemini calibration scenarios (`S1–S5`).
+
+### 2026-12-26 — AQ12: Backend `ai` module, quota/rate limits, cleanup & Postman (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented Node `backend/src/modules/ai/` (`POST /api/ai/chat`, `GET /api/ai/conversations`, `GET /api/ai/conversations/:id`, `DELETE /api/ai/conversations/:id`, `GET /api/ai/usage`), Zod env validation (`AI_*`), strict Python turn response schema, 30-day AI conversation cleanup in `/api/internal/cleanup`, and Postman endpoints.
+**AI decisions / fixes:**
+- Enforced caller `Authorization` header forwarding without persistence/logging, `turnId` idempotent replay before rate/quota consumption, atomic `RateLimitBucket` turn lock (`409 TURN_IN_PROGRESS`), state invariance on every error path with usage ledger persistence, UTC daily user token quota, and shared project `ai:project:rpm`/`ai:project:rpd` caps (`503 AI_BUSY`).
+**Files:** `backend/src/config/env.ts`, `backend/src/routes/index.ts`, `backend/src/modules/internal/{internal.repository,internal.service}.ts`, `backend/src/modules/ai/**`, `backend/.env.example`, `backend/.env`, `backend/tests/postman/postman_collection.json`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User to paste Google AI Studio key into `ai-service/.env` (`GOOGLE_API_KEY`) and begin UI modules (`AQ2`, `AQ3`, `AQ13`) next.
+
+### 2026-12-26 — AQ11: Python results analytics & grounded summary flow (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented `ai-service/app/graph/nodes/results_flow.py`: anonymous stats computation, canned numbers-only table, PII-free single-call LLM summary with number-grounding post-check fallback, and direct API lookup for per-student queries without calling the LLM.
+**AI decisions / fixes:**
+- Built exact + rounded numeric allowlist from stats/per-question facts so any hallucinated figure in Gemini's interpretation triggers automatic fallback to the canned table.
+- Excluded all student names, emails, and question/quiz IDs from LLM payloads.
+- Verified with `uv run ruff check .` (`0`), `uv run mypy app` (`0` across 34 files), and `scripts/verify_aq11.py` (`AQ11_CHECKS_OK`).
+**Files:** `ai-service/app/graph/nodes/results_flow.py`, `ai-service/scripts/verify_aq11.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Implement Node `ai` module + cleanup cron + Postman + env config (`AQ12`).
+
+### 2026-12-26 — AQ10: Python manage flow & diff-based editing (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented `manage_flow.py` and diff-based mutation/lifecycle confirmation handlers in `action.py` (`list_quizzes`, `show_quiz`, `edit_quiz`, `publish`, `unpublish`, `archive`, `delete`).
+**AI decisions / fixes:**
+- Implemented title resolution (`exact` -> `contains` -> `pick_quiz` disambiguation via `phase="pick:<intent>"` -> `QUIZ_NOT_FOUND`), `per_section`/coding preservation guards, one-retry `409` revision re-read + re-diff, fresh re-read `PARTIAL` reporting, and confirmation-gated idempotent `publish`.
+- Verified with `uv run ruff check .` (`0`), `uv run mypy app` (`0` across 34 files), and `scripts/verify_aq10.py` (`AQ10_CHECKS_OK`).
+**Files:** `ai-service/app/graph/nodes/{manage_flow,action}.py`, `ai-service/scripts/verify_aq10.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Implement `results_flow.py` (AQ11) and Node `ai` module (AQ12).
+
+### 2026-12-26 — AQ9: Python create flow (`create_flow.py` & draft save confirmation) (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented full create-quiz workflow (`ai-service/app/graph/nodes/create_flow.py`, `save_draft` execution in `action.py`): strict explicit timing, extras offering, multi-form question ingestion with batched clarification questions, batched `complete_options` with validation + single retry, seeded random AI option placement, draft editing/regeneration, preview, and confirmed idempotent `POST /api/quizzes`.
+**AI decisions / fixes:**
+- Routed bare yes/no replies to `ASK_MULTI` (`pending_questions`) directly without burning an LLM call.
+- Matched pending clarification entries by prompt or single-item context so multi-question batches with mixed missing fields resolve cleanly in one turn.
+- Verified with `uv run ruff check .` (`0`), `uv run mypy app` (`0` across 34 files), and `scripts/verify_aq9.py` (`AQ9_CHECKS_OK`).
+**Files:** `ai-service/app/graph/{routing,build}.py`, `ai-service/app/graph/nodes/{create_flow,action}.py`, `ai-service/scripts/verify_aq9.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Complete manage flow (AQ10), results flow (AQ11), and Node `ai` module (AQ12).
+
+### 2026-12-26 — AQ8: Python LangGraph core, routing, actions & `/v1/turn` wiring (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented the stateless `LangGraph` workflow core (`app/templates/replies.py`, `app/graph/{routing,build}.py`, `app/graph/nodes/{guard,understand,action,respond,persist}.py`) and wired `POST /v1/turn` in `app/main.py`.
+**AI decisions / fixes:**
+- Routed all paths with pure conditional-edge functions (`route_after_guard`, `route_intent`, `route_after_action`), ensuring zero LLM calls on buttons, bare yes/no confirmations, and canned greeting/help/off-topic responses.
+- Enforced pending confirmation clearing on free text, state sanitization (`<= AI_MAX_STATE_BYTES` = 65536, capped `recent`), and zero bearer token persistence.
+- Verified with `uv run ruff check .` (`0`), `uv run mypy app` (`0` across 34 files), and `scripts/verify_aq8.py` (`AQ8_CHECKS_OK`).
+**Files:** `ai-service/app/{main,templates/replies}.py`, `ai-service/app/graph/**`, `ai-service/scripts/verify_aq8.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Implement `create_flow` (AQ9), `manage_flow` (AQ10), `results_flow` (AQ11), and Node `ai` module (AQ12).
+
+### 2026-12-26 — AQ7: Python Gemini LLM client, prompts, budgets & usage accounting (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented `ai-service/app/llm/` (`usage.py`, `budgets.py`, `prompts.py`, `client.py`) using LangChain `init_chat_model(..., model_provider="google_genai", thinking_level=...)` and `with_structured_output(..., method="json_schema", include_raw=True)` with zero sampling params and strict per-turn call/token enforcement.
+**AI decisions / fixes:**
+- Inspected installed `langchain-google-genai==4.6.1` source in `.venv` to confirm `thinking_level` alias forwarding to `ThinkingConfig`, `UsageMetadata.output_token_details["reasoning"]` thinking-token accounting, and `GOOGLE_API_KEY`/`GEMINI_API_KEY` env loading.
+- Replaced `TurnPlan.question_totals` free-form dict with typed `QuestionTotalInput` for strict Gemini JSON schema compatibility.
+- Verified with `ruff`, `mypy` (`23` files, `0` issues), and `scripts/verify_aq7.py` (`AQ7_CHECKS_OK understand_est=326 complete_est=112 summarize_est=63`).
+**Files:** `ai-service/app/llm/{usage,budgets,prompts,client}.py`, `ai-service/app/schemas/plan.py`, `ai-service/scripts/verify_aq7.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** User to set `GOOGLE_API_KEY` in `ai-service/.env` before live Gemini smoke calls in AQ14; proceed to AQ8–AQ11 (`graph`) and AQ12 (Node `ai` module).
+
+### 2026-12-26 — AQ6: Python quiz rules mirror & typed backend API client (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Implemented `ai-service/app/rules/quiz_rules.py` (constants, validators, payload builders, quiz-to-draft loader, and diff calculator matching backend rules) and `ai-service/app/api_client/` (`BackendApiClient` with 14 typed endpoint methods, single retry on transport/`5xx`/`429`, deterministic `uuid5` idempotency keys, and exact `401`/`404`/`409`/`422` error mapping).
+**AI decisions / fixes:**
+- Preserved coding-quiz integrity in `compute_quiz_diff` by excluding `per_section`/coding fields from patches and never storing bearer tokens on client instances.
+- Verified with `uv run ruff check .` (`0`), `uv run mypy app` (`0` across 19 files), and `scripts/verify_aq6.py` (`AQ6_CHECKS_OK`).
+**Files:** `ai-service/app/rules/quiz_rules.py`, `ai-service/app/api_client/{errors,endpoints,client}.py`, `ai-service/scripts/verify_aq6.py`, `workflows/ai/AI_QUIZ_AGENT_SPEC.md`, `backend/CLAUDE.md`.
+**Follow-ups:** Complete AQ7–AQ11 (`llm` & `graph`) and AQ12 (`backend/src/modules/ai/`).
+
+### 2026-12-26 — AQ0, AQ1, AQ4, AQ5: AI Quiz Agent Foundation (`AI_QUIZ_AGENT_SPEC.md`)
+
+**Type:** feature
+**What & why:** Completed discovery/docs alignment (`AQ0`), expanded backend MCQ options from `2..10` to `2..12` (`AQ1`), added additive AI conversation/message/usage Prisma tables (`AQ4`), and scaffolded the stateless `ai-service/` FastAPI + Python 3.13 Vercel service with secret/bearer auth, `.env` template, and Pydantic request/state/UI/plan schemas (`AQ5`).
+**AI decisions / fixes:**
+- Updated `quiz.constants.ts`, `quiz.schema.ts`, `quiz.lifecycle.service.ts`, and Postman (`Add Variable Option Questions (2-12 options)`) for `OPTIONS_MIN = 2`, `OPTIONS_MAX = 12`, `MULTI_MIN_OPTIONS = 3`, `1 <= correct <= options - 1`.
+- Added `AiConversation`, `AiMessage`, `AiUsageEvent` models and `AiMessageRole`/`AiConversationStatus` enums (`20261226172346_ai_quiz_agent_tables`).
+- Created `ai-service/` (`pyproject.toml`, `uv.lock`, `.python-version` = `3.13`, `vercel.json`, `.env`, `.env.example`, `app/{config,security,main}.py`, `app/schemas/{api,state,plan,ui}.py`, `scripts/verify_aq5.py`).
+**Files:** `workflows/ai/{AI_QUIZ_AGENT_SPEC,quiz_service,BULK_IMPORT_SPEC}.md`, `backend/prisma/{schema.prisma,migrations/20261226172346_ai_quiz_agent_tables/*}`, `backend/src/modules/quiz/{quiz.constants,quiz.schema,quiz.lifecycle.service}.ts`, `backend/tests/postman/postman_collection.json`, `ai-service/**`, `backend/CLAUDE.md`.
+**Follow-ups:** Complete Python rules/API client (`AQ6`), LLM (`AQ7`), LangGraph flows (`AQ8–AQ11`), Node `/api/ai/*` module (`AQ12`), then pause before frontend UI (`AQ2`, `AQ3`, `AQ13`).
 
 ### 2026-12-15 — Branded Quiz QR Code Generator (`GET /api/quizzes/:id/qr`) & Frontend Share/Download UI
 

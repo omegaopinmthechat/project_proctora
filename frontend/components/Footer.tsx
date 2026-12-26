@@ -6,8 +6,9 @@ import { usePathname } from "next/navigation";
 export default function Footer() {
   const pathname = usePathname();
   const isExamSurface = /^\/(attempts|exam)\/[^/]+$/.test(pathname ?? "");
+  const isAiChatPage = Boolean(pathname?.startsWith("/dashboard/ai"));
 
-  if (isExamSurface) {
+  if (isExamSurface || isAiChatPage) {
     return null;
   }
 

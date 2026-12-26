@@ -51,16 +51,16 @@ const GUIDE_META: Record<
   },
   questions: {
     recommendedText:
-      "One question per row. Columns: `type` (optional), `prompt`, `option_a`–`option_d`, `correct` (e.g. `B`, or `A,C` for multiple), `points` (optional, default 1). Delete the example rows.",
+      "One question per row (2–12 options). Columns: `type` (optional), `prompt`, `option_a`–`option_l` (`option_a` & `option_b` required; blanks only after the last option), `correct` (`A`–`L`, e.g. `B` or `A,C`), `points` (optional, default 1).",
     csvFilename: "questions-template.csv",
     sheetName: "Questions",
     rules: [
       "Accepted files: .csv (UTF-8), .xlsx, .xls (up to 5 MB, max 500 question rows).",
-      "CSV must be UTF-8 (in Excel: Save As → CSV UTF-8). Quote cells containing commas (e.g. \"A,C\").",
-      "Workbook mode reads sheet 'Questions'; single-sheet workbooks use the first sheet.",
-      "Imported questions are appended in file order after existing questions as unsaved items.",
+      "Options support 2–12 columns (option_a–option_l); files with only option_a–option_d still import seamlessly.",
+      "Blank option cells are allowed only after the last used option on a row (no gaps).",
+      "Single-choice needs 1 correct letter; multi-choice needs at least 3 options and 1 to (options - 1) correct letters.",
     ],
-    exampleRows: TEMPLATE_DATA.questions.slice(0, 3),
+    exampleRows: TEMPLATE_DATA.questions.slice(0, 3).map((r) => [...r.slice(0, 6), r[r.length - 2], r[r.length - 1]]),
   },
   coding: {
     recommendedText:

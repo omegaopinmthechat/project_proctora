@@ -715,6 +715,26 @@
           }
         },
         {
+          "name": "Add Variable Option Questions (2-12 options)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": {{quizRevision}},\n  \"questions\": [\n    {\n      \"type\": \"single_choice\",\n      \"prompt\": \"HTTP status for Created?\",\n      \"points\": 1,\n      \"options\": [\n        { \"text\": \"201\", \"isCorrect\": true },\n        { \"text\": \"404\", \"isCorrect\": false }\n      ]\n    },\n    {\n      \"type\": \"multi_choice\",\n      \"prompt\": \"Select valid HTTP methods\",\n      \"points\": 2,\n      \"options\": [\n        { \"text\": \"GET\", \"isCorrect\": true },\n        { \"text\": \"POST\", \"isCorrect\": true },\n        { \"text\": \"FETCH_ALL\", \"isCorrect\": false }\n      ]\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "questions"]
+            },
+            "description": "Verifies variable option counts (2-12): single_choice requires 2-12 options (1 correct); multi_choice requires >= 3 options and 1 <= correct <= options - 1."
+          }
+        },
+        {
           "name": "Update Question",
           "request": {
             "method": "PATCH",
@@ -1531,6 +1551,90 @@
               "raw": "{{baseUrl}}/api/coding/jobs/{{jobId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "coding", "jobs", "{{jobId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Quiz Agent",
+      "item": [
+        {
+          "name": "POST AI Chat Turn",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"turnId\": \"11111111-1111-4111-8111-111111111111\",\n  \"message\": \"Create a quiz called OS Midterm timed 30 minutes\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/chat",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "chat"]
+            }
+          }
+        },
+        {
+          "name": "GET AI Conversations",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/conversations?page=1&pageSize=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "conversations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET AI Conversation Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/conversations/{{conversationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "conversations", "{{conversationId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE AI Conversation",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/conversations/{{conversationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "conversations", "{{conversationId}}"]
+            }
+          }
+        },
+        {
+          "name": "GET AI Usage Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/usage",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "usage"]
             }
           }
         }

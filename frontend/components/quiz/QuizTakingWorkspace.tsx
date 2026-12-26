@@ -61,7 +61,7 @@ interface QuizTakingWorkspaceProps {
   onSubmitExam: () => void;
 }
 
-const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
 
 function formatMmSs(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));

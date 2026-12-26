@@ -2,15 +2,15 @@ import { generateIdempotencyKey } from "../api";
 import type { QuestionType } from "../types";
 import {
   type BuilderQuestionInput,
-  MULTI_MAX_CORRECT,
-  MULTI_MIN_CORRECT,
-  OPTIONS_PER_QUESTION,
+  MULTI_MIN_OPTIONS,
+  OPTIONS_MIN,
   SINGLE_CORRECT_COUNT,
   validateQuestions,
 } from "../quizValidation";
 import {
   IMPORT_MAX_QUESTION_ROWS,
   QUESTION_KNOWN_COLUMNS,
+  QUESTION_OPTION_COLUMNS,
   QUESTION_REQUIRED_COLUMNS,
 } from "./constants";
 import {
@@ -25,7 +25,20 @@ import type {
   RoutedSheet,
 } from "./types";
 
-const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
+const OPTION_LETTERS = [
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+  "F",
+  "G",
+  "H",
+  "I",
+  "J",
+  "K",
+  "L",
+] as const;
 type OptionLetter = (typeof OPTION_LETTERS)[number];
 
 function parseCorrectLetters(
@@ -33,7 +46,7 @@ function parseCorrectLetters(
 ): { ok: true; indices: Set<number> } | { ok: false; message: string } {
   const collapsed = collapseWhitespace(raw).toUpperCase();
   if (!collapsed) {
-    return { ok: false, message: "correct must select at least one option letter (A–D)." };
+    return { ok: false, message: "correct must select at least one option letter (A–L)." };
   }
 
   const parts = collapsed
@@ -42,7 +55,7 @@ function parseCorrectLetters(
     .filter(Boolean);
 
   if (parts.length === 0) {
-    return { ok: false, message: "correct must select at least one option letter (A–D)." };
+    return { ok: false, message: "correct must select at least one option letter (A–L)." };
   }
 
   const indices = new Set<number>();
@@ -51,7 +64,7 @@ function parseCorrectLetters(
     if (idx === -1) {
       return {
         ok: false,
-        message: `Invalid correct value "${part}". Use letters A–D separated by commas (e.g. A or A,C).`,
+        message: `Invalid correct value "${part}". Use letters A–L separated by commas (e.g. A or A,C).`,
       };
     }
     if (indices.has(idx)) {
@@ -69,10 +82,11 @@ function parseCorrectLetters(
 function mapFieldIdToColumn(fieldId: string): string {
   if (fieldId.endsWith("-prompt")) return "prompt";
   if (fieldId.endsWith("-points")) return "points";
-  if (fieldId.endsWith("-opt-0")) return "option_a";
-  if (fieldId.endsWith("-opt-1")) return "option_b";
-  if (fieldId.endsWith("-opt-2")) return "option_c";
-  if (fieldId.endsWith("-opt-3")) return "option_d";
+  const optMatch = /-opt-(\d+)$/.exec(fieldId);
+  if (optMatch) {
+    const idx = Number(optMatch[1]);
+    return QUESTION_OPTION_COLUMNS[idx] ?? "correct";
+  }
   return "correct";
 }
 
@@ -188,17 +202,34 @@ export function parseQuestionImport(
 
   for (const row of dataRows) {
     const prompt = getCell(row.cells, "prompt");
-    const optTexts = [
-      getCell(row.cells, "option_a"),
-      getCell(row.cells, "option_b"),
-      getCell(row.cells, "option_c"),
-      getCell(row.cells, "option_d"),
-    ];
+    const rawOptionValues = QUESTION_OPTION_COLUMNS.map((col) => getCell(row.cells, col));
     const rawCorrect = getCell(row.cells, "correct");
     const rawType = getCell(row.cells, "type").toLowerCase();
     const rawPoints = getCell(row.cells, "points");
 
     let rowHasError = false;
+
+    // 0. Variable options (2–12): blanks only allowed after the last used option (no gaps).
+    let lastNonEmptyIdx = -1;
+    for (let i = rawOptionValues.length - 1; i >= 0; i--) {
+      if (rawOptionValues[i] !== "") {
+        lastNonEmptyIdx = i;
+        break;
+      }
+    }
+    const usedOptionCount = Math.max(OPTIONS_MIN, lastNonEmptyIdx + 1);
+    const optTexts = rawOptionValues.slice(0, usedOptionCount);
+    for (let i = 0; i < usedOptionCount; i++) {
+      if (optTexts[i] === "") {
+        errors.push({
+          sheet,
+          row: row.rowNumber,
+          column: QUESTION_OPTION_COLUMNS[i],
+          message: `${QUESTION_OPTION_COLUMNS[i]} cannot be blank (blanks are only allowed after the last used option).`,
+        });
+        rowHasError = true;
+      }
+    }
 
     // 1. Points validation (§6.1)
     let pointsStr = "1";
@@ -217,7 +248,7 @@ export function parseQuestionImport(
       }
     }
 
-    // 2. Correct letters parsing (P4)
+    // 2. Correct letters parsing (P4 / A–L)
     const correctResult = parseCorrectLetters(rawCorrect);
     let correctIndices = new Set<number>();
     if (!correctResult.ok) {
@@ -231,15 +262,31 @@ export function parseQuestionImport(
       rowHasError = true;
     } else {
       correctIndices = correctResult.indices;
+      for (const idx of correctIndices) {
+        if (idx >= usedOptionCount) {
+          errors.push({
+            sheet,
+            row: row.rowNumber,
+            column: "correct",
+            value: rawCorrect,
+            message: `Correct letter '${OPTION_LETTERS[idx]}' exceeds the ${usedOptionCount} option(s) present on this row.`,
+          });
+          rowHasError = true;
+        }
+      }
     }
 
-    // 3. Question type inference & agreement (§6.2 rules 2–3)
+    // 3. Question type inference & consistency (§4.5: multi needs >= 3 options and 1..N-1 correct)
     let questionType: QuestionType = "single_choice";
     if (!rawType) {
-      if (correctResult.ok) {
+      if (correctResult.ok && !rowHasError) {
         if (correctIndices.size === SINGLE_CORRECT_COUNT) {
           questionType = "single_choice";
-        } else if (correctIndices.size >= 2 && correctIndices.size <= MULTI_MAX_CORRECT) {
+        } else if (
+          usedOptionCount >= MULTI_MIN_OPTIONS &&
+          correctIndices.size >= 2 &&
+          correctIndices.size < usedOptionCount
+        ) {
           questionType = "multi_choice";
         } else {
           errors.push({
@@ -247,7 +294,7 @@ export function parseQuestionImport(
             row: row.rowNumber,
             column: "correct",
             value: rawCorrect,
-            message: "correct must select 1–3 options (or exactly 1 for single_choice).",
+            message: `Multi-choice requires at least ${MULTI_MIN_OPTIONS} options and 1 to ${Math.max(1, usedOptionCount - 1)} correct answers.`,
           });
           rowHasError = true;
         }
@@ -267,19 +314,26 @@ export function parseQuestionImport(
             message: `single_choice requires exactly ${SINGLE_CORRECT_COUNT} correct option.`,
           });
           rowHasError = true;
-        } else if (
-          questionType === "multi_choice" &&
-          (correctIndices.size < MULTI_MIN_CORRECT ||
-            correctIndices.size > MULTI_MAX_CORRECT)
-        ) {
-          errors.push({
-            sheet,
-            row: row.rowNumber,
-            column: "correct",
-            value: rawCorrect,
-            message: `multi_choice requires ${MULTI_MIN_CORRECT}–${MULTI_MAX_CORRECT} correct options.`,
-          });
-          rowHasError = true;
+        } else if (questionType === "multi_choice") {
+          if (usedOptionCount < MULTI_MIN_OPTIONS) {
+            errors.push({
+              sheet,
+              row: row.rowNumber,
+              column: "type",
+              value: rawType,
+              message: `multi_choice requires at least ${MULTI_MIN_OPTIONS} options.`,
+            });
+            rowHasError = true;
+          } else if (correctIndices.size < 1 || correctIndices.size >= usedOptionCount) {
+            errors.push({
+              sheet,
+              row: row.rowNumber,
+              column: "correct",
+              value: rawCorrect,
+              message: `multi_choice requires 1 to ${Math.max(1, usedOptionCount - 1)} correct options.`,
+            });
+            rowHasError = true;
+          }
         }
       }
     } else {
@@ -299,8 +353,8 @@ export function parseQuestionImport(
       type: questionType,
       prompt,
       points: pointsStr,
-      options: Array.from({ length: OPTIONS_PER_QUESTION }, (_, i) => ({
-        text: optTexts[i] ?? "",
+      options: optTexts.map((text, i) => ({
+        text,
         isCorrect: correctIndices.has(i),
       })),
     };

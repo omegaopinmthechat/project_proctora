@@ -3,10 +3,10 @@ import { isValidDomainEntry, normalizeDomainEntry } from "./access.js";
 import {
   DURATION_MIN_SECONDS,
   DURATION_MAX_SECONDS,
-  MIN_OPTIONS_PER_QUESTION,
-  MAX_OPTIONS_PER_QUESTION,
+  OPTIONS_MIN,
+  OPTIONS_MAX,
+  MULTI_MIN_OPTIONS,
   SINGLE_CORRECT_COUNT,
-  MULTI_MIN_CORRECT,
   PAGE_DEFAULT,
   PAGE_MAX,
 } from "./quiz.constants.js";
@@ -30,11 +30,8 @@ export function validateQuestionSemantics(q: {
   type: "single_choice" | "multi_choice";
   options: Array<{ text: string; isCorrect: boolean }>;
 }): string | null {
-  if (
-    q.options.length < MIN_OPTIONS_PER_QUESTION ||
-    q.options.length > MAX_OPTIONS_PER_QUESTION
-  ) {
-    return `Question must have between ${MIN_OPTIONS_PER_QUESTION} and ${MAX_OPTIONS_PER_QUESTION} options`;
+  if (q.options.length < OPTIONS_MIN || q.options.length > OPTIONS_MAX) {
+    return `Question must have between ${OPTIONS_MIN} and ${OPTIONS_MAX} options`;
   }
 
   const normalized = q.options.map((o) => o.text.trim().toLowerCase());
@@ -49,11 +46,13 @@ export function validateQuestionSemantics(q: {
   if (q.type === "single_choice" && correctCount !== SINGLE_CORRECT_COUNT) {
     return `single_choice requires exactly ${SINGLE_CORRECT_COUNT} correct option`;
   }
-  if (
-    q.type === "multi_choice" &&
-    (correctCount < MULTI_MIN_CORRECT || correctCount > q.options.length)
-  ) {
-    return `multi_choice requires at least ${MULTI_MIN_CORRECT} correct option`;
+  if (q.type === "multi_choice") {
+    if (q.options.length < MULTI_MIN_OPTIONS) {
+      return `multi_choice requires at least ${MULTI_MIN_OPTIONS} options`;
+    }
+    if (correctCount < 1 || correctCount > q.options.length - 1) {
+      return `multi_choice requires between 1 and ${q.options.length - 1} correct options`;
+    }
   }
 
   return null;
@@ -63,10 +62,7 @@ export const QuestionSchema = z
   .object({
     type: z.enum(["single_choice", "multi_choice"]),
     prompt: z.string().trim().min(1),
-    options: z
-      .array(OptionSchema)
-      .min(MIN_OPTIONS_PER_QUESTION)
-      .max(MAX_OPTIONS_PER_QUESTION),
+    options: z.array(OptionSchema).min(OPTIONS_MIN).max(OPTIONS_MAX),
     points: z.number().int().positive().default(1),
   })
   .strict()
@@ -234,8 +230,8 @@ export const PatchQuestionBodySchema = z
     type: z.enum(["single_choice", "multi_choice"]).optional(),
     options: z
       .array(OptionSchema)
-      .min(MIN_OPTIONS_PER_QUESTION)
-      .max(MAX_OPTIONS_PER_QUESTION)
+      .min(OPTIONS_MIN)
+      .max(OPTIONS_MAX)
       .optional(),
     points: z.number().int().positive().optional(),
   })
@@ -248,10 +244,10 @@ export const PatchQuestionBodySchema = z
       }
     } else if (val.options) {
       const correctCount = val.options.filter((o) => o.isCorrect).length;
-      if (correctCount < MULTI_MIN_CORRECT) {
+      if (correctCount < 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Question requires at least ${MULTI_MIN_CORRECT} correct option`,
+          message: "Question requires at least 1 correct option",
         });
       }
       const texts = val.options.map((o) => o.text.trim().toLowerCase());

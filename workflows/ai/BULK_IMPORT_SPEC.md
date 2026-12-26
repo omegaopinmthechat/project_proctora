@@ -230,11 +230,14 @@ Shown in the Access step (create and edit), separately for emails and domains: c
 
 Row 1 is a **required header**. Header matching: lowercase, trim, spaces and hyphens → `_`. Order is free.
 
+*(Amended: variable 2–12 options `option_a`…`option_l` and `correct` letters A–L; A–D-only files remain valid — see [`AI_QUIZ_AGENT_SPEC.md`](AI_QUIZ_AGENT_SPEC.md) §4.5 / A2.)*
+
 | Column | Required | Rule |
 |---|---|---|
 | `prompt` | yes | non-empty |
-| `option_a`, `option_b`, `option_c`, `option_d` | yes | each non-empty; the four must be unique (case-insensitive, after normalization) |
-| `correct` | yes | letters A–D per ⟦P4⟧ |
+| `option_a`, `option_b` | yes | non-empty |
+| `option_c` … `option_l` | no | optional trailing options up to 12; blanks allowed only **after** the last used option (no gaps); all used options must be unique (case-insensitive, after normalization) |
+| `correct` | yes | letters A–L within the question's option count per ⟦P4⟧ |
 | `type` | no | blank → inferred (I19); else `single_choice` or `multi_choice` (case-insensitive) |
 | `points` | no | blank → `1`; else a positive integer (`^\d+$`, > 0) |
 
@@ -245,9 +248,9 @@ Row 1 is a **required header**. Header matching: lowercase, trim, spaces and hyp
 ### 6.2 Row rules
 
 1. Empty rows skipped; otherwise parse every field per §6.1 and §4.5.
-2. `correct` → set of letters. **Inference** (type blank): exactly 1 → `single_choice`; 2 or 3 → `multi_choice`; 0 or 4 → error "correct must select 1–3 options (or exactly 1 for single_choice)".
-3. If `type` is given it must agree with the count: `single_choice` ⇒ exactly 1; `multi_choice` ⇒ the builder's allowed range (O5: `MULTI_MIN_CORRECT`–`MULTI_MAX_CORRECT`, taken from the builder's existing constants, **not** redefined). Disagreement → error.
-4. Build the candidate `{ type, prompt, options: [{text, isCorrect} × 4 in A→D order], points }` and run the builder's **existing question validator** on it; any message it returns becomes an `ImportError` for that row.
+2. `correct` → set of letters (A–L within used option count). **Inference** (type blank): `1` correct → `single_choice`; `>= 2` correct (requires `options >= 3` and `correct <= options - 1`) → `multi_choice`; `0` or `correct == options.length` → error.
+3. If `type` is given it must agree with the count: `single_choice` ⇒ exactly `1`; `multi_choice` ⇒ `options >= 3` and `1 ≤ correct ≤ options − 1`. Disagreement → error.
+4. Build the candidate `{ type, prompt, options: [{text, isCorrect} × 2..12 in A→L order], points }` and run the builder's **existing question validator** on it; any message it returns becomes an `ImportError` for that row.
 5. Rows ≤ `IMPORT_MAX_QUESTION_ROWS`.
 6. **Duplicate prompts (I22):** compare lowercase, whitespace-collapsed prompts, within the file **and** against the builder's current questions. Duplicates produce an `ImportWarning` listing the rows; they do **not** block.
 7. Any error → whole file rejected (I21).
@@ -258,7 +261,7 @@ On Confirm, the parsed questions are **appended** to the builder's question list
 
 ### 6.4 Preview
 
-Totals (questions, single vs multi, total points), warnings, and a scrollable table of **every** parsed row (up to the cap): `#`, type, prompt, options A–D with the correct ones marked, points. **Confirm is disabled whenever there are errors.**
+Totals (questions, single vs multi, total points), warnings, and a scrollable table of **every** parsed row (up to the cap): `#`, type, prompt, options A–L (all present options) with the correct ones marked, points. **Confirm is disabled whenever there are errors.** *(Templates regenerated for `option_a`…`option_l`; A–D-only files unchanged — A2.)*
 
 ---
 
