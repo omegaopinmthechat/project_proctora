@@ -50,6 +50,8 @@ def route_intent(
         return "respond"
     plan = state.get("plan") or {}
     intent = str(plan.get("intent", "off_topic"))
+    if intent == "off_topic" and state.get("pending_questions"):
+        return "create_flow"
     if intent in _CANNED_INTENTS:
         return "respond_canned"
     if intent in _CREATE_INTENTS:

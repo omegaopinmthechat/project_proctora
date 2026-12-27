@@ -202,7 +202,7 @@ export class AiService {
           limits: {
             maxMessageChars: env.AI_MAX_MESSAGE_CHARS,
             maxQuestionsPerTurn: 10,
-            maxLlmCalls: 3,
+            maxLlmCalls: 4,
             turnTokenCap: env.AI_TURN_TOKEN_CAP,
           },
           serverNow: new Date().toISOString(),

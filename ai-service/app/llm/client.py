@@ -10,12 +10,14 @@ from app.config import Settings
 from app.llm.budgets import assert_can_call_llm, assert_within_budget_after_call
 from app.llm.prompts import (
     build_complete_options_messages,
+    build_lookup_answers_messages,
     build_summarize_results_messages,
     build_understand_messages,
 )
 from app.llm.usage import extract_usage_from_message, merge_usage
 from app.schemas.plan import (
     CompleteOptionsOutput,
+    LookupAnswersOutput,
     SummarizeResultsOutput,
     TurnPlan,
 )
@@ -60,18 +62,24 @@ class GeminiLlmClient:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
+    def _budget_with_thinking(self, base_tokens: int, high_tokens: int) -> int:
+        """Reserve enough output budget for Gemini thinking + JSON tokens."""
+        if self._settings.gemini_thinking_level in ("medium", "high"):
+            return max(base_tokens, high_tokens)
+        return base_tokens
+
     def _build_runnable(
         self,
         schema: type[SchemaT],
         max_output_tokens: int,
-        model_name: str,
+        model_name: str | None = None,
     ) -> Any:
         api_key = self._settings.resolved_google_api_key()
         if not api_key:
             raise ModelCallError("GOOGLE_API_KEY is not configured in ai-service environment.")
         # No temperature/top_p/top_k passed (AI_QUIZ_AGENT_SPEC.md section 6.3).
         model = init_chat_model(
-            model=model_name,
+            model=model_name or self._settings.gemini_model,
             model_provider="google_genai",
             thinking_level=self._settings.gemini_thinking_level,
             max_output_tokens=max_output_tokens,
@@ -128,7 +136,9 @@ class GeminiLlmClient:
                     continue
                 if _is_rate_limit_exception(exc):
                     logger.warning("llm rate_limited call=%s model=%s", call_name, model_name)
-                    raise ModelRateLimitedError("Gemini model is temporarily rate-limited.") from exc
+                    raise ModelRateLimitedError(
+                        "Gemini model is temporarily rate-limited."
+                    ) from exc
                 logger.warning(
                     "llm error call=%s model=%s type=%s",
                     call_name,
@@ -193,7 +203,7 @@ class GeminiLlmClient:
         return await self._invoke_structured(
             schema=TurnPlan,
             messages=messages,
-            max_output_tokens=1024,
+            max_output_tokens=self._budget_with_thinking(4096, 8192),
             usage=usage,
             max_calls=max_calls,
             token_cap=token_cap,
@@ -210,9 +220,9 @@ class GeminiLlmClient:
     ) -> tuple[CompleteOptionsOutput, dict[str, int]]:
         messages = build_complete_options_messages(items)
         total_need = sum(int(i.get("need", 0)) for i in items)
-        # Structured JSON plus high-level thinking needs room beyond the distractor text.
-        # A 3-option request previously received only 248 tokens and could be truncated.
-        budget = min(2048, max(1024, total_need * 96 + 384))
+        # Gemini counts thinking tokens inside max_output_tokens; leave ample headroom.
+        base_budget = min(4096, max(1536, total_need * 128 + 512))
+        budget = min(8192, self._budget_with_thinking(base_budget, max(base_budget, 4096)))
         return await self._invoke_structured(
             schema=CompleteOptionsOutput,
             messages=messages,
@@ -235,9 +245,29 @@ class GeminiLlmClient:
         return await self._invoke_structured(
             schema=SummarizeResultsOutput,
             messages=messages,
-            max_output_tokens=320,
+            max_output_tokens=self._budget_with_thinking(1024, 2048),
             usage=usage,
             max_calls=max_calls,
             token_cap=token_cap,
             call_name="summarize_results",
+        )
+
+    async def lookup_answers(
+        self,
+        *,
+        items: list[dict[str, Any]],
+        usage: dict[str, Any],
+        max_calls: int,
+        token_cap: int,
+    ) -> tuple[LookupAnswersOutput, dict[str, int]]:
+        messages = build_lookup_answers_messages(items)
+        budget = min(4096, self._budget_with_thinking(1024, 4096))
+        return await self._invoke_structured(
+            schema=LookupAnswersOutput,
+            messages=messages,
+            max_output_tokens=budget,
+            usage=usage,
+            max_calls=max_calls,
+            token_cap=token_cap,
+            call_name="lookup_answers",
         )

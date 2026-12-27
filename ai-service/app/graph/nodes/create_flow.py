@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import random
+import re
 from typing import Any
 
 from app.llm.budgets import TurnBudgetExceededError
@@ -25,7 +27,24 @@ from app.schemas.state import (
     QuestionDraft,
     QuizDraft,
 )
+from app.search import search_web
 from app.templates import replies
+
+_WEB_LOOKUP_RE = re.compile(
+    r"\b(?:"
+    r"find\s+(?:it\s+)?(?:from\s+|on\s+|using\s+)?(?:the\s+)?(?:internet|web|online|google)"
+    r"|search\s+(?:it\s+)?(?:on\s+|from\s+)?(?:the\s+)?(?:internet|web|online|google)"
+    r"|look\s+(?:it|them|this|that|the\s+answers?)\s+up(?:\s+online)?"
+    r"|find\s+(?:the\s+)?(?:correct\s+)?(?:ans(?:wer)?s?|options?)"
+    r"|google\s+(?:it|that|them|this|for\s+me)"
+    r"|check\s+(?:the\s+)?(?:internet|web|online)"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_web_lookup_request(text: str) -> bool:
+    return bool(text and _WEB_LOOKUP_RE.search(text))
 
 _LETTER_TO_IDX = {chr(ord("a") + i): i for i in range(12)}
 
@@ -178,6 +197,8 @@ def _extract_candidate(q_in: QuestionInput) -> dict[str, Any]:
         "options": [o["text"] for o in opts],
         "correct": sorted(correct_idxs),
         "correct_known": q_in.correct_known and len(correct_idxs) > 0,
+        "find_correct": q_in.find_correct,
+        "ai_indices": [],
         "type": q_type,
         "total_options": q_in.total_options,
         "points": q_in.points,
@@ -191,11 +212,13 @@ def _place_options_seeded(
     *,
     turn_id: str,
     q_index: int,
+    ai_base_indices: set[int] | None = None,
 ) -> tuple[list[OptionDraft], list[int]]:
     rng = random.Random(f"{turn_id}:{q_index}")
     correct_set = set(examiner_correct)
+    ai_set = ai_base_indices or set()
     combined: list[tuple[OptionDraft, bool]] = [
-        (OptionDraft(text=t, ai=False), idx in correct_set)
+        (OptionDraft(text=t, ai=(idx in ai_set)), idx in correct_set)
         for idx, t in enumerate(examiner_texts)
     ]
     for ai_text in ai_texts:
@@ -468,12 +491,110 @@ def _apply_edits(draft: QuizDraft, edits: list[DraftEdit]) -> tuple[QuizDraft, s
     return updated, None
 
 
+async def _resolve_web_lookup_answers(
+    *,
+    working: list[dict[str, Any]],
+    llm_client: GeminiLlmClient,
+    usage: dict[str, Any],
+    max_calls: int,
+    token_cap: int,
+    web_search_enabled: bool,
+    web_search_timeout_ms: int,
+    tavily_api_key: str | None,
+) -> tuple[dict[str, Any], dict[str, str] | None]:
+    targets = [
+        w
+        for w in working
+        if w.get("find_correct") and (not w.get("correct_known") or not w["correct"])
+    ]
+    if not targets:
+        return usage, None
+
+    for w in targets:
+        w["find_correct"] = False
+
+    if not web_search_enabled:
+        return usage, None
+
+    search_lists = await asyncio.gather(
+        *(
+            search_web(
+                w["prompt"],
+                timeout_ms=web_search_timeout_ms,
+                tavily_api_key=tavily_api_key,
+            )
+            for w in targets
+        )
+    )
+
+    lookup_items: list[dict[str, Any]] = []
+    idx_map: dict[int, dict[str, Any]] = {}
+    for idx, (w, results) in enumerate(zip(targets, search_lists, strict=True), start=1):
+        if not results:
+            continue
+        idx_map[idx] = w
+        lookup_items.append(
+            {
+                "q": idx,
+                "prompt": w["prompt"],
+                "options": w["options"],
+                "search_results": results,
+            }
+        )
+
+    if not lookup_items:
+        return usage, None
+
+    try:
+        out, updated_usage = await llm_client.lookup_answers(
+            items=lookup_items,
+            usage=usage,
+            max_calls=max_calls,
+            token_cap=token_cap,
+        )
+    except ModelRateLimitedError as exc:
+        return usage, {"code": "MODEL_RATE_LIMITED", "message": str(exc)}
+    except ModelCallError as exc:
+        return usage, {"code": "MODEL_ERROR", "message": str(exc)}
+    except TurnBudgetExceededError as exc:
+        return usage, {"code": "TURN_TOKEN_CAP", "message": exc.message}
+
+    for item in out.items:
+        target_item = idx_map.get(item.q)
+        if target_item is None or not item.found or not item.correct_answer:
+            continue
+        clean_ans = normalize_whitespace(item.correct_answer)
+        if not clean_ans or len(clean_ans) > OPTION_MAX_CHARS:
+            continue
+        norm_ans = clean_ans.lower()
+        existing_idx = next(
+            (i for i, txt in enumerate(target_item["options"]) if txt.lower() == norm_ans),
+            None,
+        )
+        if existing_idx is None:
+            existing_idx = len(target_item["options"])
+            target_item["options"].append(clean_ans)
+            ai_indices = list(target_item.get("ai_indices") or [])
+            ai_indices.append(existing_idx)
+            target_item["ai_indices"] = ai_indices
+        if existing_idx not in target_item["correct"]:
+            target_item["correct"].append(existing_idx)
+        target_item["correct_known"] = True
+        if len(target_item["correct"]) == 1 and target_item.get("type") is None:
+            target_item["type"] = "single_choice"
+
+    return updated_usage, None
+
+
 def make_create_flow_node(
     *,
     llm_client: GeminiLlmClient,
     max_calls: int,
     max_questions: int,
     token_cap: int,
+    web_search_enabled: bool = True,
+    web_search_timeout_ms: int = 8000,
+    tavily_api_key: str | None = None,
     **_: Any,
 ) -> Any:
     async def create_flow(state: AgentState) -> dict[str, Any]:
@@ -490,7 +611,10 @@ def make_create_flow_node(
             has_existing = (mode in ("create", "edit")) and (
                 bool(draft.title) or bool(draft.questions) or bool(pending_qs)
             )
-            if has_existing and not plan.settings:
+            if has_existing and not plan.settings and plan.questions and not draft.questions:
+                # Continuing draft setup with the initial batch of questions.
+                pass
+            elif has_existing and not plan.settings:
                 pending = Pending(
                     id=f"discard:{turn_id}",
                     kind="discard_draft",
@@ -501,13 +625,19 @@ def make_create_flow_node(
                     "reply": replies.CONFIRM_DISCARD,
                     "ui": [replies.confirm_block(pending.summary, pending.id)],
                 }
-            draft = QuizDraft()
-            mode = "create"
-            pending_qs = []
-            if plan.settings:
-                draft, err_msg = _apply_settings_patch(draft, plan.settings)
-                if err_msg:
-                    return {"mode": mode, "draft": draft.model_dump(), "reply": err_msg, "ui": []}
+            else:
+                draft = QuizDraft()
+                mode = "create"
+                pending_qs = []
+                if plan.settings:
+                    draft, err_msg = _apply_settings_patch(draft, plan.settings)
+                    if err_msg:
+                        return {
+                            "mode": mode,
+                            "draft": draft.model_dump(),
+                            "reply": err_msg,
+                            "ui": [],
+                        }
             if plan.questions:
                 # Fall through into question ingestion below!
                 pass
@@ -599,7 +729,7 @@ def make_create_flow_node(
                 correct_set = set(q.correct)
                 ai_count = 0
                 for o_idx, opt in enumerate(q.options):
-                    if opt.ai:
+                    if opt.ai and o_idx not in correct_set:
                         ai_count += 1
                     else:
                         if o_idx in correct_set:
@@ -647,13 +777,57 @@ def make_create_flow_node(
             return res
 
         # 5. Question ingestion + resolving pending_questions clarifications
-        if plan.intent in ("give_questions", "create_quiz"):
+        user_msg_clean = normalize_whitespace(str(state.get("user_message") or ""))
+        wants_web_lookup = _is_web_lookup_request(user_msg_clean)
+        single_pending_need_correct = (
+            len(pending_qs) == 1
+            and (
+                pending_qs[0].get("reason") == "need_correct"
+                or not pending_qs[0].get("correct_known")
+            )
+            and bool(user_msg_clean)
+        )
+        pending_lookup_request = (
+            bool(pending_qs)
+            and wants_web_lookup
+            and any(
+                p.get("reason") == "need_correct" or not p.get("correct_known")
+                for p in pending_qs
+            )
+        )
+        can_consume_direct_correct = (
+            single_pending_need_correct
+            and not wants_web_lookup
+            and plan.settings is None
+            and not plan.edits
+            and not plan.summarize
+            and plan.multi_confirm is None
+            and not plan.questions
+            and plan.intent in ("give_questions", "create_quiz", "off_topic")
+        )
+        if (
+            plan.intent in ("give_questions", "create_quiz")
+            or can_consume_direct_correct
+            or pending_lookup_request
+        ):
+            # A bare numeric answer (e.g. "4") to "which option is correct?" can be
+            # misread by the LLM as question_totals; do not treat it as total_options
+            # when only need_correct is pending and options/total weren't mentioned.
+            ignore_totals_for_direct_correct = (
+                single_pending_need_correct
+                and not plan.questions
+                and plan.question_totals is not None
+                and pending_qs[0].get("reason") == "need_correct"
+                and not re.search(r"\b(?:total|options?)\b", user_msg_clean, flags=re.IGNORECASE)
+            )
             has_pending_answers = bool(
                 pending_qs
                 and (
-                    plan.question_totals is not None
+                    (plan.question_totals is not None and not ignore_totals_for_direct_correct)
                     or plan.multi_confirm is not None
                     or plan.questions
+                    or can_consume_direct_correct
+                    or pending_lookup_request
                 )
             )
             if not plan.questions and not has_pending_answers:
@@ -663,7 +837,12 @@ def make_create_flow_node(
             for p in pending_qs:
                 working.append(dict(p))
 
-            if plan.question_totals:
+            if pending_lookup_request:
+                for w in working:
+                    if w.get("reason") == "need_correct" or not w.get("correct_known"):
+                        w["find_correct"] = True
+
+            if plan.question_totals and not ignore_totals_for_direct_correct:
                 tot_by_q = {qt.q: qt.total for qt in plan.question_totals}
                 for i, w in enumerate(working):
                     if (i + 1) in tot_by_q:
@@ -676,8 +855,63 @@ def make_create_flow_node(
                     if len(w.get("correct", [])) > 1 and w.get("type") is None:
                         w["type"] = "multi_choice" if plan.multi_confirm else "single_choice"
 
+            if can_consume_direct_correct and working:
+                target_direct = working[0]
+                direct_matched = False
+                if target_direct["options"]:
+                    # Try option letter(s) or existing option text match
+                    tokens = [t.strip() for t in re.split(r"[,;\n]+", user_msg_clean) if t.strip()]
+                    if tokens and all(_letter_index(tok) is not None for tok in tokens):
+                        for tok in tokens:
+                            li = _letter_index(tok)
+                            if (
+                                li is not None
+                                and 0 <= li < len(target_direct["options"])
+                                and li not in target_direct["correct"]
+                            ):
+                                target_direct["correct"].append(li)
+                                direct_matched = True
+                    if not direct_matched:
+                        lower_user = user_msg_clean.lower()
+                        for o_idx, o_txt in enumerate(target_direct["options"]):
+                            if (
+                                o_txt.lower() == lower_user
+                                and o_idx not in target_direct["correct"]
+                            ):
+                                target_direct["correct"].append(o_idx)
+                                direct_matched = True
+                        if not direct_matched and len(tokens) > 1:
+                            for tok in tokens:
+                                tok_low = tok.lower()
+                                for o_idx, o_txt in enumerate(target_direct["options"]):
+                                    if (
+                                        o_txt.lower() == tok_low
+                                        and o_idx not in target_direct["correct"]
+                                    ):
+                                        target_direct["correct"].append(o_idx)
+                                        direct_matched = True
+                if not direct_matched:
+                    lower_opts = {o.lower(): i for i, o in enumerate(target_direct["options"])}
+                    if user_msg_clean.lower() in lower_opts:
+                        idx = lower_opts[user_msg_clean.lower()]
+                    else:
+                        idx = len(target_direct["options"])
+                        target_direct["options"].append(user_msg_clean)
+                    if idx not in target_direct["correct"]:
+                        target_direct["correct"].append(idx)
+                if target_direct["correct"]:
+                    target_direct["correct_known"] = True
+                    if len(target_direct["correct"]) == 1 and target_direct.get("type") is None:
+                        target_direct["type"] = "single_choice"
+
             batch_notice = ""
             incoming = list(plan.questions or [])
+            # If the user only sent a follow-up lookup instruction (e.g. "find it from
+            # the internet") with no new question text, ignore echoed recent questions.
+            if pending_lookup_request and not re.search(
+                r"[?:=]|\b\d+\s*[.)]", user_msg_clean
+            ):
+                incoming = []
             if len(incoming) > max_questions:
                 incoming = incoming[:max_questions]
                 batch_notice = (
@@ -704,17 +938,73 @@ def make_create_flow_node(
                 if (
                     target_w is None
                     and len(working) == 1
-                    and not c_prompt_low
                     and not working[0].get("correct_known")
+                    and (
+                        not c_prompt_low
+                        or (
+                            len(incoming) == 1
+                            and not q_in.correct_texts
+                            and not q_in.correct_letters
+                            and not q_in.options
+                            and q_in.total_options is None
+                        )
+                    )
                 ):
                     target_w = working[0]
 
                 if target_w is not None:
-                    for ct in q_in.correct_texts:
-                        norm_c = normalize_whitespace(ct).lower()
-                        for o_idx, o_txt in enumerate(target_w["options"]):
-                            if o_txt.lower() == norm_c and o_idx not in target_w["correct"]:
-                                target_w["correct"].append(o_idx)
+                    if q_in.find_correct:
+                        target_w["find_correct"] = True
+                    # Merge any newly supplied options first
+                    for o_obj in q_in.options:
+                        o_text = normalize_whitespace(o_obj.text)
+                        if not o_text:
+                            continue
+                        norm_o = o_text.lower()
+                        existing_idx = next(
+                            (
+                                idx
+                                for idx, existing in enumerate(target_w["options"])
+                                if existing.lower() == norm_o
+                            ),
+                            None,
+                        )
+                        if existing_idx is None:
+                            existing_idx = len(target_w["options"])
+                            target_w["options"].append(o_text)
+                        if o_obj.is_correct and existing_idx not in target_w["correct"]:
+                            target_w["correct"].append(existing_idx)
+
+                    correct_texts_to_apply = list(q_in.correct_texts)
+                    if (
+                        not correct_texts_to_apply
+                        and not q_in.correct_letters
+                        and not q_in.options
+                        and c_prompt_low
+                        and target_w["prompt"].lower() != c_prompt_low
+                    ):
+                        # LLM placed the scalar answer into `prompt` during clarification.
+                        correct_texts_to_apply.append(c_in["prompt"])
+
+                    for ct in correct_texts_to_apply:
+                        clean_c = normalize_whitespace(ct)
+                        if not clean_c:
+                            continue
+                        norm_c = clean_c.lower()
+                        found_idx = next(
+                            (
+                                o_idx
+                                for o_idx, o_txt in enumerate(target_w["options"])
+                                if o_txt.lower() == norm_c
+                            ),
+                            None,
+                        )
+                        if found_idx is None:
+                            found_idx = len(target_w["options"])
+                            target_w["options"].append(clean_c)
+                        if found_idx not in target_w["correct"]:
+                            target_w["correct"].append(found_idx)
+
                     for letter in q_in.correct_letters:
                         li = _letter_index(letter)
                         if (
@@ -723,13 +1013,6 @@ def make_create_flow_node(
                             and li not in target_w["correct"]
                         ):
                             target_w["correct"].append(li)
-                    for o_idx, o_obj in enumerate(q_in.options):
-                        if (
-                            o_obj.is_correct
-                            and o_idx < len(target_w["options"])
-                            and o_idx not in target_w["correct"]
-                        ):
-                            target_w["correct"].append(o_idx)
                     if target_w["correct"]:
                         target_w["correct_known"] = True
                         if len(target_w["correct"]) == 1 and target_w.get("type") is None:
@@ -739,7 +1022,27 @@ def make_create_flow_node(
                     if q_in.type is not None:
                         target_w["type"] = q_in.type
                     continue
+                if (
+                    pending_qs
+                    and c_prompt_low
+                    and any(q.prompt.lower() == c_prompt_low for q in draft.questions)
+                    and c_prompt_low[:20] not in user_msg_clean.lower()
+                ):
+                    continue
                 working.append(c_in)
+
+            usage, lookup_err = await _resolve_web_lookup_answers(
+                working=working,
+                llm_client=llm_client,
+                usage=usage,
+                max_calls=max_calls,
+                token_cap=token_cap,
+                web_search_enabled=web_search_enabled,
+                web_search_timeout_ms=web_search_timeout_ms,
+                tavily_api_key=tavily_api_key,
+            )
+            if lookup_err is not None:
+                return {"usage": usage, "error": lookup_err}
 
             # Classify unresolved vs ready-for-options
             need_correct: list[int] = []
@@ -811,6 +1114,7 @@ def make_create_flow_node(
                     ai_texts,
                     turn_id=turn_id,
                     q_index=start_q_idx + idx,
+                    ai_base_indices=set(cand.get("ai_indices") or []),
                 )
                 draft.questions.append(
                     QuestionDraft(
@@ -880,6 +1184,8 @@ def make_create_flow_node(
             res["usage"] = usage
             return res
 
+        if plan.intent == "off_topic":
+            return {"reply": replies.OFF_TOPIC, "ui": []}
         return {"reply": replies.HELP, "ui": replies.greeting_blocks()}
 
     return create_flow

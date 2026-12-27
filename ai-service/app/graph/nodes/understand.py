@@ -15,8 +15,8 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
 
     title_match = re.search(
         r"\btitle\s*(?:(?:should|will)\s+be\s+|is\s+|:\s*)?(.+?)"
-        r"(?=\s*,?\s*(?:and\s+)?(?:fully\s+proctored|proctoring|timed\b|untimed\b|"
-        r"proctored\b|questions?\s+(?:are|:)|q(?:uestion)?\s*1\b|"
+        r"(?=\s*,?\s*(?:with\s+(?:the\s+)?)?(?:and\s+)?(?:fully\s+proctored|proctoring|timed\b|untimed\b|"
+        r"proctored\b|qu[ei]*stions?\s*(?:are|:)|q(?:uestion)?\s*1\b|"
         r"first\s+question\b|\d+\s*[.)]))",
         message,
         flags=re.IGNORECASE,
@@ -54,29 +54,48 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
         flags=re.IGNORECASE,
     )
     if proctoring_requested:
-        settings.update(
-            {
-                "proctoring_enabled": True,
-                "check_multi_screen": True,
-                "check_virtual_machine": True,
-                "require_new_tab": True,
-                "console_lockdown": True,
-            }
-        )
-        if re.search(
-            r"(?:dual|duel|double|multi(?:ple)?)[ -]?screen.{0,50}"
-            r"(?:turned?\s+)?(?:off|disabled|false)|"
-            r"(?:turn|set|keep).{0,40}(?:dual|duel|double|multi(?:ple)?)[ -]?screen.{0,30}"
-            r"(?:off|disabled|false)",
-            message,
-            flags=re.IGNORECASE,
+        for key in (
+            "proctoring_enabled",
+            "check_multi_screen",
+            "check_virtual_machine",
+            "require_new_tab",
+            "console_lockdown",
         ):
-            settings["check_multi_screen"] = False
+            if settings.get(key) is None:
+                settings[key] = True
+
+        excl_patterns: list[tuple[str, str]] = [
+            (
+                "check_multi_screen",
+                r"(?:dual|duel|double|multi(?:ple)?)[ -]?screen",
+            ),
+            (
+                "check_virtual_machine",
+                r"(?:vm|virtual[ -]?machine)",
+            ),
+            (
+                "require_new_tab",
+                r"(?:new[ -]?tab(?:\s+requirement)?)",
+            ),
+            (
+                "console_lockdown",
+                r"(?:console(?:\s+lockdown)?)",
+            ),
+        ]
+        for key, noun in excl_patterns:
+            if re.search(
+                rf"(?:except|without|skip|exclude|excluding|no|disable)\b[^.!?\n]{{0,30}}{noun}"
+                rf"|{noun}[^.!?\n]{{0,35}}(?:turned?\s+)?(?:off|disabled|false)"
+                rf"|(?:turn|set|keep)[^.!?\n]{{0,30}}{noun}[^.!?\n]{{0,25}}(?:off|disabled|false)",
+                message,
+                flags=re.IGNORECASE,
+            ):
+                settings[key] = False
 
     questions = plan.questions
     if not questions:
         extra_options_match = re.search(
-            r"\b(\d+)\s+other\s+wrong\s+options?\b",
+            r"\b(\d+)\s+(?:other\s+)?wrong\s+(?:options?|ans(?:wers?)?)\b",
             message,
             flags=re.IGNORECASE,
         )
@@ -84,7 +103,7 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
 
         numbered_questions: list[QuestionInput] = []
         questions_section = re.search(
-            r"\bquestions?\s+(?:are|:)\s*(.+)$",
+            r"\bqu[ei]*stions?\s*(?:are|:)\s*(.+)$",
             message,
             flags=re.IGNORECASE | re.DOTALL,
         )
@@ -108,6 +127,38 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
                     flags=re.IGNORECASE,
                 )
                 if not qa_match:
+                    lookup_match = re.match(
+                        r"(?P<prompt>.+?)\s*[:,-]?\s*(?:find|search|look\s*up|google)\b"
+                        r"(?P<rest>.*)$",
+                        body,
+                        flags=re.IGNORECASE,
+                    )
+                    if lookup_match:
+                        prompt = (
+                            lookup_match.group("prompt")
+                            .strip()
+                            .strip(" ,.;:")
+                            .replace(r"\*", "*")
+                        )
+                        wrong_m = re.search(
+                            r"\b(\d+)\s+(?:other\s+)?wrong\s+(?:options?|ans(?:wers?)?)\b",
+                            lookup_match.group("rest"),
+                            flags=re.IGNORECASE,
+                        )
+                        wrong_n = int(wrong_m.group(1)) if wrong_m else extra_options
+                        if prompt:
+                            numbered_questions.append(
+                                QuestionInput(
+                                    prompt=prompt,
+                                    correct_texts=[],
+                                    correct_known=False,
+                                    find_correct=True,
+                                    type="single_choice",
+                                    total_options=(wrong_n + 1)
+                                    if wrong_n is not None and 1 <= wrong_n <= 11
+                                    else None,
+                                )
+                            )
                     continue
                 prompt = (
                     qa_match.group("prompt")

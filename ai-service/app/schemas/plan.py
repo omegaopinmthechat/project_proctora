@@ -66,6 +66,7 @@ class QuestionInput(BaseModel):
     correct_texts: list[str] = Field(default_factory=list)
     correct_letters: list[str] = Field(default_factory=list)
     correct_known: bool = True
+    find_correct: bool = False
     type: Literal["single_choice", "multi_choice"] | None = None
     total_options: int | None = None
     points: int | None = None
@@ -145,3 +146,17 @@ class SummarizeResultsOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str
+
+
+class LookupAnswerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    q: int
+    found: bool
+    correct_answer: str | None = None
+
+
+class LookupAnswersOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[LookupAnswerItem]

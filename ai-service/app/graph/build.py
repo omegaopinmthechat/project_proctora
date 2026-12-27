@@ -53,6 +53,9 @@ def build_agent_graph(
             max_questions=max_questions,
             token_cap=token_cap,
             server_now=server_now,
+            web_search_enabled=settings.web_search_enabled,
+            web_search_timeout_ms=settings.web_search_timeout_ms,
+            tavily_api_key=settings.tavily_api_key,
         ),
     )
     builder.add_node(

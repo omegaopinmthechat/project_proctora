@@ -17,10 +17,9 @@ UNDERSTAND_SYSTEM_PROMPT = (
     "- The user may ask you to write missing WRONG answer options. This is allowed: "
     "keep supplied question/correct answer verbatim, set total_options to the requested "
     "total, and let the option completion step invent only the missing distractors.\n"
-    "- Interpret counts carefully: 'the other 3 options', '3 more options', or "
+    "- Interpret counts carefully: 'the other 3 options', '3 more options', '3 wrong answers', or "
     "'rest of the 3 options' means 3 additional wrong options, so total_options is "
-    "the number of supplied options plus 3. For one correct answer and no other options, "
-    "'rest of the 3 options' means total_options=4.\n"
+    "the number of supplied options plus 3 (or 4 when 1 correct answer is supplied/found).\n"
     "- Example: 'The question is 2*2, the correct option is 4, and make the other 3' "
     "means intent=give_questions and questions=[{prompt:'2*2', correct_texts:['4'], "
     "correct_known:true, type:'single_choice', total_options:4}]. Do not ask for the "
@@ -46,7 +45,13 @@ UNDERSTAND_SYSTEM_PROMPT = (
     "'new tab' to require_new_tab; 'lockdown browser', 'browser lockdown', or "
     "'lock down browser' to console_lockdown.\n"
     "- Unstated fields -> null. Never invent timed or duration.\n"
-    "- Never guess correct answers; set correct_known=false if options lack an answer.\n"
+    "- Never guess correct answers; set correct_known=false if options lack an answer. "
+    "If the user explicitly asks you to find/search/look up the answer (e.g. 'find the "
+    "correct ans', 'search online'), STILL extract the question(s) with correct_known=false, "
+    "find_correct=true, and total_options=1+wrong_count if wrong count given.\n"
+    "- Treat recent messages strictly as context; never copy unanswered questions from "
+    "recent when the current msg didn't send them (e.g. replying 'find it from the internet' "
+    "to pending questions should have intent=give_questions and questions=null).\n"
     "- For duration strings convert to duration_seconds (timed=true); 'untimed' -> timed=false.\n"
     "- If the user later states a duration such as 'yes 30 min for the quiz', set "
     "timed=true and duration_seconds=1800 even if a previous turn selected untimed or "
@@ -65,6 +70,16 @@ COMPLETE_OPTIONS_SYSTEM_PROMPT = (
     "- Unique; never equal to or containing the correct text; never partially correct.\n"
     "- Never use 'All of the above', 'None of the above', or 'Both ...'.\n"
     "- Option text <= 300 chars; no explanations or numbering prefixes."
+)
+
+LOOKUP_ANSWERS_SYSTEM_PROMPT = (
+    "Extract the exact factual correct MCQ answer strictly from the provided web snippets.\n"
+    "Rules per item:\n"
+    "- Set found=true and give a short, direct correct_answer (<= 300 chars, no explanation) "
+    "ONLY if the snippets clearly state the answer.\n"
+    "- If existing_options are provided, correct_answer MUST match one existing option "
+    "text verbatim.\n"
+    "- If snippets do not clearly confirm the answer, set found=false and correct_answer=null."
 )
 
 SUMMARIZE_RESULTS_SYSTEM_PROMPT = (
@@ -87,7 +102,8 @@ def build_understand_messages(
     history_lines = []
     for msg in last_two:
         role = str(msg.get("role", "user"))
-        text = str(msg.get("content", ""))[:220].replace("\n", " ")
+        raw_text = msg.get("content") if msg.get("content") is not None else msg.get("text", "")
+        text = str(raw_text)[:450].replace("\n", " ")
         history_lines.append(f"{role}: {text}")
     history_str = " | ".join(history_lines) if history_lines else "none"
     context_line = (
@@ -112,6 +128,24 @@ def build_complete_options_messages(items: list[dict[str, Any]]) -> list[tuple[s
         )
     return [
         ("system", COMPLETE_OPTIONS_SYSTEM_PROMPT),
+        ("human", "\n".join(lines)),
+    ]
+
+
+def build_lookup_answers_messages(items: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    lines: list[str] = []
+    for item in items:
+        snippets = " | ".join(
+            f"{r.get('title', '')}: {r.get('snippet', '')}".strip(": ")
+            for r in item.get("search_results", [])
+        )
+        lines.append(
+            f"q={item['q']} prompt={item['prompt']!r} "
+            f"existing_options={item.get('options', [])!r} "
+            f"web_snippets={snippets!r}"
+        )
+    return [
+        ("system", LOOKUP_ANSWERS_SYSTEM_PROMPT),
         ("human", "\n".join(lines)),
     ]
 

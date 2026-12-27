@@ -23,16 +23,19 @@ class Settings(BaseSettings):
         alias="GEMINI_FALLBACK_MODEL",
     )
     gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = Field(
-        "high",
+        "low",
         alias="GEMINI_THINKING_LEVEL",
     )
     ai_rate_limit_enabled: bool = Field(True, alias="AI_RATE_LIMIT_ENABLED")
     google_api_key: str | None = Field(default=None, alias="GOOGLE_API_KEY")
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
 
-    max_llm_calls_per_turn: int = Field(3, alias="MAX_LLM_CALLS_PER_TURN", ge=1, le=10)
+    max_llm_calls_per_turn: int = Field(4, alias="MAX_LLM_CALLS_PER_TURN", ge=1, le=10)
     max_questions_per_turn: int = Field(10, alias="MAX_QUESTIONS_PER_TURN", ge=1, le=30)
     recent_messages_kept: int = Field(6, alias="RECENT_MESSAGES_KEPT", ge=1, le=20)
+    web_search_enabled: bool = Field(True, alias="WEB_SEARCH_ENABLED")
+    web_search_timeout_ms: int = Field(8000, alias="WEB_SEARCH_TIMEOUT_MS", gt=0)
+    tavily_api_key: str | None = Field(default=None, alias="TAVILY_API_KEY")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(
         "INFO",
         alias="LOG_LEVEL",

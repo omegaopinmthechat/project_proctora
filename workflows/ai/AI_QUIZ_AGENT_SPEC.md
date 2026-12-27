@@ -11,8 +11,9 @@
 > and to *write missing answer options*, and creates/edits/publishes quizzes **only by calling the
 > existing Node backend API with the examiner's own token**. The Node backend gains an `ai` module
 > (chat proxy, conversation storage, usage limits). A chat page is added to the frontend. The platform
-> also changes to allow **2–12 options per MCQ** (§4.5). **No web crawling, no direct database access
-> from Python, no WebSockets.** **Not in scope:** §10.
+> also changes to allow **2–12 options per MCQ** (§4.5). **Explicit factual answer lookup via web
+> search** (`app/search/web.py`) is permitted when requested by the examiner; **no general web crawling,
+> no direct database access from Python, no WebSockets.** **Not in scope:** §10.
 
 ---
 
@@ -53,8 +54,7 @@
    - **The LLM never produces IDs, URLs, endpoints, tokens or API payloads.** IDs come only from API responses.
    - **The agent never rewrites the examiner's text.** Question prompts and examiner-supplied options are
      copied verbatim (whitespace normalisation only).
-   - **The agent never chooses a correct answer.** It may only write *wrong* options, and every AI-written
-     option is flagged `ai: true` and highlighted in the preview (D10).
+   - **The agent never guesses a correct answer.** When an examiner omits which option is correct without asking the agent to look it up, the agent asks. When the examiner explicitly asks the agent to find/look up the factual answer, Python performs a web search and Gemini grounds the concise answer (`ai: true`), highlighted in the preview alongside any AI-written wrong options (D10).
    - **The agent never invents a timing.** `timed` and the duration come from the examiner (§5.2).
    - The examiner's **access token is forwarded per request, held only in memory for that request, and
      never stored, logged, or written to the conversation state.**
@@ -106,7 +106,7 @@
 | D5 (Q4) | **Strictly on topic:** the agent answers **only** about building and managing quizzes on Proctora (and how to use these features). Anything else (weather, general knowledge, chit-chat beyond a greeting) gets a short fixed refusal. |
 | D6 (Q5) | Question types: **single-choice and multi-choice**. When the examiner marks more than one correct option, **the agent asks** whether it is multi-choice. |
 | D7 (Q6) | The agent can **create new quizzes and edit existing ones**. |
-| D8 (Q7) | In this version the **examiner supplies the questions and the correct option(s)**; the agent writes only the **remaining wrong options**. It does **not** write questions from a topic or from notes (later). |
+| D8 (Q7) | By default the **examiner supplies the questions and the correct option(s)** and the agent writes only the **remaining wrong options**. If the examiner explicitly asks the agent to find/look up a factual answer, the agent may retrieve it via web search (`ai: true`). It does **not** invent whole quizzes from a topic or notes. |
 | D9 (Q8) | Options per question: **any number from 2 up to about 12** (the maximum is confirmed in P2). This changes the platform (§4.5). |
 | D10 (Q9, Q10) | The agent asks, **per question**, how many options the examiner wants to write themselves; **pasting many questions at once is supported**; **AI-written options are highlighted in the preview**; the agent **never picks the correct answer itself** unless the examiner asks. |
 | D11 (Q11) | Besides the **title** and the **explicit timing choice**, the agent asks nothing else up front; it then **offers** the optional extras. |
@@ -125,7 +125,7 @@
 | D24 (Q24) | **Minimal logging** (no content). |
 | D25 (Q25) | Off-topic requests are **refused**. |
 | D26 (Q26) | On an API failure the agent **retries once, then tells the examiner** (rules in §5.6). |
-| D27 (Q27) | Out of scope: coding questions, notes upload, student-facing AI, web search, direct DB/web access (full list §10). |
+| D27 (Q27) | Out of scope: coding questions, notes upload, student-facing AI, general web crawling, direct DB access (full list §10; explicit answer-lookup web search added per user request). |
 | D28 (Q28) | **No tests.** The user tests manually (checklist §13). |
 
 ### 2.2 Amendments to other documents (AQ0 applies them, each with a pointer "see AI_QUIZ_AGENT_SPEC.md")
@@ -688,7 +688,7 @@ Each: **Goal · Depends on · Blocked by · Deliverables · Acceptance · Status
 
 ## 10. Out of scope and known limitations
 
-**Out of scope (do not build; ⟦P15⟧):** coding questions; writing questions from a topic or notes; uploads of any kind; student-facing AI; web search or crawling; direct DB access from Python; WebSockets and streaming; voice; languages other than English; changing quiz sections, coding settings or `per_section` timing (the agent reads such quizzes but refuses those edits and says so); advanced analytics; automated tests.
+**Out of scope (do not build; ⟦P15⟧):** coding questions; writing questions from a topic or notes; uploads of any kind; student-facing AI; general web crawling; direct DB access from Python; WebSockets and streaming; voice; languages other than English; changing quiz sections, coding settings or `per_section` timing (the agent reads such quizzes but refuses those edits and says so); advanced analytics; automated tests.
 
 **Known limitations (do not "solve" silently):**
 1. **Wrong or ambiguous options.** The model can write wrong options that are accidentally correct, ambiguous or too easy. AI options are highlighted and the examiner must review; nothing is saved without confirmation.
