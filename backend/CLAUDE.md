@@ -105,8 +105,10 @@ backend/
 │  │  │                             enforcement.{constants,rules,schema}, proctor.{constants,schema}, proctorRules
 │  │  └─ coding/                  ← coding.{routes,controller,service,repository,schema,constants,errors},
 │  │                                runner.client.ts (X-Runner-Secret HTTP client to runner/)
-│  │  └─ ai/                      ← ai.{routes,controller,service,repository,schema,constants,errors,client} (proxy to ai-service/)
-│  ├─ routes/index.ts             ← /api aggregator (/auth & /internal before visitorMiddleware)
+│  │  ├─ ai/                      ← ai.{routes,controller,service,repository,schema,constants,errors,client} (proxy to ai-service/)
+│  │  ├─ services/                ← services.{routes,service,repository,constants,middleware} (DB-backed service down status + 503 guard)
+│  │  └─ admin/                   ← admin.{routes,controller,service,repository,schema,constants,middleware} (email/password + 1st-login OTP admin API)
+│  ├─ routes/index.ts             ← /api aggregator (/auth, /admin, /services & /internal before visitorMiddleware)
 │  ├─ types/http.d.ts             ← Express Request augmentation (req.visitor, req.user with sid)
 │  └─ generated/prisma/           ← generated client (gitignored; `prisma generate`)
 └─ tests/
@@ -130,8 +132,14 @@ frontend/ (related coding modules)
 
 frontend/
 ├─ lib/aiApi.ts                    ← AI chat API types/client, time-greeting helper, sidebar conversation sync event
+├─ lib/serviceStatus.ts            ← Public `/api/services/status` client & `ServiceKey` union
+├─ components/ui/{ServiceDownView,ServiceGate}.tsx ← Stitch service-down maintenance screens & route gates
 ├─ components/ai/AiUiBlocks.tsx    ← Editorial UI renderers (quiz_preview w/ AI badges, confirm, quick_replies, quiz_list, link)
 └─ app/dashboard/ai/page.tsx       ← Quillix AI assistant page (empty greeting state, docked composer, usage indicator)
+
+admin-frontend/                    ← standalone Next.js 16 Admin Console (port 3001; completely separate from `frontend/`)
+├─ lib/adminApi.ts                 ← `/api/admin/*` client + sessionStorage token management (no Google auth)
+└─ app/page.tsx                    ← Email+password sign-in, 1st-login OTP password setup, service switches & admin team manager
 
 ai-service/                        ← stateless Python FastAPI + LangGraph + Gemini AI Quiz Agent (Vercel project; `AI_QUIZ_AGENT_SPEC.md`)
 ├─ .env / .env.example             ← `GOOGLE_API_KEY`, `AI_SERVICE_SECRET`, `NODE_API_URL`, Gemini & graph limits
@@ -168,6 +176,7 @@ and [`07-consent.md`](.claude/rules/07-consent.md).
 - **`ProctorEvent` & `AttemptGrant`** — deduplicated (`[attemptId, clientEventId]`) proctoring events (`type`, `detail?`, `counted`, `clientOccurredAt?`, `createdAt`) and creator per-user `extraAttempts` grants (`[quizId, userId]`).
 - **`IdempotencyKey` & `RateLimitBucket`** — persistent idempotency responses and Postgres-backed fixed-window rate-limit counters.
 - **`AiConversation`, `AiMessage` & `AiUsageEvent`** — AI quiz-builder chat state snapshots (`state` JSON <= 64 KB, optimistic `version`, 30-day retention), turn-deduplicated messages (`[conversationId, turnId, role]`), and token usage ledger (`inputTokens`, `outputTokens`, `thinkingTokens`, `totalTokens`, `llmCalls`, `model`).
+- **`Admin` & `ServiceStatus`** — standalone administrator accounts (first row seeded `onlyaboutcoc@gmail.com` with `mustResetPassword = true`, email/password + email OTP reset only) and DB-backed service availability switches (`dashboard`, `my_quizzes`, `browse_quizzes`, `my_attempts`, `quillix`).
 
 Enums: `ConsentStatus { granted, denied }`, `ConsentScope { device, account }`, `OAuthProvider { email, google }`, `QuizStatus`, `QuestionType`, `Difficulty`, `ResultDisplay`, `AttemptStatus`, `ProctorEventType` (includes `multi_screen_detected`, `devtools_detected`), `ProctorMode`, `TerminationReason` (`proctor_violation_limit`, `terminated_from_other_device`), `DeviceClass` (`desktop`, `mobile_tablet`), `VmVerdict` (`clear`, `weak`, `unknown`), `SectionMode`, `SectionOrder`, `TimingMode`, `CodeLanguage` (`python`, `java`, `cpp`), `CodeJobKind`, `CodeJobStatus`, `AiMessageRole` (`user`, `assistant`), `AiConversationStatus` (`active`, `archived`).
 
@@ -230,6 +239,13 @@ conventions in [`15-api-conventions.md`](.claude/rules/15-api-conventions.md).
 | `GET` | `/api/ai/conversations/:id` | **requireAuth** (owner) | — | `{ id, title, messages }` |
 | `DELETE` | `/api/ai/conversations/:id` | **requireAuth** (owner) | — | `{ deleted: true }` |
 | `GET` | `/api/ai/usage` | **requireAuth** | — | `{ quota, used, remaining, resetsAt, approxQuestionsLeft }` |
+| `GET` | `/api/services/status` | none | — | `{ services, downMap }` (DB-backed service availability flags) |
+| `POST` | `/api/admin/auth/login` | none (rate limited) | `{ email, password? }` | `{ status: "password_reset_required" }` (1st login sends email OTP) or `{ status: "authenticated", accessToken, admin }` |
+| `POST` | `/api/admin/auth/request-reset` | none (rate limited) | `{ email }` | sends 6-digit email OTP |
+| `POST` | `/api/admin/auth/reset-password` | none (rate limited) | `{ email, code, newPassword, confirmPassword }` | sets password & clears `mustResetPassword` |
+| `GET` | `/api/admin/auth/me` | **requireAdminAuth** | — | `{ admin }` |
+| `GET` / `POST` | `/api/admin/admins` | **requireAdminAuth** | `{ email }` on POST | list admins / add admin (`mustResetPassword = true`) |
+| `GET` / `PATCH` | `/api/admin/services*` | **requireAdminAuth** | `{ isDown, reason? }` on PATCH `/:key` | list or toggle service availability (`dashboard`, `my_quizzes`, `browse_quizzes`, `my_attempts`, `quillix`) |
 
 **Runner-internal endpoints (`runner/`, never called by browser):** `GET /health` (open), `GET /ready` (`X-Runner-Secret`), `POST /jobs` (`X-Runner-Secret`, returns `202 { runnerJobId }`), `GET /jobs/:runnerJobId` (`X-Runner-Secret`, `JOB_NOT_FOUND` 404 after TTL).
 
@@ -333,6 +349,17 @@ pnpm start               # node dist/server.js
    five non-negotiable rules in [`09-security.md`](.claude/rules/09-security.md).
 7. **Postman Collection:** The Postman collection (`postman_collection.json`) is maintained in the `tests/postman/` directory and must be kept up to date there.
 ---
+
+### 2026-12-27 — Standalone Admin Portal (`admin-frontend/`), Service Down Enforcement & First-Login OTP Flow
+
+**Type:** feature
+**What & why:** Added DB-backed service availability switches (`ServiceStatus` for `dashboard`, `my_quizzes`, `browse_quizzes`, `my_attempts`, `quillix`), standalone `Admin` accounts seeded with `onlyaboutcoc@gmail.com` (first-login email OTP password setup, email/password-only auth with zero Google OAuth, admin-only adding of new admins), `requireServiceUp` (`503 SERVICE_DOWN`) backend enforcement across routes, Stitch maintenance gates (`ServiceDownView` + `ServiceGate`) across `frontend/`, and a completely separate `admin-frontend/` Next.js app on port `3001`.
+**AI decisions / fixes:**
+- Kept administrator authentication completely isolated (`Admin` Prisma table + `proctora-admin` / `proctora-admin-web` JWT claims checked against `Admin`, rejecting regular user tokens and vice versa).
+- Seeded `'onlyaboutcoc@gmail.com'` (`mustResetPassword = true`) and all 5 `ServiceStatus` rows directly in migration `20261227053019_admin_and_service_status` plus idempotent repository upserts.
+- Wired `requireServiceUp(...)` onto creator quiz routes (`my_quizzes`), public quiz discovery (`browse_quizzes`), attempt routes (`my_attempts`), and AI routes (`quillix`), and wrapped all 5 corresponding Next.js route groups with `ServiceGate` + animated SVG mascot `ServiceDownView`.
+**Files:** `backend/prisma/{schema.prisma,migrations/20261227053019_admin_and_service_status/*}`, `backend/src/types/http.d.ts`, `backend/src/routes/index.ts`, `backend/src/modules/{admin,services}/**`, `backend/src/modules/{ai/ai,attempts/attempt,quiz/quiz}.routes.ts`, `backend/tests/postman/postman_collection.json`, `frontend/lib/serviceStatus.ts`, `frontend/components/ui/{ServiceDownView,ServiceGate}.tsx`, `frontend/app/{dashboard,dashboard/quizzes/**,dashboard/attempts,dashboard/ai,quizzes}/page.tsx`, `admin-frontend/**`, `backend/CLAUDE.md`.
+**Follow-ups:** Run `cd admin-frontend; pnpm dev` (port `3001`) alongside `backend/` (`:5000`), sign in with `onlyaboutcoc@gmail.com` (leave password blank on 1st login to receive OTP), set password, and test service switches.
 
 ### 2026-12-26 — AQ2, AQ3, AQ13: Frontend variable options (2–12), bulk import & Quillix AI Chat UI (`AI_QUIZ_AGENT_SPEC.md`)
 

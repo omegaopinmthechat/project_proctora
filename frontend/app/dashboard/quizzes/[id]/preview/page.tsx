@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import RequireAuth from "../../../../../components/ui/RequireAuth";
+import ServiceGate from "../../../../../components/ui/ServiceGate";
 import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import {
@@ -16,6 +17,14 @@ import { quizCreatorApi } from "../../../../../lib/quizApi";
 import type { QuizDetail } from "../../../../../lib/types";
 
 export default function PreviewQuizPage() {
+  return (
+    <ServiceGate service="my_quizzes">
+      <PreviewQuizContent />
+    </ServiceGate>
+  );
+}
+
+function PreviewQuizContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const quizId = params.id;

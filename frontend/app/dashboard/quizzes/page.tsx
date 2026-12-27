@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
+import ServiceGate from "../../../components/ui/ServiceGate";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
 import QuizQrModal, {
@@ -40,6 +41,14 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function CreatorQuizzesDashboardPage() {
+  return (
+    <ServiceGate service="my_quizzes">
+      <CreatorQuizzesDashboardContent />
+    </ServiceGate>
+  );
+}
+
+function CreatorQuizzesDashboardContent() {
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [meta, setMeta] = useState<PageMeta>({ page: 1, pageSize: 20, total: 0 });
   const [page, setPage] = useState(1);

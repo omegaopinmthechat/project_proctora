@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../../../components/ui/RequireAuth";
+import ServiceGate from "../../../../../components/ui/ServiceGate";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import ConfirmDialog from "../../../../../components/ui/ConfirmDialog";
 import { EmptyState, ErrorState } from "../../../../../components/ui/StateViews";
@@ -44,6 +45,14 @@ const FLAG_BADGES: Record<AttemptFlag, { label: string; className: string }> = {
 };
 
 export default function CreatorQuizResultsPage() {
+  return (
+    <ServiceGate service="my_quizzes">
+      <CreatorQuizResultsContent />
+    </ServiceGate>
+  );
+}
+
+function CreatorQuizResultsContent() {
   const params = useParams<{ id: string }>();
   const quizId = params.id;
 

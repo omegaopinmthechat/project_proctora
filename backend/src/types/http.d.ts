@@ -31,6 +31,15 @@ declare global {
        * the visitor cookie — the id always comes from the server-side JWT payload.
        */
       user?: Express.User;
+
+      /**
+       * The authenticated administrator, set ONLY by `requireAdminAuth` for the
+       * standalone admin portal (/api/admin/*). Never shares tokens with `user`.
+       */
+      admin?: {
+        id: string;
+        email: string;
+      };
     }
   }
 }

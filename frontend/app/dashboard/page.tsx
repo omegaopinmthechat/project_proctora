@@ -9,8 +9,17 @@ import { authApi, notificationApi, quizTakerApi } from "../../lib/quizApi";
 import { parseQuizJoinInput } from "../../lib/joinQuiz";
 import type { AuthUser } from "../../lib/types";
 import { ErrorState, SessionSkeleton } from "../../components/ui/StateViews";
+import ServiceGate from "../../components/ui/ServiceGate";
 
 export default function DashboardPage() {
+  return (
+    <ServiceGate service="dashboard">
+      <DashboardPageContent />
+    </ServiceGate>
+  );
+}
+
+function DashboardPageContent() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);

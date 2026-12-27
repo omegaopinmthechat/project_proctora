@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../components/ui/RequireAuth";
+import ServiceGate from "../../components/ui/ServiceGate";
 import DoodleBackground from "../../components/ui/DoodleBackground";
 import { EmptyState, ErrorState } from "../../components/ui/StateViews";
 import {
@@ -203,18 +204,20 @@ function PublicQuizzesContent() {
 
 export default function PublicQuizzesPage() {
   return (
-    <RequireAuth>
-      <Suspense
-        fallback={
-          <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
-            <div className="max-w-5xl mx-auto">
-              <EducatorReviewSkeleton showKpis={false} rowCount={4} />
-            </div>
-          </DoodleBackground>
-        }
-      >
-        <PublicQuizzesContent />
-      </Suspense>
-    </RequireAuth>
+    <ServiceGate service="browse_quizzes">
+      <RequireAuth>
+        <Suspense
+          fallback={
+            <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
+              <div className="max-w-5xl mx-auto">
+                <EducatorReviewSkeleton showKpis={false} rowCount={4} />
+              </div>
+            </DoodleBackground>
+          }
+        >
+          <PublicQuizzesContent />
+        </Suspense>
+      </RequireAuth>
+    </ServiceGate>
   );
 }

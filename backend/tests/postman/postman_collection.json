@@ -1639,6 +1639,124 @@
           }
         }
       ]
+    },
+    {
+      "name": "Service Status & Admin Portal",
+      "item": [
+        {
+          "name": "GET Public Services Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/services/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "services", "status"]
+            }
+          }
+        },
+        {
+          "name": "POST Admin Login (Email/Password or 1st-Login OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"onlyaboutcoc@gmail.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "POST Admin Reset Password (Email OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"onlyaboutcoc@gmail.com\",\n  \"code\": \"123456\",\n  \"newPassword\": \"StrongAdminPass123!\",\n  \"confirmPassword\": \"StrongAdminPass123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/auth/reset-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "auth", "reset-password"]
+            }
+          }
+        },
+        {
+          "name": "GET Admin Services",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "services"]
+            }
+          }
+        },
+        {
+          "name": "PATCH Admin Toggle Service Down/Up",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isDown\": true,\n  \"reason\": \"Scheduled maintenance\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/services/quillix",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "services", "quillix"]
+            }
+          }
+        },
+        {
+          "name": "GET Admin List",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/admins",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "admins"]
+            }
+          }
+        },
+        {
+          "name": "POST Add Admin (Admin Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"second.admin@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/admins",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "admins"]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [

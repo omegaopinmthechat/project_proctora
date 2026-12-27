@@ -1,6 +1,7 @@
 import { Router, type RequestParamHandler } from "express";
 import { z } from "zod";
 import { requireAuth } from "../../middleware/auth.middleware.js";
+import { requireServiceUp } from "../services/services.middleware.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import {
   RATE_LIMIT_AUTOSAVE,
@@ -52,6 +53,7 @@ attemptRouter.param("cqId", validateUuidParam);
 
 // All attempt routes require authentication
 attemptRouter.use(requireAuth);
+attemptRouter.use(requireServiceUp("my_attempts"));
 
 // GET /api/attempts — list user's attempts
 attemptRouter.get("/", listUserAttemptsHandler);

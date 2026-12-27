@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../components/ui/RequireAuth";
+import ServiceGate from "../../../components/ui/ServiceGate";
 import DoodleBackground from "../../../components/ui/DoodleBackground";
 import { EmptyState, ErrorState } from "../../../components/ui/StateViews";
 import { CardsListSkeleton } from "../../../components/ui/PageSkeletons";
@@ -11,6 +12,14 @@ import { quizTakerApi } from "../../../lib/quizApi";
 import type { AttemptHistoryItem, PageMeta } from "../../../lib/types";
 
 export default function AttemptHistoryPage() {
+  return (
+    <ServiceGate service="my_attempts">
+      <AttemptHistoryPageContent />
+    </ServiceGate>
+  );
+}
+
+function AttemptHistoryPageContent() {
   const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
   const [meta, setMeta] = useState<PageMeta>({ page: 1, pageSize: 20, total: 0 });
   const [page, setPage] = useState(1);

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import RequireAuth from "../../../components/ui/RequireAuth";
+import ServiceGate from "../../../components/ui/ServiceGate";
 import ConfirmDialog from "../../../components/ui/ConfirmDialog";
 import { AiUiBlocks } from "../../../components/ai/AiUiBlocks";
 import { ApiError, generateIdempotencyKey } from "../../../lib/api";
@@ -600,16 +601,18 @@ function QuillixChatContent() {
 
 export default function AiChatbotPage() {
   return (
-    <RequireAuth>
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-surface pt-24 px-6 flex items-center justify-center">
-            <span className="font-body-md text-on-surface-variant">Loading Quillix…</span>
-          </div>
-        }
-      >
-        <QuillixChatContent />
-      </Suspense>
-    </RequireAuth>
+    <ServiceGate service="quillix">
+      <RequireAuth>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-surface pt-24 px-6 flex items-center justify-center">
+              <span className="font-body-md text-on-surface-variant">Loading Quillix…</span>
+            </div>
+          }
+        >
+          <QuillixChatContent />
+        </Suspense>
+      </RequireAuth>
+    </ServiceGate>
   );
 }

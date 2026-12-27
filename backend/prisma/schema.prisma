@@ -591,3 +591,30 @@ model AiUsageEvent {
 
   @@index([userId, createdAt])
 }
+
+model Admin {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String?
+  mustResetPassword   Boolean   @default(true)
+  resetCodeHash       String?
+  resetCodeExpiresAt  DateTime?
+  resetCodeLastSentAt DateTime?
+  resetCodeAttempts   Int       @default(0)
+  createdByAdminId    String?
+  lastLoggedInAt      DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model ServiceStatus {
+  key              String   @id
+  name             String
+  description      String
+  isDown           Boolean  @default(false)
+  reason           String?
+  updatedByAdminId String?
+  updatedByEmail   String?
+  updatedAt        DateTime @updatedAt
+  createdAt        DateTime @default(now())
+}

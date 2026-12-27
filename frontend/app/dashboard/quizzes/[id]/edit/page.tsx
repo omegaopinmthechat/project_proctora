@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "../../../../../components/ui/RequireAuth";
+import ServiceGate from "../../../../../components/ui/ServiceGate";
 import DoodleBackground from "../../../../../components/ui/DoodleBackground";
 import QuizBuilder from "../../../../../components/quiz/QuizBuilder";
 import { ErrorState } from "../../../../../components/ui/StateViews";
@@ -37,8 +38,9 @@ export default function EditQuizPage() {
   }, [loadQuiz]);
 
   return (
-    <RequireAuth>
-      {state === "loading" && (
+    <ServiceGate service="my_quizzes">
+      <RequireAuth>
+        {state === "loading" && (
         <DoodleBackground className="pt-28 pb-16 px-4 sm:px-6 lg:px-12">
           <div className="max-w-5xl mx-auto">
             <EducatorReviewSkeleton showKpis={false} label="Loading quiz editor..." rowCount={4} />
@@ -52,9 +54,10 @@ export default function EditQuizPage() {
           </div>
         </DoodleBackground>
       )}
-      {state === "success" && quiz && (
-        <QuizBuilder key={`${quiz.id}-${quiz.revision}`} initialQuiz={quiz} onReloadQuiz={loadQuiz} />
-      )}
-    </RequireAuth>
+        {state === "success" && quiz && (
+          <QuizBuilder key={`${quiz.id}-${quiz.revision}`} initialQuiz={quiz} onReloadQuiz={loadQuiz} />
+        )}
+      </RequireAuth>
+    </ServiceGate>
   );
 }
