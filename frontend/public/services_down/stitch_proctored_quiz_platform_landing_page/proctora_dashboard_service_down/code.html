@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Proctora — Dashboard Temporarily Down</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-container": "#bc024c",
+            "on-primary-fixed": "#231b00",
+            "on-error": "#ffffff",
+            "on-secondary-container": "#fffbff",
+            "on-secondary": "#ffffff",
+            "secondary": "#6a35d9",
+            "on-primary-fixed-variant": "#554500",
+            "tertiary": "#bc024c",
+            "on-surface-variant": "#4d4632",
+            "primary": "#715d00",
+            "tertiary-fixed": "#ffd9de",
+            "secondary-container": "#8353f4",
+            "outline": "#7f7760",
+            "background": "#fcf8ff",
+            "on-error-container": "#93000a",
+            "secondary-fixed": "#e9ddff",
+            "on-tertiary-fixed-variant": "#900039",
+            "surface": "#fcf8ff",
+            "surface-bright": "#fcf8ff",
+            "primary-fixed-dim": "#ebc300",
+            "on-primary-container": "#715c00",
+            "surface-container-highest": "#e5e0ee",
+            "on-background": "#1c1a24",
+            "secondary-fixed-dim": "#cfbcff",
+            "primary-fixed": "#ffe177",
+            "on-tertiary-fixed": "#400015",
+            "surface-dim": "#dcd8e5",
+            "tertiary-fixed-dim": "#ffb2be",
+            "inverse-surface": "#312f39",
+            "on-primary": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "error-container": "#ffdad6",
+            "outline-variant": "#d0c6ab",
+            "surface-container": "#f0ecf9",
+            "tertiary-container": "#ffccd3",
+            "on-surface": "#1c1a24",
+            "inverse-primary": "#ebc300",
+            "surface-container-high": "#ebe6f4",
+            "surface-tint": "#715d00",
+            "surface-variant": "#e5e0ee",
+            "surface-container-low": "#f6f1ff",
+            "primary-container": "#ffd51e",
+            "surface-container-lowest": "#ffffff",
+            "error": "#ba1a1a",
+            "on-secondary-fixed": "#22005c",
+            "inverse-on-surface": "#f3effc",
+            "on-secondary-fixed-variant": "#5410c4"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.5rem",
+            "margin": "3rem",
+            "gutter-sm": "1rem",
+            "margin-mobile": "1.25rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2.5rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "headline-xl-mobile": ["Newsreader"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Newsreader"],
+            "headline-sm": ["Newsreader"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "label-lg": ["Plus Jakarta Sans"],
+            "body-xl": ["Plus Jakarta Sans"],
+            "headline-2xl": ["Newsreader"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-xl": ["Newsreader"],
+            "headline-lg": ["Newsreader"],
+            "headline-2xl-mobile": ["Newsreader"]
+          },
+          "fontSize": {
+            "headline-xl-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-md": ["28px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "headline-sm": ["22px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+            "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-lg": ["16px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "700" }],
+            "body-xl": ["20px", { "lineHeight": "32px", "fontWeight": "400" }],
+            "headline-2xl": ["64px", { "lineHeight": "72px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+            "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["14px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-2xl-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .sticker-shadow {
+      box-shadow: 3px 3px 0px #1c1a24;
+      transition: transform 150ms ease, box-shadow 150ms ease;
+    }
+    .sticker-shadow:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px #1c1a24;
+    }
+    .sticker-shadow:active {
+      transform: translate(3px, 3px);
+      box-shadow: 0px 0px 0px #1c1a24;
+    }
+    .sticker-shadow-sm {
+      box-shadow: 2px 2px 0px #1c1a24;
+      transition: transform 150ms ease, box-shadow 150ms ease;
+    }
+    .sticker-shadow-sm:hover {
+      transform: translate(1px, 1px);
+      box-shadow: 1px 1px 0px #1c1a24;
+    }
+    .sticker-shadow-sm:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0px 0px 0px #1c1a24;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface antialiased min-h-screen flex items-center justify-center px-margin-mobile md:px-margin py-space-xl">
+<main class="w-full max-w-xl mx-auto text-center flex flex-col items-center">
+<div class="mb-space-lg">
+<!-- STITCH_SVG_START:ANIMATION_54 class="w-64 h-52 mx-auto" --><div class="w-64 h-52 mx-auto" id="animated-svg-ANIMATION_54" style="display:block;"><svg height="220" viewBox="0 0 280 220" width="280" xmlns="http://www.w3.org/2000/svg">
+<style>
+    .float { animation: float 3.2s ease-in-out infinite; }
+    .blink { animation: blink 4s ease-in-out infinite; transform-origin: center; }
+    .steam1 { animation: steam 2.4s ease-out infinite; }
+    .steam2 { animation: steam 2.4s ease-out 0.8s infinite; }
+    .spark { animation: pulse 1.8s ease-in-out infinite; }
+    .wrench { animation: wiggle 2.6s ease-in-out infinite; transform-origin: 195px 128px; }
+    @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+    @keyframes blink { 0%, 46%, 50%, 100% { transform: scaleY(1); } 48% { transform: scaleY(0.1); } }
+    @keyframes steam { 0% { opacity: 0; transform: translateY(4px); } 40% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-14px); } }
+    @keyframes pulse { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.15); } }
+    @keyframes wiggle { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+  </style>
+<!-- Shadow -->
+<ellipse cx="140" cy="196" fill="#E9E2F8" rx="72" ry="10"></ellipse>
+<!-- Floating sparkles -->
+<path class="spark" d="M46 64 L50 54 L54 64 L64 68 L54 72 L50 82 L46 72 L36 68 Z" fill="#FFD51E" stroke="#18122B" stroke-linejoin="round" stroke-width="2"></path>
+<circle class="spark" cx="232" cy="58" fill="#5003C0" r="5"></circle>
+<path d="M220 92 L226 86 M226 92 L220 86" stroke="#18122B" stroke-linecap="round" stroke-width="2.5"></path>
+<!-- Character Group -->
+<g class="float">
+<!-- Cape -->
+<path d="M96 122 C74 134, 68 164, 78 176 C94 176, 108 166, 112 152 Z" fill="#5003C0" stroke="#18122B" stroke-linejoin="round" stroke-width="3"></path>
+<!-- Body -->
+<rect fill="#FFFFFF" height="106" rx="46" stroke="#18122B" stroke-width="3.5" width="92" x="94" y="64"></rect>
+<!-- Graduation/Hardhat Cap -->
+<path d="M98 68 C98 46, 182 46, 182 68 Z" fill="#FFD51E" stroke="#18122B" stroke-linejoin="round" stroke-width="3.5"></path>
+<rect fill="#FFD51E" height="9" rx="4.5" stroke="#18122B" stroke-width="3" width="96" x="92" y="65"></rect>
+<!-- Eyes -->
+<g class="blink">
+<circle cx="122" cy="102" fill="#18122B" r="6"></circle>
+<circle cx="124" cy="100" fill="#FFFFFF" r="2"></circle>
+<circle cx="158" cy="102" fill="#18122B" r="6"></circle>
+<circle cx="160" cy="100" fill="#FFFFFF" r="2"></circle>
+</g>
+<!-- Cheeks -->
+<ellipse cx="110" cy="112" fill="#FFB3C6" rx="6" ry="3.5"></ellipse>
+<ellipse cx="170" cy="112" fill="#FFB3C6" rx="6" ry="3.5"></ellipse>
+<!-- Mouth (concentrated/cute) -->
+<path d="M134 116 Q140 121 146 116" fill="none" stroke="#18122B" stroke-linecap="round" stroke-width="2.8"></path>
+<!-- Wrench in right hand -->
+<g class="wrench">
+<path d="M178 138 L206 112" stroke="#18122B" stroke-linecap="round" stroke-width="7"></path>
+<path d="M178 138 L206 112" stroke="#DCD8E5" stroke-linecap="round" stroke-width="3"></path>
+<circle cx="210" cy="108" fill="#DCD8E5" r="9" stroke="#18122B" stroke-width="3"></circle>
+<path d="M210 102 L217 108 L210 114" fill="#FCF8FF"></path>
+</g>
+<!-- Feet -->
+<path d="M118 168 L118 184 C118 188, 106 188, 106 184" fill="none" stroke="#18122B" stroke-linecap="round" stroke-width="3.5"></path>
+<path d="M162 168 L162 184 C162 188, 174 188, 174 184" fill="none" stroke="#18122B" stroke-linecap="round" stroke-width="3.5"></path>
+</g>
+<!-- Coffee Mug on floor -->
+<rect fill="#FFD51E" height="24" rx="4" stroke="#18122B" stroke-width="3" width="22" x="46" y="162"></rect>
+<path d="M68 168 C75 168, 75 179, 68 179" fill="none" stroke="#18122B" stroke-width="2.8"></path>
+<path class="steam1" d="M53 156 Q50 148 54 142" fill="none" stroke="#5003C0" stroke-linecap="round" stroke-width="2.2"></path>
+<path class="steam2" d="M61 154 Q64 146 60 140" fill="none" stroke="#5003C0" stroke-linecap="round" stroke-width="2.2"></path>
+</svg></div><!-- STITCH_SVG_END:ANIMATION_54 -->
+</div>
+
+<h1 class="font-headline-xl-mobile text-headline-xl-mobile md:font-headline-xl md:text-headline-xl text-on-surface mb-space-md">
+      Dashboard is temporarily down
+    </h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-md mx-auto mb-space-xl">
+      Proctora is undergoing brief scheduled maintenance to keep your assessments running smoothly. We will be back up shortly.
+    </p>
+<div class="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+<button class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-secondary text-on-secondary font-label-lg text-label-lg rounded-full border-2 border-on-surface px-7 py-3.5 sticker-shadow cursor-pointer" id="reload-btn" onclick="handleReload()" type="button">
+<span class="material-symbols-outlined text-[20px]">refresh</span>
+<span id="reload-label">Reload Dashboard</span>
+</button>
+<a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-surface-container-lowest text-on-surface font-label-lg text-label-lg rounded-full border-2 border-on-surface px-7 py-3.5 sticker-shadow-sm" href="/">
+<span class="material-symbols-outlined text-[20px]">home</span>
+<span>Return Home</span>
+</a>
+</div>
+</main>
+<script>
+    function handleReload() {
+      const btn = document.getElementById('reload-btn');
+      const label = document.getElementById('reload-label');
+      btn.disabled = true;
+      label.textContent = 'Checking status...';
+      setTimeout(() => {
+        window.location.reload();
+      }, 600);
+    }
+  </script>
+
+
+</body></html>
