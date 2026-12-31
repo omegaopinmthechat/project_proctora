@@ -98,6 +98,104 @@ export interface ServiceRecord {
   updatedAt: string;
 }
 
+export type AiUsageWindow = "today" | "7d" | "30d" | "all";
+
+export interface AiUsageAccountRow {
+  userId: string;
+  email: string;
+  username: string | null;
+  authProvider: string | null;
+  turns: number;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+  usedTodayTokens: number;
+  todayLlmCalls: number;
+  dailyQuotaTokens: number;
+  quotaPercent: number;
+  conversationCount: number;
+  models: string[];
+  lastUsedAt: string | null;
+}
+
+export interface AiUsageModelBreakdown {
+  model: string;
+  turns: number;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+}
+
+export interface AiUsageDailyPoint {
+  date: string;
+  activeAccounts: number;
+  turns: number;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+}
+
+export interface AiUsageEventRow {
+  id: string;
+  userId: string;
+  email: string;
+  username: string | null;
+  conversationId: string | null;
+  conversationTitle: string | null;
+  turnId: string;
+  model: string;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  totalTokens: number;
+  createdAt: string;
+}
+
+export interface AiUsageAnalytics {
+  window: AiUsageWindow;
+  windowStart: string | null;
+  resetsAt: string;
+  limits: {
+    rateLimitEnabled: boolean;
+    userDailyTokenQuota: number;
+    userHourlyMessageCap: number;
+    turnTokenCap: number;
+    projectMinuteRequestCap: number;
+    projectDailyRequestCap: number;
+  };
+  projectLive: {
+    currentMinuteRequests: number;
+    todayUtcRequests: number;
+  };
+  summary: {
+    turns: number;
+    llmCalls: number;
+    inputTokens: number;
+    outputTokens: number;
+    thinkingTokens: number;
+    totalTokens: number;
+    activeAccounts: number;
+    activeConversations: number;
+  };
+  byModel: AiUsageModelBreakdown[];
+  dailySeries: AiUsageDailyPoint[];
+  accounts: AiUsageAccountRow[];
+  events: AiUsageEventRow[];
+  eventsMeta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 export type AdminLoginResponse =
   | {
       status: "password_reset_required";
@@ -160,5 +258,27 @@ export const adminApi = {
       method: "POST",
       body: { email },
     });
+  },
+  getAiUsage(
+    params: {
+      window?: AiUsageWindow;
+      userId?: string;
+      model?: string;
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) {
+    const qs = new URLSearchParams();
+    if (params.window) qs.set("window", params.window);
+    if (params.userId) qs.set("userId", params.userId);
+    if (params.model) qs.set("model", params.model);
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    if (params.page) qs.set("page", String(params.page));
+    if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+    const queryStr = qs.toString();
+    return adminRequest<AiUsageAnalytics>(
+      `/api/admin/ai-usage${queryStr ? `?${queryStr}` : ""}`,
+    );
   },
 };

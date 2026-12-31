@@ -22,6 +22,8 @@ import {
   ADMIN_MAX_CODE_ATTEMPTS,
 } from "./admin.constants.js";
 import * as adminRepo from "./admin.repository.js";
+import * as adminAiUsageRepo from "./admin.ai-usage.repository.js";
+import type { AdminAiUsageQueryInput } from "./admin.schema.js";
 
 const DUMMY_HASH =
   "$2b$12$pHs/HdyXCXsHJdzwjeef4OtibEAZaZeDx747LSMZewerkv1dm/gHm";
@@ -206,4 +208,8 @@ export async function addAdmin(creatorAdminId: string, email: string) {
     throw new ConflictError("An administrator with this email already exists");
   }
   return adminRepo.createAdmin(email, creatorAdminId);
+}
+
+export async function getAiUsageAnalytics(query: AdminAiUsageQueryInput) {
+  return adminAiUsageRepo.getAdminAiUsageAnalytics(query);
 }

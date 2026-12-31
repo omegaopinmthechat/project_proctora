@@ -238,6 +238,8 @@ export class AiService {
           });
       }
 
+      const resolvedModel = pyResp.usage.model?.trim() || DEFAULT_MODEL_LABEL;
+
       if (pyResp.status === "error" || pyResp.error) {
         await this.repository
           .recordUsageEventOnly({
@@ -249,7 +251,7 @@ export class AiService {
             thinkingTokens: pyResp.usage.thinkingTokens,
             totalTokens: pyResp.usage.totalTokens,
             llmCalls: pyResp.usage.llmCalls,
-            model: DEFAULT_MODEL_LABEL,
+            model: resolvedModel,
           })
           .catch(() => {});
 
@@ -276,7 +278,7 @@ export class AiService {
             thinkingTokens: pyResp.usage.thinkingTokens,
             totalTokens: pyResp.usage.totalTokens,
             llmCalls: pyResp.usage.llmCalls,
-            model: DEFAULT_MODEL_LABEL,
+            model: resolvedModel,
           })
           .catch(() => {});
         throw new AiUnavailableError("Conversation state exceeded size cap.");
@@ -297,7 +299,7 @@ export class AiService {
           thinkingTokens: pyResp.usage.thinkingTokens,
           totalTokens: pyResp.usage.totalTokens,
           llmCalls: pyResp.usage.llmCalls,
-          model: DEFAULT_MODEL_LABEL,
+          model: resolvedModel,
         },
       });
 

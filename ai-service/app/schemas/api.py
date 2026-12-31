@@ -43,6 +43,7 @@ class UsageMetrics(BaseModel):
     thinkingTokens: int = 0
     totalTokens: int = 0
     llmCalls: int = 0
+    model: str | None = None
 
 
 ErrorCode = Literal[

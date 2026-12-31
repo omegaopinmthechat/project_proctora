@@ -63,6 +63,7 @@ def _is_service_unavailable_exception(exc: Exception) -> bool:
 class GeminiLlmClient:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        self.last_model: str | None = None
 
     def _budget_with_thinking(self, base_tokens: int, high_tokens: int) -> int:
         """Reserve enough output budget for Gemini thinking + JSON tokens."""
@@ -153,6 +154,7 @@ class GeminiLlmClient:
             raise ModelCallError("Structured model output was malformed.")
 
         raw_msg = result.get("raw")
+        self.last_model = active_model
         delta = extract_usage_from_message(raw_msg)
         delta["llmCalls"] = 1
         updated_usage = merge_usage(usage, delta)

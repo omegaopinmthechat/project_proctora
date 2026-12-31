@@ -3,6 +3,7 @@ import { rateLimitByKey, hashEmailBucketKey, ipBucketKey } from "../../middlewar
 import { validateBody } from "../../middleware/validate.js";
 import {
   addAdminHandler,
+  adminAiUsageHandler,
   adminListServicesHandler,
   adminLoginHandler,
   adminMeHandler,
@@ -72,3 +73,4 @@ adminRouter.patch(
   validateBody(UpdateServiceStatusSchema),
   adminUpdateServiceStatusHandler,
 );
+adminRouter.get("/ai-usage", adminAiUsageHandler);

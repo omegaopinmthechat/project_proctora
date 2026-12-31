@@ -3,12 +3,13 @@ import {
   listServicesForAdmin,
   setServiceDownStatus,
 } from "../services/services.service.js";
-import type {
-  AddAdminInput,
-  AdminLoginInput,
-  AdminRequestResetInput,
-  AdminResetPasswordInput,
-  UpdateServiceStatusInput,
+import {
+  AdminAiUsageQuerySchema,
+  type AddAdminInput,
+  type AdminLoginInput,
+  type AdminRequestResetInput,
+  type AdminResetPasswordInput,
+  type UpdateServiceStatusInput,
 } from "./admin.schema.js";
 import * as adminService from "./admin.service.js";
 
@@ -63,4 +64,10 @@ export const adminUpdateServiceStatusHandler: RequestHandler = async (req, res) 
     req.admin!,
   );
   res.json({ data: updated });
+};
+
+export const adminAiUsageHandler: RequestHandler = async (req, res) => {
+  const query = AdminAiUsageQuerySchema.parse(req.query);
+  const analytics = await adminService.getAiUsageAnalytics(query);
+  res.json({ data: analytics });
 };

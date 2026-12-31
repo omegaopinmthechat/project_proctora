@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import AdminAiUsagePanel from "../components/AdminAiUsagePanel";
 import {
   AdminApiError,
   type AdminRecord,
+  type AiUsageAccountRow,
+  type AiUsageAnalytics,
+  type AiUsageWindow,
   type ServiceRecord,
   adminApi,
   getAdminToken,
@@ -11,6 +15,7 @@ import {
 } from "../lib/adminApi";
 
 type AuthView = "login" | "reset";
+type AdminTab = "services" | "ai_usage" | "admins";
 
 export default function AdminPortalPage() {
   const [checkingSession, setCheckingSession] = useState(true);
@@ -42,6 +47,53 @@ export default function AdminPortalPage() {
   const [panelSuccess, setPanelSuccess] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
+  // Navigation & Google AI Usage state
+  const [activeTab, setActiveTab] = useState<AdminTab>("ai_usage");
+  const [aiAnalytics, setAiAnalytics] = useState<AiUsageAnalytics | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiWindow, setAiWindow] = useState<AiUsageWindow>("7d");
+  const [aiSearchDraft, setAiSearchDraft] = useState("");
+  const [aiSearchQuery, setAiSearchQuery] = useState("");
+  const [aiSelectedUserId, setAiSelectedUserId] = useState<string | null>(null);
+  const [aiSelectedModel, setAiSelectedModel] = useState("");
+  const [aiPage, setAiPage] = useState(1);
+
+  const loadAiUsage = useCallback(
+    async (opts?: {
+      window?: AiUsageWindow;
+      search?: string;
+      userId?: string | null;
+      model?: string;
+      page?: number;
+    }) => {
+      setAiLoading(true);
+      setAiError("");
+      try {
+        const data = await adminApi.getAiUsage({
+          window: opts?.window ?? aiWindow,
+          search: opts?.search !== undefined ? opts.search : aiSearchQuery,
+          userId:
+            (opts?.userId !== undefined ? opts.userId : aiSelectedUserId) ?? undefined,
+          model: (opts?.model !== undefined ? opts.model : aiSelectedModel) || undefined,
+          page: opts?.page ?? aiPage,
+          pageSize: 25,
+        });
+        setAiAnalytics(data);
+      } catch (err) {
+        if (err instanceof AdminApiError && err.status === 401) {
+          setCurrentAdmin(null);
+          setAdminToken(null);
+          return;
+        }
+        setAiError(err instanceof Error ? err.message : "Failed to load Google AI usage telemetry.");
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [aiPage, aiSearchQuery, aiSelectedModel, aiSelectedUserId, aiWindow],
+  );
+
   const loadDashboard = useCallback(async () => {
     setRefreshing(true);
     setPanelError("");
@@ -49,6 +101,7 @@ export default function AdminPortalPage() {
       const [svcList, adminList] = await Promise.all([
         adminApi.listServices(),
         adminApi.listAdmins(),
+        loadAiUsage(),
       ]);
       setServices(svcList);
       setReasons((prev) => {
@@ -71,7 +124,7 @@ export default function AdminPortalPage() {
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [loadAiUsage]);
 
   useEffect(() => {
     let active = true;
@@ -467,7 +520,60 @@ export default function AdminPortalPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-8 py-8 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8 space-y-6">
+        {/* Console Section Tabs */}
+        <nav
+          aria-label="Admin sections"
+          className="flex flex-wrap items-center gap-2.5 border-b-2 border-on-surface/15 pb-4"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab("ai_usage")}
+            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "ai_usage"
+                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
+                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">monitoring</span>
+            <span>Google AI Usage</span>
+            {aiAnalytics && (
+              <span className="px-2 py-0.5 rounded-full bg-surface text-on-surface border border-on-surface text-[11px] tabular-nums">
+                {aiAnalytics.summary.totalTokens.toLocaleString()} tok
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("services")}
+            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "services"
+                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
+                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">toggle_on</span>
+            <span>Service Switches</span>
+            <span className="px-2 py-0.5 rounded-full bg-surface text-on-surface border border-on-surface text-[11px] tabular-nums">
+              {services.filter((s) => s.isDown).length} down
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("admins")}
+            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === "admins"
+                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
+                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">shield_person</span>
+            <span>Administrators ({admins.length})</span>
+          </button>
+        </nav>
+
         {panelError && (
           <div
             role="alert"
@@ -483,7 +589,48 @@ export default function AdminPortalPage() {
           </div>
         )}
 
+        {activeTab === "ai_usage" && (
+          <AdminAiUsagePanel
+            analytics={aiAnalytics}
+            loading={aiLoading}
+            error={aiError}
+            window={aiWindow}
+            searchDraft={aiSearchDraft}
+            selectedUserId={aiSelectedUserId}
+            selectedModel={aiSelectedModel}
+            page={aiPage}
+            onWindowChange={(w) => {
+              setAiWindow(w);
+              setAiPage(1);
+              void loadAiUsage({ window: w, page: 1 });
+            }}
+            onSearchDraftChange={setAiSearchDraft}
+            onApplySearch={() => {
+              const cleaned = aiSearchDraft.trim();
+              setAiSearchQuery(cleaned);
+              setAiPage(1);
+              void loadAiUsage({ search: cleaned, page: 1 });
+            }}
+            onSelectUser={(acc: AiUsageAccountRow | null) => {
+              const uid = acc?.userId ?? null;
+              setAiSelectedUserId(uid);
+              setAiPage(1);
+              void loadAiUsage({ userId: uid, page: 1 });
+            }}
+            onSelectModel={(model) => {
+              setAiSelectedModel(model);
+              setAiPage(1);
+              void loadAiUsage({ model, page: 1 });
+            }}
+            onPageChange={(nextPage) => {
+              setAiPage(nextPage);
+              void loadAiUsage({ page: nextPage });
+            }}
+          />
+        )}
+
         {/* Services Control Grid */}
+        {activeTab === "services" && (
         <section className="space-y-4">
           <div>
             <h1 className="font-headline-lg text-2xl sm:text-3xl text-on-surface">
@@ -564,8 +711,10 @@ export default function AdminPortalPage() {
             })}
           </div>
         </section>
+        )}
 
         {/* Administrator Management */}
+        {activeTab === "admins" && (
         <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-6 shadow-[4px_4px_0px_#1c1a24] space-y-5">
           <div>
             <h2 className="font-headline-md text-2xl text-on-surface">
@@ -626,6 +775,7 @@ export default function AdminPortalPage() {
             ))}
           </div>
         </section>
+        )}
       </main>
     </div>
   );

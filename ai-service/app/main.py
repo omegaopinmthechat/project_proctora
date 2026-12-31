@@ -148,6 +148,8 @@ async def handle_turn(request: Request) -> JSONResponse:
     del bearer_token
 
     usage_metrics = UsageMetrics.model_validate(final_state.get("usage") or {})
+    if not usage_metrics.model and llm_client.last_model:
+        usage_metrics.model = llm_client.last_model
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     err = final_state.get("error")
     if isinstance(err, dict):
@@ -200,3 +202,10 @@ async def handle_turn(request: Request) -> JSONResponse:
         usage=usage_metrics,
     )
     return JSONResponse(status_code=status.HTTP_200_OK, content=response.model_dump())
+
+
+def dev() -> None:
+    """Run the local FastAPI development server with auto-reload."""
+    import uvicorn
+
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)

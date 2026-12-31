@@ -43,8 +43,18 @@ export const UpdateServiceStatusSchema = z
   })
   .strict();
 
+export const AdminAiUsageQuerySchema = z.object({
+  window: z.enum(["today", "7d", "30d", "all"]).default("7d"),
+  userId: z.string().uuid().optional(),
+  model: z.string().trim().min(1).max(120).optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 export type AdminLoginInput = z.infer<typeof AdminLoginSchema>;
 export type AdminRequestResetInput = z.infer<typeof AdminRequestResetSchema>;
 export type AdminResetPasswordInput = z.infer<typeof AdminResetPasswordSchema>;
 export type AddAdminInput = z.infer<typeof AddAdminSchema>;
 export type UpdateServiceStatusInput = z.infer<typeof UpdateServiceStatusSchema>;
+export type AdminAiUsageQueryInput = z.infer<typeof AdminAiUsageQuerySchema>;

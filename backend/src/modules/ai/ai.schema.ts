@@ -125,6 +125,7 @@ export const PythonUsageSchema = z
     thinkingTokens: z.number().int().nonnegative(),
     totalTokens: z.number().int().nonnegative(),
     llmCalls: z.number().int().nonnegative(),
+    model: z.string().nullable().optional(),
   })
   .strict();
 
