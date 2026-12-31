@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Orbling } from "@/components/orbling";
 import { clearAccessToken, consumeTokenFromHash } from "../lib/auth";
 import { ApiError, getValidToken } from "../lib/api";
 import {
@@ -364,7 +365,16 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
                   onClick={closeOnMobile}
                   className={sidebarLinkClass(item.href)}
                 >
-                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  {item.href === "/dashboard/ai" ? (
+                    <Orbling
+                      kind="jelly"
+                      mood={pathname?.startsWith("/dashboard/ai") ? "waiting" : "idle"}
+                      size={22}
+                      theme="light"
+                    />
+                  ) : (
+                    <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  )}
                   <div className="flex flex-col min-w-0">
                     <span className="truncate leading-tight">{item.label}</span>
                     {item.subtitle && (
@@ -421,6 +431,14 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
                       <div className="flex flex-col gap-1">
                         {recentChats.map((chat) => {
                           const isActive = activeChatId === chat.id;
+                          const displayTitle =
+                            chat.title
+                              ?.replace(
+                                /\s*\((?:confirm|cancel|select|text)[^)]*\)/gi,
+                                "",
+                              )
+                              .replace(/\[(?:confirm|cancel|select|text):[^\]]*\]/gi, "")
+                              .trim() || "Untitled quiz chat";
                           return (
                             <Link
                               key={chat.id}
@@ -434,11 +452,9 @@ export default function Navbar({ children }: { children?: React.ReactNode }) {
                                   ? "bg-primary-container text-on-primary-fixed border-on-surface shadow-[2px_2px_0px_#1c1a24] font-label-sm font-bold"
                                   : "bg-transparent text-on-surface border-transparent hover:bg-surface-container hover:border-on-surface/20 font-body-sm text-[13px]"
                               }`}
-                              title={chat.title || "Untitled conversation"}
+                              title={displayTitle}
                             >
-                              <span className="truncate">
-                                {chat.title?.trim() || "Untitled quiz chat"}
-                              </span>
+                              <span className="truncate">{displayTitle}</span>
                             </Link>
                           );
                         })}

@@ -360,16 +360,22 @@ async def _execute_pending(
                         conversation_id=state.get("conversation_id", ""),
                         turn_id=state.get("turn_id", ""),
                     )
+                    ui_blocks: list[dict[str, Any]] = []
+                    if res_q.shareSlug:
+                        ui_blocks.append(
+                            replies.quiz_share_block(res_q.id, res_q.title, res_q.shareSlug)
+                        )
+                    ui_blocks.append(
+                        replies.link_block(
+                            "Open in quiz builder",
+                            f"/dashboard/quizzes/{res_q.id}/edit",
+                        )
+                    )
                     return {
                         "phase": "saved",
                         "pending": None,
                         "reply": replies.PUBLISHED.format(title=res_q.title),
-                        "ui": [
-                            replies.link_block(
-                                "Open in quiz builder",
-                                f"/dashboard/quizzes/{res_q.id}/edit",
-                            )
-                        ],
+                        "ui": ui_blocks,
                     }
 
                 if pending.kind == "unpublish":

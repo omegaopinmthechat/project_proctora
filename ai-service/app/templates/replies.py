@@ -85,6 +85,16 @@ def link_block(label: str, path: str) -> dict[str, Any]:
     }
 
 
+def quiz_share_block(quiz_id: str, title: str, share_slug: str) -> dict[str, Any]:
+    safe_slug = share_slug.lstrip("/")
+    return {
+        "type": "quiz_share",
+        "quizId": quiz_id,
+        "title": title,
+        "sharePath": f"/q/{safe_slug}",
+    }
+
+
 def quiz_list_block(items: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "type": "quiz_list",

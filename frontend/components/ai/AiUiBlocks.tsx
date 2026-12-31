@@ -1,9 +1,116 @@
 "use client";
 
 import Link from "next/link";
-import type { AiAction, AiUiBlock } from "../../lib/aiApi";
+import { useState, useSyncExternalStore } from "react";
+import { ApiError } from "../../lib/api";
+import { quizCreatorApi } from "../../lib/quizApi";
+import type { AiAction, AiQuizShareBlock, AiUiBlock } from "../../lib/aiApi";
+import { buildQrFilename, triggerBlobDownload } from "../ui/QuizQrModal";
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+const subscribeNoop = () => () => {};
+
+function QuizShareBlockCard({ block }: { block: AiQuizShareBlock }) {
+  const [copied, setCopied] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
+  const [error, setError] = useState("");
+
+  const origin = useSyncExternalStore(
+    subscribeNoop,
+    () => (typeof window !== "undefined" ? window.location.origin : ""),
+    () => "",
+  );
+
+  const shareUrl = origin ? `${origin}${block.sharePath}` : block.sharePath;
+  const shareSlug = block.sharePath.replace(/^\/q\//, "");
+
+  const handleCopy = async () => {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Could not copy automatically. Select and copy the link above.");
+    }
+  };
+
+  const handleDownloadQr = async () => {
+    setError("");
+    setDownloadingQr(true);
+    try {
+      const blob = await quizCreatorApi.getQrBlob(block.quizId, true);
+      triggerBlobDownload(blob, buildQrFilename(block.title, shareSlug));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to download QR code.");
+    } finally {
+      setDownloadingQr(false);
+    }
+  };
+
+  return (
+    <div className="bg-surface-container-lowest border-2 border-on-surface rounded-xl p-4 shadow-[3px_3px_0px_#1c1a24] flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="material-symbols-outlined text-[18px] text-secondary shrink-0">
+            share
+          </span>
+          <span className="font-label-md text-label-md text-on-surface truncate">
+            Share &amp; QR Code
+          </span>
+        </div>
+        <span className="px-2 py-0.5 rounded-full bg-emerald-100 border border-on-surface font-label-sm text-[11px] text-emerald-950 shrink-0">
+          Live
+        </span>
+      </div>
+
+      <div className="bg-surface-container-low border border-on-surface/25 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+        <Link
+          href={block.sharePath}
+          className="font-body-sm text-body-sm text-secondary hover:underline truncate"
+          title={shareUrl}
+        >
+          {shareUrl}
+        </Link>
+      </div>
+
+      {error && (
+        <p className="font-body-sm text-body-sm text-error">{error}</p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="px-3.5 py-1.5 rounded-full bg-surface-container-lowest hover:bg-surface-container border-2 border-on-surface font-label-sm text-label-sm text-on-surface inline-flex items-center gap-1.5 shadow-[2px_2px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[16px]">
+            {copied ? "check" : "content_copy"}
+          </span>
+          <span>{copied ? "Copied!" : "Copy Share Link"}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={downloadingQr}
+          onClick={() => void handleDownloadQr()}
+          className="px-3.5 py-1.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface font-label-sm text-label-sm inline-flex items-center gap-1.5 shadow-[2px_2px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all cursor-pointer disabled:opacity-50"
+        >
+          <span className="material-symbols-outlined text-[16px]">download</span>
+          <span>{downloadingQr ? "Downloading…" : "Download QR"}</span>
+        </button>
+
+        <Link
+          href={block.sharePath}
+          className="px-3.5 py-1.5 rounded-full bg-surface-container-lowest hover:bg-surface-container border-2 border-on-surface font-label-sm text-label-sm text-on-surface inline-flex items-center gap-1.5 shadow-[2px_2px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#1c1a24] transition-all"
+        >
+          <span>Open Quiz</span>
+          <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 export function AiUiBlocks({
   blocks,
@@ -207,6 +314,14 @@ export function AiUiBlocks({
               ))}
             </div>
           );
+        }
+
+        if (
+          block.type === "quiz_share" &&
+          block.sharePath.startsWith("/") &&
+          !block.sharePath.startsWith("//")
+        ) {
+          return <QuizShareBlockCard key={`share-${idx}`} block={block} />;
         }
 
         if (block.type === "link" && block.path.startsWith("/") && !block.path.startsWith("//")) {

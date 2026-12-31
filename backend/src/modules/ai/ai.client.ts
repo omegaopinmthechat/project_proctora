@@ -30,9 +30,21 @@ export class AiServiceClient {
   async runTurn(
     payload: PythonTurnRequestPayload,
     authorizationHeader: string,
+    externalSignal?: AbortSignal,
   ): Promise<PythonTurnResponse> {
     if (!env.AI_SERVICE_URL || !env.AI_SERVICE_SECRET) {
       throw new AiUnavailableError("AI service is not configured.");
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), env.AI_SERVICE_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timeoutId);
+        throw new AiUnavailableError("Request aborted.");
+      }
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
     }
 
     let response: Response;
@@ -45,7 +57,7 @@ export class AiServiceClient {
           Authorization: authorizationHeader,
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(env.AI_SERVICE_TIMEOUT_MS),
+        signal: controller.signal,
       });
     } catch (error) {
       logger.warn(
@@ -53,6 +65,9 @@ export class AiServiceClient {
         "ai_client: request to Python AI service failed",
       );
       throw new AiUnavailableError();
+    } finally {
+      clearTimeout(timeoutId);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
     }
 
     let rawJson: unknown;

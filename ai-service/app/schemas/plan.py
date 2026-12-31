@@ -77,6 +77,7 @@ class DraftEdit(BaseModel):
 
     op: Literal[
         "set_prompt",
+        "replace_question",
         "set_option",
         "add_option",
         "remove_option",
@@ -96,6 +97,18 @@ class QuestionTotalInput(BaseModel):
 
     q: int = Field(..., ge=1)
     total: int
+
+
+class QuestionRequestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    topic: str
+    count: int = Field(1, ge=1, le=10)
+    type: Literal["single_choice", "multi_choice"] | None = None
+    correct_count: int | None = None
+    total_options: int | None = None
+    points: int | None = None
+    use_web_search: bool = False
 
 
 class TurnPlan(BaseModel):
@@ -122,6 +135,7 @@ class TurnPlan(BaseModel):
     quiz_ref: str | None = None
     settings: SettingsPatch | None = None
     questions: list[QuestionInput] | None = None
+    question_requests: list[QuestionRequestInput] | None = None
     edits: list[DraftEdit] | None = None
     summarize: bool = False
     student_ref: str | None = None
@@ -160,3 +174,18 @@ class LookupAnswersOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[LookupAnswerItem]
+
+
+class GeneratedQuestionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str
+    type: Literal["single_choice", "multi_choice"]
+    options: list[str]
+    correct: list[int]
+
+
+class GenerateQuestionsOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questions: list[GeneratedQuestionItem]

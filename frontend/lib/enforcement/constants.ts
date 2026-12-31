@@ -1,6 +1,6 @@
 // All frontend enforcement constants, thresholds, and patterns. Single source of truth (§6.1).
 
-export const SCREEN_POLL_MS = 2000;
+export const SCREEN_POLL_MS = 1000;
 export const DEVTOOLS_POLL_MS = 500;
 export const DEVTOOLS_PAUSE_THRESHOLD_MS = 100;
 export const DEVTOOLS_LOOP_INTERVAL_MS = 50;

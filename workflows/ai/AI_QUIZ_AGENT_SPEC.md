@@ -106,7 +106,7 @@
 | D5 (Q4) | **Strictly on topic:** the agent answers **only** about building and managing quizzes on Proctora (and how to use these features). Anything else (weather, general knowledge, chit-chat beyond a greeting) gets a short fixed refusal. |
 | D6 (Q5) | Question types: **single-choice and multi-choice**. When the examiner marks more than one correct option, **the agent asks** whether it is multi-choice. |
 | D7 (Q6) | The agent can **create new quizzes and edit existing ones**. |
-| D8 (Q7) | By default the **examiner supplies the questions and the correct option(s)** and the agent writes only the **remaining wrong options**. If the examiner explicitly asks the agent to find/look up a factual answer, the agent may retrieve it via web search (`ai: true`). It does **not** invent whole quizzes from a topic or notes. |
+| D8 (Q7) | The examiner may supply questions and correct option(s) (with the agent filling remaining wrong options), ask the agent to look up factual answers via web search, or explicitly ask the agent to generate/suggest MCQs on a given topic (with optional web search grounding, marks, single/multi-choice, and option counts). AI-generated questions/options are flagged `ai: true` in the preview. |
 | D9 (Q8) | Options per question: **any number from 2 up to about 12** (the maximum is confirmed in P2). This changes the platform (§4.5). |
 | D10 (Q9, Q10) | The agent asks, **per question**, how many options the examiner wants to write themselves; **pasting many questions at once is supported**; **AI-written options are highlighted in the preview**; the agent **never picks the correct answer itself** unless the examiner asks. |
 | D11 (Q11) | Besides the **title** and the **explicit timing choice**, the agent asks nothing else up front; it then **offers** the optional extras. |
@@ -688,7 +688,7 @@ Each: **Goal · Depends on · Blocked by · Deliverables · Acceptance · Status
 
 ## 10. Out of scope and known limitations
 
-**Out of scope (do not build; ⟦P15⟧):** coding questions; writing questions from a topic or notes; uploads of any kind; student-facing AI; general web crawling; direct DB access from Python; WebSockets and streaming; voice; languages other than English; changing quiz sections, coding settings or `per_section` timing (the agent reads such quizzes but refuses those edits and says so); advanced analytics; automated tests.
+**Out of scope (do not build; ⟦P15⟧):** coding questions; notes/file uploads; student-facing AI; general web crawling; direct DB access from Python; WebSockets and streaming; voice; languages other than English; changing quiz sections, coding settings or `per_section` timing (the agent reads such quizzes but refuses those edits and says so); advanced analytics; automated tests.
 
 **Known limitations (do not "solve" silently):**
 1. **Wrong or ambiguous options.** The model can write wrong options that are accidentally correct, ambiguous or too easy. AI options are highlighted and the examiner must review; nothing is saved without confirmation.

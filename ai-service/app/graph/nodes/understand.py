@@ -15,7 +15,8 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
 
     title_match = re.search(
         r"\btitle\s*(?:(?:should|will)\s+be\s+|is\s+|:\s*)?(.+?)"
-        r"(?=\s*,?\s*(?:with\s+(?:the\s+)?)?(?:and\s+)?(?:fully\s+proctored|proctoring|timed\b|untimed\b|"
+        r"(?=\s*,?\s*(?:with\s+\d+\s+qu[ei]*stions?\b|with\s+(?:the\s+)?)?(?:and\s+)?"
+        r"(?:fully\s+proctored|proctoring|timed\b|untimed\b|"
         r"proctored\b|qu[ei]*stions?\s*(?:are|:)|q(?:uestion)?\s*1\b|"
         r"first\s+question\b|\d+\s*[.)]))",
         message,
@@ -49,7 +50,8 @@ def _recover_explicit_details(message: str, plan: Any) -> Any:
 
     proctoring_requested = re.search(
         r"fully\s+proctored|\bproctored\b|\bproctoring\b|"
-        r"all\s+(?:the\s+)?(?:proctoring\s+)?(?:checks|tick\s+boxes)",
+        r"all\s+(?:the\s+)?proctoring(?:\s+(?:checks|tick\s+boxes))?|"
+        r"all\s+(?:the\s+)?(?:checks|tick\s+boxes)",
         message,
         flags=re.IGNORECASE,
     )

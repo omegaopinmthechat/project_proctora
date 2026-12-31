@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { quizTakerApi } from "../quizApi";
 import { ATTEMPT_POLL_MS } from "./constants";
-import { startScreenMonitor } from "./device";
+import { startScreenMonitor, type ScreenViolationReason } from "./device";
 import { startConsoleLockdown } from "./lockdown";
 import type { EnforcementScreenKind } from "../../components/enforcement/EnforcementStatusScreen";
 import type { TakerAttempt } from "../types";
@@ -22,6 +22,8 @@ export interface UseEnforcementOptions {
 
 export function useEnforcement(options: UseEnforcementOptions): {
   devToolsOpen: boolean;
+  multiScreenBlocked: boolean;
+  multiScreenReason: ScreenViolationReason | null;
 } {
   const {
     attempt,
@@ -34,6 +36,8 @@ export function useEnforcement(options: UseEnforcementOptions): {
   } = options;
 
   const [localDevToolsOpen, setLocalDevToolsOpen] = useState(false);
+  const [multiScreenBlocked, setMultiScreenBlocked] = useState(false);
+  const [multiScreenReason, setMultiScreenReason] = useState<ScreenViolationReason | null>(null);
 
   const callbacksRef = useRef({
     onViolation,
@@ -98,11 +102,25 @@ export function useEnforcement(options: UseEnforcementOptions): {
     prevDevToolsOpenRef.current = effectiveDevToolsOpen;
   }, [consoleLockdown, effectiveDevToolsOpen, isInProgress]);
 
-  // Continuous screen monitor during attempt (false -> true transition only).
+  // Continuous screen monitor during attempt (extended/multi-screen lock + display modification).
   useEffect(() => {
-    if (!isInProgress || !checkMultiScreen) return;
-    return startScreenMonitor(() => {
-      callbacksRef.current.onViolation("multi_screen_detected");
+    if (!isInProgress || !checkMultiScreen) {
+      const resetTimer = window.setTimeout(() => {
+        setMultiScreenBlocked(false);
+        setMultiScreenReason(null);
+      }, 0);
+      return () => {
+        window.clearTimeout(resetTimer);
+      };
+    }
+    return startScreenMonitor({
+      onViolation: () => {
+        callbacksRef.current.onViolation("multi_screen_detected");
+      },
+      onBlockedChange: (blocked, reason) => {
+        setMultiScreenBlocked(blocked);
+        setMultiScreenReason(reason);
+      },
     });
   }, [checkMultiScreen, isInProgress]);
 
@@ -157,5 +175,9 @@ export function useEnforcement(options: UseEnforcementOptions): {
     };
   }, [attemptId, isInProgress, isProctored]);
 
-  return { devToolsOpen: effectiveDevToolsOpen };
+  return {
+    devToolsOpen: effectiveDevToolsOpen,
+    multiScreenBlocked,
+    multiScreenReason,
+  };
 }

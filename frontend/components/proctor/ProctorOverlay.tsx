@@ -12,6 +12,7 @@ interface ProctorOverlayProps {
   isRecording: boolean;
   actionError: string | null;
   disableContinue?: boolean;
+  blockingReason?: "devtools" | "multi_screen" | null;
   candidateHandle: string;
   remainingSeconds: number | null;
   onAction: () => void;
@@ -33,6 +34,7 @@ export default function ProctorOverlay({
   isRecording,
   actionError,
   disableContinue = false,
+  blockingReason = null,
   candidateHandle,
   remainingSeconds,
   onAction,
@@ -174,7 +176,7 @@ export default function ProctorOverlay({
 
           <button
             type="button"
-            disabled={variant === "warning" && disableContinue}
+            disabled={disableContinue}
             onClick={onAction}
             className="w-full min-h-[48px] py-3.5 px-6 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] font-label-lg font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-0.5 touch-manipulation"
           >
@@ -184,9 +186,11 @@ export default function ProctorOverlay({
             <span>{buttonLabel}</span>
           </button>
 
-          {variant === "warning" && disableContinue && (
+          {disableContinue && (
             <p className="font-body-sm text-on-error-container font-semibold text-center">
-              Close browser developer tools to continue.
+              {blockingReason === "multi_screen"
+                ? "Extra display or display-permission issue detected. Keep only one screen connected (with screen permission allowed) to continue."
+                : "Close browser developer tools to continue."}
             </p>
           )}
 

@@ -53,6 +53,8 @@ export interface ApiRequestOptions {
   skipAuthRedirect?: boolean;
   /** Forward `keepalive: true` to fetch for pagehide / hidden-tab flushing. */
   keepalive?: boolean;
+  /** Optional AbortSignal for user-cancelled requests. */
+  signal?: AbortSignal;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -155,6 +157,7 @@ async function executeAuthorizedFetch(
     auth = true,
     skipAuthRedirect = false,
     keepalive = false,
+    signal,
   } = options;
 
   let token: string | null = null;
@@ -202,6 +205,7 @@ async function executeAuthorizedFetch(
       headers: reqHeaders,
       credentials: "include",
       ...(keepalive ? { keepalive: true } : {}),
+      ...(signal ? { signal } : {}),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     };
   };

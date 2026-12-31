@@ -282,6 +282,26 @@ export default function AttemptTakingClient({
     }
   }, [activeAttemptId, modeVariant, onAttemptFinished, proctor.uiState]);
 
+  // Never allow remaining in running state if multi-screen is still active.
+  useEffect(() => {
+    if (
+      state === "ready" &&
+      attempt?.status === "in_progress" &&
+      enforcement.multiScreenBlocked &&
+      proctor.uiState === "running"
+    ) {
+      const timer = window.setTimeout(() => {
+        proctor.reportEnforcementViolation("multi_screen_detected");
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    attempt?.status,
+    enforcement.multiScreenBlocked,
+    proctor,
+    state,
+  ]);
+
   const {
     statusByQuestion,
     scheduleSave,
@@ -613,7 +633,13 @@ export default function AttemptTakingClient({
                     : null,
                 warningKind: proctor.warningKind,
                 actionError: proctor.actionError,
-                disableWarningContinue: enforcement.devToolsOpen,
+                disableWarningContinue:
+                  enforcement.devToolsOpen || enforcement.multiScreenBlocked,
+                blockingReason: enforcement.multiScreenBlocked
+                  ? "multi_screen"
+                  : enforcement.devToolsOpen
+                  ? "devtools"
+                  : null,
                 onResumeFromGate: () => void proctor.resumeFromGate(),
                 onAcknowledgeWarning: () => void proctor.acknowledgeWarning(),
               }

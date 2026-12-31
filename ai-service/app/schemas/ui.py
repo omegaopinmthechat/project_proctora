@@ -84,7 +84,21 @@ class LinkBlock(BaseModel):
     path: str
 
 
+class QuizShareBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["quiz_share"] = "quiz_share"
+    quizId: str
+    title: str
+    sharePath: str
+
+
 UiBlock = Annotated[
-    QuickRepliesBlock | ConfirmBlock | QuizPreviewBlock | QuizListBlock | LinkBlock,
+    QuickRepliesBlock
+    | ConfirmBlock
+    | QuizPreviewBlock
+    | QuizListBlock
+    | LinkBlock
+    | QuizShareBlock,
     Field(discriminator="type"),
 ]

@@ -15,25 +15,40 @@ import type { ChatBodyInput } from "./ai.schema.js";
 
 const DEFAULT_MODEL_LABEL = "gemini-3.5-flash-lite";
 
+const TEXT_ACTION_LABELS: Record<string, string> = {
+  create_quiz: "Create a quiz",
+  list_quizzes: "My quizzes",
+  untimed: "Untimed",
+  extras_info: "Set difficulty/shuffle",
+  extras_proctor: "Proctoring options",
+  save_draft: "Save as draft",
+};
+
 function formatTitleFromTurn(body: ChatBodyInput): string {
   if (body.message) {
     const clean = body.message.replace(/\s+/g, " ").trim();
     if (clean.length <= AI_DEFAULT_TITLE_MAX_CHARS) return clean;
     return `${clean.slice(0, AI_DEFAULT_TITLE_MAX_CHARS - 3)}...`;
   }
-  const val = body.action?.value ? `: ${body.action.value}` : "";
-  return `Quiz Assistant (${body.action?.kind ?? "action"}${val})`.slice(
-    0,
-    AI_DEFAULT_TITLE_MAX_CHARS,
-  );
+  const val = body.action?.value ?? "";
+  if (body.action?.kind === "text") {
+    if (val.startsWith("publish:")) return "Publish quiz";
+    if (TEXT_ACTION_LABELS[val]) return TEXT_ACTION_LABELS[val];
+  }
+  return "Quiz Assistant";
 }
 
 function formatUserMessageContent(body: ChatBodyInput): string {
   if (body.message) return body.message;
   if (body.action) {
-    return body.action.value
-      ? `[${body.action.kind}:${body.action.value}]`
-      : `[${body.action.kind}]`;
+    if (body.action.kind === "confirm") {
+      return body.action.value ? `[confirm:${body.action.value}]` : "Confirmed";
+    }
+    if (body.action.kind === "cancel") return "Cancel";
+    if (body.action.kind === "select") return "Selected quiz";
+    const val = body.action.value ?? "";
+    if (val.startsWith("publish:")) return "Publish quiz";
+    return TEXT_ACTION_LABELS[val] ?? "Selected option";
   }
   return "";
 }
@@ -111,6 +126,7 @@ export class AiService {
     userId: string,
     authorizationHeader: string,
     body: ChatBodyInput,
+    signal?: AbortSignal,
   ) {
     if (body.message !== undefined && body.message.length > env.AI_MAX_MESSAGE_CHARS) {
       throw new AiMessageTooLongError(env.AI_MAX_MESSAGE_CHARS);
@@ -208,6 +224,7 @@ export class AiService {
           serverNow: new Date().toISOString(),
         },
         authorizationHeader,
+        signal,
       );
 
       if (pyResp.usage.llmCalls > 0) {

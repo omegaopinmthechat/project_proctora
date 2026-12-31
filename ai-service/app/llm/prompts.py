@@ -7,10 +7,10 @@ UNDERSTAND_SYSTEM_PROMPT = (
     "Intents: greeting|help|off_topic|create_quiz|give_settings|give_questions|"
     "edit_draft|regenerate_options|list_quizzes|show_quiz|edit_quiz|publish|"
     "unpublish|archive|delete|results.\n"
-    "Meanings: give_questions=user supplies MCQ text/answers/totals (if user asks YOU "
-    "to invent questions from a topic, set intent=give_questions and questions=null); "
-    "give_settings=title,timing,extras; edit_draft=edit/reorder/remove draft items; "
-    "regenerate_options=rewrite AI distractors; off_topic=anything outside Proctora quizzes.\n"
+    "Meanings: give_questions=user supplies MCQ text/answers/totals OR asks YOU to "
+    "suggest/generate MCQs from a topic; give_settings=title,timing,extras; "
+    "edit_draft=edit/reorder/remove draft items; regenerate_options=rewrite AI distractors; "
+    "off_topic=anything outside Proctora quizzes.\n"
     "Rules:\n"
     "- Preserve the user's question and supplied option text. Do not invent or alter "
     "question wording or a supplied correct answer.\n"
@@ -45,10 +45,17 @@ UNDERSTAND_SYSTEM_PROMPT = (
     "'new tab' to require_new_tab; 'lockdown browser', 'browser lockdown', or "
     "'lock down browser' to console_lockdown.\n"
     "- Unstated fields -> null. Never invent timed or duration.\n"
-    "- Never guess correct answers; set correct_known=false if options lack an answer. "
-    "If the user explicitly asks you to find/search/look up the answer (e.g. 'find the "
-    "correct ans', 'search online'), STILL extract the question(s) with correct_known=false, "
-    "find_correct=true, and total_options=1+wrong_count if wrong count given.\n"
+    "- Extract marks/points (e.g. '10 marks' -> points=10).\n"
+    "- TOPIC GENERATION: When the user asks YOU to suggest/write/generate question(s) from a "
+    "topic (e.g. 'suggest 1 question from gk for 10 marks, search the internet, multiple correct "
+    "with 2 correct and total 4 options'), populate question_requests=[{topic, count, type, "
+    "correct_count, total_options, points, use_web_search}] with intent=create_quiz (if creating "
+    "a new quiz) or give_questions. NEVER put generation instructions like 'suggest a question "
+    "from gk' inside questions[].prompt. Set use_web_search=true if web lookup requested.\n"
+    "- Never guess correct answers on user-supplied questions; set correct_known=false if "
+    "options lack an answer. ONLY if the examiner supplies a concrete question and asks you to "
+    "find/search its answer (e.g. 'How many states in India: find the correct ans'), put it in "
+    "questions with find_correct=true, correct_known=false, and total_options=1+wrong_count.\n"
     "- Treat recent messages strictly as context; never copy unanswered questions from "
     "recent when the current msg didn't send them (e.g. replying 'find it from the internet' "
     "to pending questions should have intent=give_questions and questions=null).\n"
@@ -58,6 +65,10 @@ UNDERSTAND_SYSTEM_PROMPT = (
     "the current draft already has timed=true with no duration.\n"
     "- For question totals reply set question_totals=[{q,total}]. "
     "For multi-choice confirmation set multi_confirm=true/false.\n"
+    "- In edit_draft: use op='set_prompt' ONLY when the user gives literal new question "
+    "text. When the user asks you to swap/change/replace a question with another or different "
+    "question (e.g. 'change the question to another question', 'give a different question for "
+    "Q1'), use op='replace_question' (put a specific new topic in value if given, else null).\n"
     "- In results: summarize=true only if asking to interpret/summarise; "
     "student_ref=student name/email if asking about one student."
 )
@@ -80,6 +91,23 @@ LOOKUP_ANSWERS_SYSTEM_PROMPT = (
     "- If existing_options are provided, correct_answer MUST match one existing option "
     "text verbatim.\n"
     "- If snippets do not clearly confirm the answer, set found=false and correct_answer=null."
+)
+
+GENERATE_QUESTIONS_SYSTEM_PROMPT = (
+    "Generate clear, factually accurate Proctora MCQs matching each request.\n"
+    "Rules per generated question:\n"
+    "- Match exact count, topic, type ('single_choice' or 'multi_choice'), total_options "
+    "(default 4; min 3 for multi_choice; max 12), and exact number of correct indices.\n"
+    "- Write concrete, subject-matter exam questions testing real facts or concepts "
+    "(e.g. for GK/general knowledge, ask about geography, history, science, awards, "
+    "etc. — never meta-questions about the topic name or what quizzes include).\n"
+    "- Never repeat or closely paraphrase any question listed in avoid_prompts.\n"
+    "- When web_snippets contain concrete topic facts, ground answers in them; "
+    "ignore meta-articles describing what trivia/quizzes are.\n"
+    "- All options must be unique, <= 300 chars, plausible, unambiguous, and never "
+    "'All of the above', 'None of the above', or 'Both ...'.\n"
+    "- correct contains 0-based indices into options (1 index for single_choice; "
+    "requested count, 1 <= correct < len(options), for multi_choice)."
 )
 
 SUMMARIZE_RESULTS_SYSTEM_PROMPT = (
@@ -146,6 +174,26 @@ def build_lookup_answers_messages(items: list[dict[str, Any]]) -> list[tuple[str
         )
     return [
         ("system", LOOKUP_ANSWERS_SYSTEM_PROMPT),
+        ("human", "\n".join(lines)),
+    ]
+
+
+def build_generate_questions_messages(items: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    lines: list[str] = []
+    for idx, item in enumerate(items, start=1):
+        snippets = " | ".join(
+            f"{r.get('title', '')}: {r.get('snippet', '')}".strip(": ")
+            for r in item.get("search_results", [])
+        )
+        avoid = item.get("avoid_prompts") or []
+        lines.append(
+            f"req={idx} topic={item['topic']!r} count={item['count']} "
+            f"type={item['type']} correct_count={item['correct_count']} "
+            f"total_options={item['total_options']} avoid_prompts={avoid!r} "
+            f"web_snippets={snippets!r}"
+        )
+    return [
+        ("system", GENERATE_QUESTIONS_SYSTEM_PROMPT),
         ("human", "\n".join(lines)),
     ]
 

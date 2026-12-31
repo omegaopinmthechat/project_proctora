@@ -14,12 +14,26 @@ export const postAiChatHandler: RequestHandler = async (req, res) => {
   if (!authHeader) {
     throw new UnauthorizedError("Missing authorization header");
   }
-  const result = await service.chat(
-    req.user!.id,
-    authHeader,
-    req.body as ChatBodyInput,
-  );
-  res.json({ data: result });
+  const ac = new AbortController();
+  const onClose = () => {
+    if (!res.writableFinished) {
+      ac.abort();
+    }
+  };
+  res.on("close", onClose);
+  try {
+    const result = await service.chat(
+      req.user!.id,
+      authHeader,
+      req.body as ChatBodyInput,
+      ac.signal,
+    );
+    if (!res.writableEnded && !ac.signal.aborted) {
+      res.json({ data: result });
+    }
+  } finally {
+    res.off("close", onClose);
+  }
 };
 
 export const listAiConversationsHandler: RequestHandler = async (req, res) => {

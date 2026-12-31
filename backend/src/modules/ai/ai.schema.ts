@@ -106,6 +106,14 @@ const UiBlockSchema = z.discriminatedUnion("type", [
       path: RelativePathSchema,
     })
     .strict(),
+  z
+    .object({
+      type: z.literal("quiz_share"),
+      quizId: z.string().min(1),
+      title: z.string(),
+      sharePath: RelativePathSchema,
+    })
+    .strict(),
 ]);
 
 export type UiBlock = z.infer<typeof UiBlockSchema>;

@@ -29,6 +29,7 @@ export interface ProctorWorkspaceProps {
   warningKind: WarningKind;
   actionError: string | null;
   disableWarningContinue?: boolean;
+  blockingReason?: "devtools" | "multi_screen" | null;
   onResumeFromGate: () => void;
   onAcknowledgeWarning: () => void;
 }
@@ -374,6 +375,7 @@ export default function QuizTakingWorkspace({
           isRecording={proctor.isRecording}
           actionError={proctor.actionError}
           disableContinue={Boolean(proctor.disableWarningContinue)}
+          blockingReason={proctor.blockingReason ?? null}
           candidateHandle={candidateHandle}
           remainingSeconds={remainingSeconds}
           onAction={

@@ -15,11 +15,18 @@ from app.rules.quiz_rules import (
     OPTIONS_MIN,
     is_forbidden_ai_option,
     normalize_whitespace,
+    validate_option_text_unique,
     validate_proctoring,
     validate_quiz_draft,
     validate_timing,
 )
-from app.schemas.plan import DraftEdit, QuestionInput, SettingsPatch, TurnPlan
+from app.schemas.plan import (
+    DraftEdit,
+    QuestionInput,
+    QuestionRequestInput,
+    SettingsPatch,
+    TurnPlan,
+)
 from app.schemas.state import (
     AgentState,
     OptionDraft,
@@ -43,8 +50,21 @@ _WEB_LOOKUP_RE = re.compile(
 )
 
 
+_REPLACE_INSTRUCTION_RE = re.compile(
+    r"^(?:no\s+)?(?:please\s+)?(?:change|replace|swap|give|suggest|make|generate|pick|write)\b"
+    r".*\b(?:another|other|different|new)\s+question\b"
+    r"|^(?:another|different|new)\s+question$",
+    flags=re.IGNORECASE,
+)
+
+
 def _is_web_lookup_request(text: str) -> bool:
     return bool(text and _WEB_LOOKUP_RE.search(text))
+
+
+def _is_replace_instruction_text(text: str) -> bool:
+    cleaned = normalize_whitespace(text)
+    return bool(cleaned and _REPLACE_INSTRUCTION_RE.search(cleaned))
 
 _LETTER_TO_IDX = {chr(ord("a") + i): i for i in range(12)}
 
@@ -586,6 +606,161 @@ async def _resolve_web_lookup_answers(
     return updated_usage, None
 
 
+def _normalize_topic_search_query(topic: str) -> str:
+    cleaned = normalize_whitespace(topic)
+    if re.fullmatch(r"gk|general\s+knowledge", cleaned, flags=re.IGNORECASE):
+        return "world geography science history notable facts"
+    expanded = re.sub(r"\bgk\b", "general knowledge", cleaned, flags=re.IGNORECASE)
+    return f"{expanded} facts"
+
+
+async def _generate_questions_from_requests(
+    *,
+    requests: list[QuestionRequestInput],
+    max_questions: int,
+    available_slots: int,
+    existing_working_len: int,
+    llm_client: GeminiLlmClient,
+    usage: dict[str, Any],
+    max_calls: int,
+    token_cap: int,
+    web_search_enabled: bool,
+    web_search_timeout_ms: int,
+    tavily_api_key: str | None,
+) -> tuple[list[dict[str, Any]], str | None, dict[str, Any], dict[str, str] | None]:
+    slots = max(0, available_slots - existing_working_len)
+    if not requests or slots <= 0:
+        return [], None, usage, None
+
+    norm_reqs: list[dict[str, Any]] = []
+    search_targets: list[tuple[int, str]] = []
+    remaining_budget = min(max_questions, slots)
+
+    for req in requests:
+        topic = normalize_whitespace(req.topic)
+        if not topic or remaining_budget <= 0:
+            continue
+        if req.points is not None and (req.points < 1 or req.points > 100):
+            return [], "Question marks/points must be between 1 and 100.", usage, None
+
+        q_type = req.type or (
+            "multi_choice" if (req.correct_count or 0) > 1 else "single_choice"
+        )
+        total_opts = req.total_options if req.total_options is not None else 4
+        if total_opts < OPTIONS_MIN or total_opts > OPTIONS_MAX:
+            return (
+                [],
+                f"Total options must be between {OPTIONS_MIN} and {OPTIONS_MAX}.",
+                usage,
+                None,
+            )
+        if q_type == "multi_choice" and total_opts < MULTI_MIN_OPTIONS:
+            total_opts = max(MULTI_MIN_OPTIONS, 4)
+
+        if q_type == "single_choice":
+            corr_count = 1
+        else:
+            raw_cc = req.correct_count if req.correct_count is not None else 2
+            corr_count = max(1, min(total_opts - 1, raw_cc))
+
+        cnt = min(max(1, req.count), remaining_budget)
+        remaining_budget -= cnt
+
+        entry: dict[str, Any] = {
+            "topic": topic,
+            "count": cnt,
+            "type": q_type,
+            "correct_count": corr_count,
+            "total_options": total_opts,
+            "points": req.points,
+            "avoid_prompts": [],
+            "search_results": [],
+        }
+        req_idx = len(norm_reqs)
+        norm_reqs.append(entry)
+        if req.use_web_search and web_search_enabled:
+            search_targets.append((req_idx, _normalize_topic_search_query(topic)))
+
+    if not norm_reqs:
+        return [], None, usage, None
+
+    if search_targets:
+        search_lists = await asyncio.gather(
+            *(
+                search_web(
+                    query,
+                    timeout_ms=web_search_timeout_ms,
+                    tavily_api_key=tavily_api_key,
+                )
+                for _idx, query in search_targets
+            )
+        )
+        for (req_idx, _query), results in zip(search_targets, search_lists, strict=True):
+            norm_reqs[req_idx]["search_results"] = results
+
+    try:
+        out, updated_usage = await llm_client.generate_questions(
+            items=norm_reqs,
+            usage=usage,
+            max_calls=max_calls,
+            token_cap=token_cap,
+        )
+    except ModelRateLimitedError as exc:
+        return [], None, usage, {"code": "MODEL_RATE_LIMITED", "message": str(exc)}
+    except ModelCallError as exc:
+        return [], None, usage, {"code": "MODEL_ERROR", "message": str(exc)}
+    except TurnBudgetExceededError as exc:
+        return [], None, usage, {"code": "TURN_TOKEN_CAP", "message": exc.message}
+
+    point_schedule: list[int | None] = []
+    for req_entry in norm_reqs:
+        req_pts: int | None = req_entry["points"]
+        req_cnt = int(req_entry["count"])
+        point_schedule.extend([req_pts] * req_cnt)
+
+    generated: list[dict[str, Any]] = []
+    for idx, q_item in enumerate(out.questions):
+        if len(generated) >= min(max_questions, slots):
+            break
+        clean_prompt = normalize_whitespace(q_item.prompt)
+        clean_opts = [normalize_whitespace(opt) for opt in q_item.options]
+        if not clean_prompt:
+            continue
+        if len(clean_opts) < OPTIONS_MIN or len(clean_opts) > OPTIONS_MAX:
+            continue
+        if any(not o or len(o) > OPTION_MAX_CHARS or is_forbidden_ai_option(o) for o in clean_opts):
+            continue
+        if not validate_option_text_unique(clean_opts):
+            continue
+
+        valid_corr = sorted({c for c in q_item.correct if 0 <= c < len(clean_opts)})
+        item_type = q_item.type
+        if item_type == "single_choice" and len(valid_corr) != 1:
+            continue
+        if item_type == "multi_choice":
+            if len(clean_opts) < MULTI_MIN_OPTIONS:
+                continue
+            if len(valid_corr) < 1 or len(valid_corr) > len(clean_opts) - 1:
+                continue
+
+        pts = point_schedule[idx] if idx < len(point_schedule) else norm_reqs[0]["points"]
+        generated.append(
+            {
+                "prompt": clean_prompt,
+                "options": clean_opts,
+                "correct": valid_corr,
+                "correct_known": True,
+                "find_correct": False,
+                "ai_indices": list(range(len(clean_opts))),
+                "type": item_type,
+                "total_options": len(clean_opts),
+                "points": pts,
+            }
+        )
+
+    return generated, None, updated_usage, None
+
+
 def make_create_flow_node(
     *,
     llm_client: GeminiLlmClient,
@@ -611,7 +786,12 @@ def make_create_flow_node(
             has_existing = (mode in ("create", "edit")) and (
                 bool(draft.title) or bool(draft.questions) or bool(pending_qs)
             )
-            if has_existing and not plan.settings and plan.questions and not draft.questions:
+            if (
+                has_existing
+                and not plan.settings
+                and (plan.questions or plan.question_requests)
+                and not draft.questions
+            ):
                 # Continuing draft setup with the initial batch of questions.
                 pass
             elif has_existing and not plan.settings:
@@ -638,7 +818,7 @@ def make_create_flow_node(
                             "reply": err_msg,
                             "ui": [],
                         }
-            if plan.questions:
+            if plan.questions or plan.question_requests:
                 # Fall through into question ingestion below!
                 pass
             else:
@@ -660,7 +840,11 @@ def make_create_flow_node(
             draft, err_msg = _apply_settings_patch(draft, plan.settings)
             if err_msg:
                 return {"draft": draft.model_dump(), "reply": err_msg, "ui": []}
-            if plan.intent == "give_settings" and not plan.questions:
+            if (
+                plan.intent == "give_settings"
+                and not plan.questions
+                and not plan.question_requests
+            ):
                 if draft.questions and not pending_qs and draft.title and draft.timed is not None:
                     return _build_draft_review_response(
                         draft,
@@ -682,23 +866,178 @@ def make_create_flow_node(
             if not draft.questions:
                 return {"reply": replies.ASK_QUESTIONS, "ui": []}
             if not plan.edits:
-                return {
-                    "reply": "Tell me which question or option number you'd like to change.",
-                    "ui": [],
-                }
-            draft, err_msg = _apply_edits(draft, plan.edits)
-            if err_msg:
-                return {"reply": err_msg, "ui": []}
-            if not draft.questions:
-                return {
-                    "phase": "questions",
-                    "mode": mode,
-                    "draft": draft.model_dump(),
-                    "pending": None,
-                    "reply": "Removed that question. Send more questions whenever ready.",
-                    "ui": [],
-                }
-            return _build_draft_review_response(draft, mode, turn_id)
+                user_edit_msg = normalize_whitespace(str(state.get("user_message") or ""))
+                if _is_replace_instruction_text(user_edit_msg):
+                    plan.edits = [DraftEdit(op="replace_question", q=1, value=None)]
+                else:
+                    return {
+                        "reply": "Tell me which question or option number you'd like to change.",
+                        "ui": [],
+                    }
+
+            normalized_edits: list[DraftEdit] = []
+            for e in plan.edits:
+                if e.op == "set_prompt" and _is_replace_instruction_text(str(e.value or "")):
+                    normalized_edits.append(
+                        DraftEdit(op="replace_question", q=e.q, value=None)
+                    )
+                else:
+                    normalized_edits.append(e)
+
+            replace_edits = [e for e in normalized_edits if e.op == "replace_question"]
+            standard_edits = [e for e in normalized_edits if e.op != "replace_question"]
+
+            if standard_edits:
+                draft, err_msg = _apply_edits(draft, standard_edits)
+                if err_msg:
+                    return {"reply": err_msg, "ui": []}
+                if not draft.questions:
+                    return {
+                        "phase": "questions",
+                        "mode": mode,
+                        "draft": draft.model_dump(),
+                        "pending": None,
+                        "reply": "Removed that question. Send more questions whenever ready.",
+                        "ui": [],
+                    }
+
+            if replace_edits:
+                avoid_list = [q.prompt for q in draft.questions if q.prompt]
+                replace_payloads: list[dict[str, Any]] = []
+                replace_indices: list[int] = []
+                for e in replace_edits:
+                    q_idx = e.q - 1
+                    if q_idx < 0 or q_idx >= len(draft.questions):
+                        return {
+                            "reply": f"Question {e.q} does not exist (1-{len(draft.questions)}).",
+                            "ui": [],
+                        }
+                    target_q = draft.questions[q_idx]
+                    raw_hint = normalize_whitespace(str(e.value or ""))
+                    if _is_replace_instruction_text(raw_hint):
+                        raw_hint = ""
+                    topic = (
+                        raw_hint
+                        or (draft.topic or "").strip()
+                        or "world geography science history notable facts"
+                    )
+                    q_type = target_q.type or "single_choice"
+                    total_opts = max(
+                        MULTI_MIN_OPTIONS if q_type == "multi_choice" else OPTIONS_MIN,
+                        len(target_q.options) or 4,
+                    )
+                    corr_count = (
+                        1
+                        if q_type == "single_choice"
+                        else max(1, min(total_opts - 1, len(target_q.correct) or 2))
+                    )
+                    replace_indices.append(q_idx)
+                    replace_payloads.append(
+                        {
+                            "topic": topic,
+                            "count": 1,
+                            "type": q_type,
+                            "correct_count": corr_count,
+                            "total_options": total_opts,
+                            "points": target_q.points,
+                            "avoid_prompts": avoid_list,
+                            "search_results": [],
+                        }
+                    )
+
+                if web_search_enabled and replace_payloads:
+                    search_lists = await asyncio.gather(
+                        *(
+                            search_web(
+                                _normalize_topic_search_query(item["topic"]),
+                                timeout_ms=web_search_timeout_ms,
+                                tavily_api_key=tavily_api_key,
+                            )
+                            for item in replace_payloads
+                        )
+                    )
+                    for item, s_res in zip(replace_payloads, search_lists, strict=True):
+                        item["search_results"] = s_res
+
+                try:
+                    gen_out, usage = await llm_client.generate_questions(
+                        items=replace_payloads,
+                        usage=usage,
+                        max_calls=max_calls,
+                        token_cap=token_cap,
+                    )
+                except ModelRateLimitedError as exc:
+                    return {
+                        "usage": usage,
+                        "error": {"code": "MODEL_RATE_LIMITED", "message": str(exc)},
+                    }
+                except ModelCallError as exc:
+                    return {
+                        "usage": usage,
+                        "error": {"code": "MODEL_ERROR", "message": str(exc)},
+                    }
+                except TurnBudgetExceededError as exc:
+                    return {
+                        "usage": usage,
+                        "error": {"code": "TURN_TOKEN_CAP", "message": exc.message},
+                    }
+
+                replaced_any = False
+                for pos, q_idx in enumerate(replace_indices):
+                    if pos >= len(gen_out.questions):
+                        continue
+                    q_item = gen_out.questions[pos]
+                    clean_prompt = normalize_whitespace(q_item.prompt)
+                    clean_opts = [normalize_whitespace(opt) for opt in q_item.options]
+                    if (
+                        not clean_prompt
+                        or clean_prompt.lower() in {a.lower() for a in avoid_list}
+                        or len(clean_opts) < OPTIONS_MIN
+                        or len(clean_opts) > OPTIONS_MAX
+                        or any(
+                            not o or len(o) > OPTION_MAX_CHARS or is_forbidden_ai_option(o)
+                            for o in clean_opts
+                        )
+                        or not validate_option_text_unique(clean_opts)
+                    ):
+                        continue
+                    valid_corr = sorted({c for c in q_item.correct if 0 <= c < len(clean_opts)})
+                    item_type = q_item.type
+                    if item_type == "single_choice" and len(valid_corr) != 1:
+                        continue
+                    if item_type == "multi_choice" and (
+                        len(clean_opts) < MULTI_MIN_OPTIONS
+                        or len(valid_corr) < 1
+                        or len(valid_corr) > len(clean_opts) - 1
+                    ):
+                        continue
+                    prev_q = draft.questions[q_idx]
+                    draft.questions[q_idx] = QuestionDraft(
+                        server_id=prev_q.server_id,
+                        prompt=clean_prompt,
+                        type=item_type,
+                        options=[OptionDraft(text=t, ai=True) for t in clean_opts],
+                        correct=valid_corr,
+                        total_options=len(clean_opts),
+                        points=prev_q.points,
+                    )
+                    replaced_any = True
+
+                if not replaced_any:
+                    return {
+                        "mode": mode,
+                        "draft": draft.model_dump(),
+                        "usage": usage,
+                        "reply": (
+                            "Couldn't generate a replacement question just now. "
+                            "Try specifying a topic or sending the question directly."
+                        ),
+                        "ui": [],
+                    }
+
+            res = _build_draft_review_response(draft, mode, turn_id)
+            res["usage"] = usage
+            return res
 
         # 4. Regenerate AI options for named questions (or all with AI options)
         if plan.intent == "regenerate_options":
@@ -795,6 +1134,7 @@ def make_create_flow_node(
                 for p in pending_qs
             )
         )
+        has_gen_requests = bool(plan.question_requests)
         can_consume_direct_correct = (
             single_pending_need_correct
             and not wants_web_lookup
@@ -803,12 +1143,14 @@ def make_create_flow_node(
             and not plan.summarize
             and plan.multi_confirm is None
             and not plan.questions
+            and not has_gen_requests
             and plan.intent in ("give_questions", "create_quiz", "off_topic")
         )
         if (
             plan.intent in ("give_questions", "create_quiz")
             or can_consume_direct_correct
             or pending_lookup_request
+            or has_gen_requests
         ):
             # A bare numeric answer (e.g. "4") to "which option is correct?" can be
             # misread by the LLM as question_totals; do not treat it as total_options
@@ -816,6 +1158,7 @@ def make_create_flow_node(
             ignore_totals_for_direct_correct = (
                 single_pending_need_correct
                 and not plan.questions
+                and not has_gen_requests
                 and plan.question_totals is not None
                 and pending_qs[0].get("reason") == "need_correct"
                 and not re.search(r"\b(?:total|options?)\b", user_msg_clean, flags=re.IGNORECASE)
@@ -830,8 +1173,27 @@ def make_create_flow_node(
                     or pending_lookup_request
                 )
             )
-            if not plan.questions and not has_pending_answers:
-                return {"reply": replies.CANT_WRITE_QUESTIONS, "ui": []}
+            if not plan.questions and not has_pending_answers and not has_gen_requests:
+                if draft.questions and not pending_qs:
+                    msg, ui, next_phase = _next_settings_prompt(draft)
+                    needs_more = (
+                        not draft.title
+                        or draft.timed is None
+                        or (draft.timed and draft.duration_seconds is None)
+                    )
+                    if msg and needs_more:
+                        return {
+                            "phase": next_phase,
+                            "mode": mode,
+                            "draft": draft.model_dump(),
+                            "usage": usage,
+                            "reply": msg,
+                            "ui": ui,
+                        }
+                    res = _build_draft_review_response(draft, mode, turn_id)
+                    res["usage"] = usage
+                    return res
+                return {"reply": replies.ASK_QUESTIONS, "ui": []}
 
             working: list[dict[str, Any]] = []
             for p in pending_qs:
@@ -1030,6 +1392,43 @@ def make_create_flow_node(
                 ):
                     continue
                 working.append(c_in)
+
+            if has_gen_requests:
+                gen_qs, gen_err_msg, usage, gen_llm_err = await _generate_questions_from_requests(
+                    requests=list(plan.question_requests or []),
+                    max_questions=max_questions,
+                    available_slots=available_slots,
+                    existing_working_len=len(working) + len(incoming),
+                    llm_client=llm_client,
+                    usage=usage,
+                    max_calls=max_calls,
+                    token_cap=token_cap,
+                    web_search_enabled=web_search_enabled,
+                    web_search_timeout_ms=web_search_timeout_ms,
+                    tavily_api_key=tavily_api_key,
+                )
+                if gen_llm_err is not None:
+                    return {"usage": usage, "error": gen_llm_err}
+                if gen_err_msg is not None:
+                    return {
+                        "mode": mode,
+                        "draft": draft.model_dump(),
+                        "usage": usage,
+                        "reply": gen_err_msg,
+                        "ui": [],
+                    }
+                if not gen_qs and not working and not incoming:
+                    return {
+                        "mode": mode,
+                        "draft": draft.model_dump(),
+                        "usage": usage,
+                        "reply": (
+                            "Couldn't generate valid questions for that request. "
+                            "Please rephrase with the topic and option count."
+                        ),
+                        "ui": [],
+                    }
+                working.extend(gen_qs)
 
             usage, lookup_err = await _resolve_web_lookup_answers(
                 working=working,

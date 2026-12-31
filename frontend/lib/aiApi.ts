@@ -60,12 +60,20 @@ export interface AiLinkBlock {
   path: string;
 }
 
+export interface AiQuizShareBlock {
+  type: "quiz_share";
+  quizId: string;
+  title: string;
+  sharePath: string;
+}
+
 export type AiUiBlock =
   | AiQuickRepliesBlock
   | AiConfirmBlock
   | AiQuizPreviewBlock
   | AiQuizListBlock
-  | AiLinkBlock;
+  | AiLinkBlock
+  | AiQuizShareBlock;
 
 export interface AiUsageSummary {
   quota: number;
@@ -117,10 +125,11 @@ export interface AiConversationDetail {
 }
 
 export const aiApi = {
-  chat(body: AiChatRequest) {
+  chat(body: AiChatRequest, options?: { signal?: AbortSignal }) {
     return apiRequest<AiChatResponse>("/api/ai/chat", {
       method: "POST",
       body,
+      signal: options?.signal,
     });
   },
   listConversations(page = 1, pageSize = 20, skipAuthRedirect = false) {

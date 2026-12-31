@@ -28,6 +28,7 @@ import {
   detectDeviceClass,
   probeVm,
   requestScreenReport,
+  startScreenMonitor,
 } from "../../../lib/enforcement/device";
 import {
   getOrCreateExamTabId,
@@ -211,6 +212,33 @@ function ExamTabContent() {
     };
   }, [loadQuizInfo, stopLockdown]);
 
+  // Keep SetupChecks screen status live so plugging a 2nd screen before Begin Exam flips it immediately.
+  const screenCheckGranted =
+    viewState === "setup" &&
+    Boolean(info?.checks?.multiScreen) &&
+    setupState.screensReport?.permission === "granted";
+
+  useEffect(() => {
+    if (!screenCheckGranted) return;
+    let cancelled = false;
+    const stop = startScreenMonitor({
+      onViolation: () => {
+        if (!cancelled) {
+          void handleCheckScreens();
+        }
+      },
+      onBlockedChange: () => {
+        if (!cancelled) {
+          void handleCheckScreens();
+        }
+      },
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [handleCheckScreens, screenCheckGranted]);
+
   // Install console lockdown on `/exam/[slug]` mount once checks.consoleLockdown is confirmed (§6.5)
   const shouldInstallLockdown =
     Boolean(info?.proctored && info?.checks?.consoleLockdown && deviceClass === "desktop") &&
@@ -322,11 +350,40 @@ function ExamTabContent() {
       return;
     }
 
+    let liveScreensReport = setupState.screensReport;
+    if (checks.multiScreen) {
+      liveScreensReport = await requestScreenReport();
+      setSetupState((prev) => ({
+        ...prev,
+        screensChecking: false,
+        screensReport: liveScreensReport,
+      }));
+      if (
+        liveScreensReport.isExtended === true ||
+        (liveScreensReport.screenCount !== null && liveScreensReport.screenCount > 1)
+      ) {
+        await exitAppFullscreen();
+        setBeginError("More than one screen is connected. Disconnect extra displays and try again.");
+        setStarting(false);
+        return;
+      }
+      if (
+        !liveScreensReport.apiAvailable ||
+        liveScreensReport.permission !== "granted" ||
+        liveScreensReport.screenCount === null
+      ) {
+        await exitAppFullscreen();
+        setBeginError("Screen verification is required before starting this exam.");
+        setStarting(false);
+        return;
+      }
+    }
+
     const devicePayload: DeviceReport = {
       deviceClass,
       maxTouchPoints,
-      ...(checks.multiScreen && setupState.screensReport
-        ? { screens: setupState.screensReport }
+      ...(checks.multiScreen && liveScreensReport
+        ? { screens: liveScreensReport }
         : {}),
       ...(checks.virtualMachine && setupState.vmReport
         ? { vm: setupState.vmReport }

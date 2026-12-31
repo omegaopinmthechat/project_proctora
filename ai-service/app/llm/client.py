@@ -10,6 +10,7 @@ from app.config import Settings
 from app.llm.budgets import assert_can_call_llm, assert_within_budget_after_call
 from app.llm.prompts import (
     build_complete_options_messages,
+    build_generate_questions_messages,
     build_lookup_answers_messages,
     build_summarize_results_messages,
     build_understand_messages,
@@ -17,6 +18,7 @@ from app.llm.prompts import (
 from app.llm.usage import extract_usage_from_message, merge_usage
 from app.schemas.plan import (
     CompleteOptionsOutput,
+    GenerateQuestionsOutput,
     LookupAnswersOutput,
     SummarizeResultsOutput,
     TurnPlan,
@@ -270,4 +272,26 @@ class GeminiLlmClient:
             max_calls=max_calls,
             token_cap=token_cap,
             call_name="lookup_answers",
+        )
+
+    async def generate_questions(
+        self,
+        *,
+        items: list[dict[str, Any]],
+        usage: dict[str, Any],
+        max_calls: int,
+        token_cap: int,
+    ) -> tuple[GenerateQuestionsOutput, dict[str, int]]:
+        messages = build_generate_questions_messages(items)
+        total_count = sum(int(i.get("count", 1)) for i in items)
+        base_budget = min(4096, max(2048, total_count * 512 + 512))
+        budget = min(8192, self._budget_with_thinking(base_budget, max(base_budget, 4096)))
+        return await self._invoke_structured(
+            schema=GenerateQuestionsOutput,
+            messages=messages,
+            max_output_tokens=budget,
+            usage=usage,
+            max_calls=max_calls,
+            token_cap=token_cap,
+            call_name="generate_questions",
         )
