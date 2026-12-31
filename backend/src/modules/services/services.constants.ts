@@ -43,4 +43,4 @@ export const VALID_SERVICE_KEYS = new Set<string>(
   SERVICE_DEFINITIONS.map((def) => def.key),
 );
 
-export const SERVICE_STATUS_CACHE_MS = 2_000;
+export const SERVICE_STATUS_CACHE_MS = 10_000;
