@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import AdminAiUsagePanel from "../components/AdminAiUsagePanel";
+import AdminAuthScreen from "../components/AdminAuthScreen";
+import AdminShell, { type AdminTab } from "../components/AdminShell";
+import AdminTeamPanel from "../components/AdminTeamPanel";
+import ServiceControlPanel from "../components/ServiceControlPanel";
 import {
   AdminApiError,
   type AdminRecord,
@@ -15,21 +20,18 @@ import {
 } from "../lib/adminApi";
 
 type AuthView = "login" | "reset";
-type AdminTab = "services" | "ai_usage" | "admins";
 
 export default function AdminPortalPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentAdmin, setCurrentAdmin] = useState<AdminRecord | null>(null);
   const [authView, setAuthView] = useState<AuthView>("login");
 
-  // Login state
+  // Login & OTP state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string>("");
-  const [authError, setAuthError] = useState<string>("");
-
-  // First-login / password reset OTP state
+  const [authNotice, setAuthNotice] = useState("");
+  const [authError, setAuthError] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -46,6 +48,7 @@ export default function AdminPortalPage() {
   const [panelError, setPanelError] = useState("");
   const [panelSuccess, setPanelSuccess] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   // Navigation & Google AI Usage state
   const [activeTab, setActiveTab] = useState<AdminTab>("ai_usage");
@@ -58,6 +61,13 @@ export default function AdminPortalPage() {
   const [aiSelectedUserId, setAiSelectedUserId] = useState<string | null>(null);
   const [aiSelectedModel, setAiSelectedModel] = useState("");
   const [aiPage, setAiPage] = useState(1);
+
+  // Auto-dismiss success notifications after 5s
+  useEffect(() => {
+    if (!panelSuccess) return;
+    const timer = window.setTimeout(() => setPanelSuccess(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [panelSuccess]);
 
   const loadAiUsage = useCallback(
     async (opts?: {
@@ -86,7 +96,9 @@ export default function AdminPortalPage() {
           setAdminToken(null);
           return;
         }
-        setAiError(err instanceof Error ? err.message : "Failed to load Google AI usage telemetry.");
+        setAiError(
+          err instanceof Error ? err.message : "Failed to load Google AI usage telemetry.",
+        );
       } finally {
         setAiLoading(false);
       }
@@ -114,13 +126,22 @@ export default function AdminPortalPage() {
         return next;
       });
       setAdmins(adminList);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString(undefined, {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      );
     } catch (err) {
       if (err instanceof AdminApiError && err.status === 401) {
         setCurrentAdmin(null);
         setAdminToken(null);
         return;
       }
-      setPanelError(err instanceof Error ? err.message : "Failed to load admin console data.");
+      setPanelError(
+        err instanceof Error ? err.message : "Failed to load admin console data.",
+      );
     } finally {
       setRefreshing(false);
     }
@@ -244,14 +265,19 @@ export default function AdminPortalPage() {
     setAuthNotice("Signed out of Proctora Admin Console.");
   };
 
-  const handleToggleService = async (service: ServiceRecord) => {
+  const handleToggleService = async (
+    service: ServiceRecord,
+    reasonOverride?: string,
+  ) => {
     if (updatingKey) return;
     setUpdatingKey(service.key);
     setPanelError("");
     setPanelSuccess("");
     try {
       const nextDown = !service.isDown;
-      const reasonVal = (reasons[service.key] ?? "").trim() || null;
+      const rawReason =
+        reasonOverride !== undefined ? reasonOverride : reasons[service.key] ?? "";
+      const reasonVal = rawReason.trim() || null;
       const updated = await adminApi.updateServiceStatus(
         service.key,
         nextDown,
@@ -260,12 +286,16 @@ export default function AdminPortalPage() {
       setServices((prev) => prev.map((s) => (s.key === updated.key ? updated : s)));
       if (!nextDown) {
         setReasons((prev) => ({ ...prev, [updated.key]: "" }));
+      } else if (reasonOverride !== undefined) {
+        setReasons((prev) => ({ ...prev, [updated.key]: reasonOverride }));
       }
       setPanelSuccess(
         `${updated.name} is now ${updated.isDown ? "DOWN (maintenance mode)" : "OPERATIONAL"}.`,
       );
     } catch (err) {
-      setPanelError(err instanceof Error ? err.message : "Could not update service status.");
+      setPanelError(
+        err instanceof Error ? err.message : "Could not update service status.",
+      );
     } finally {
       setUpdatingKey(null);
     }
@@ -282,10 +312,12 @@ export default function AdminPortalPage() {
       setAdmins((prev) => [...prev, created]);
       setNewAdminEmail("");
       setPanelSuccess(
-        `Added ${created.email}. On their first sign-in attempt, they will verify via email OTP to set a password.`,
+        `Added ${created.email}. On first sign-in, they will verify via email OTP to set a password.`,
       );
     } catch (err) {
-      setPanelError(err instanceof Error ? err.message : "Failed to add administrator.");
+      setPanelError(
+        err instanceof Error ? err.message : "Failed to add administrator.",
+      );
     } finally {
       setAddingAdmin(false);
     }
@@ -293,9 +325,10 @@ export default function AdminPortalPage() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-surface flex items-center justify-center p-6">
-        <div className="px-6 py-4 rounded-2xl bg-surface-container-lowest border-2 border-on-surface shadow-[4px_4px_0px_#1c1a24] font-label-md">
-          Verifying administrator session…
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 px-5 py-3.5 rounded-xl bg-white border border-slate-200 shadow-sm text-sm font-medium text-slate-700">
+          <span className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-indigo-600 animate-spin" />
+          <span>Verifying administrator session…</span>
         </div>
       </div>
     );
@@ -303,480 +336,155 @@ export default function AdminPortalPage() {
 
   if (!currentAdmin) {
     return (
-      <div className="min-h-screen bg-surface flex flex-col">
-        <header className="h-20 bg-[#5003C0] border-b-4 border-on-surface px-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary-container border-2 border-on-surface flex items-center justify-center">
-              <span className="material-symbols-outlined text-[20px] text-on-surface">
-                admin_panel_settings
-              </span>
-            </div>
-            <div>
-              <span className="font-headline-sm text-xl text-white font-semibold">
-                Proctora Admin
-              </span>
-              <p className="text-xs text-white/80">Standalone Operations Console</p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface font-label-sm text-xs font-bold">
-            Email + OTP Auth Only
-          </span>
-        </header>
-
-        <main className="flex-1 flex items-center justify-center px-4 py-12">
-          <div className="w-full max-w-md bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-6 sm:p-8 shadow-[6px_6px_0px_#1c1a24]">
-            <h1 className="font-headline-md text-2xl sm:text-3xl text-on-surface mb-1">
-              {authView === "login" ? "Administrator Sign In" : "Set Password via Email OTP"}
-            </h1>
-            <p className="font-body-sm text-sm text-on-surface-variant mb-6">
-              {authView === "login"
-                ? "Enter your admin email. First-time admins can leave password blank to receive a setup OTP."
-                : `Enter the 6-digit code sent to ${email} and choose a strong password.`}
-            </p>
-
-            {authNotice && (
-              <div className="mb-4 p-3 rounded-xl bg-primary-container/50 border-2 border-on-surface font-body-sm text-sm text-on-surface">
-                {authNotice}
-              </div>
-            )}
-
-            {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-error-container border-2 border-on-surface font-body-sm text-sm text-on-error-container">
-                {authError}
-              </div>
-            )}
-
-            {authView === "login" ? (
-              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
-                <div>
-                  <label className="block font-label-md text-sm mb-1.5" htmlFor="admin-email">
-                    Admin Email
-                  </label>
-                  <input
-                    id="admin-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="email@email.email"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-label-md text-sm mb-1.5" htmlFor="admin-password">
-                    Password <span className="text-on-surface-variant font-normal">(blank on 1st login)</span>
-                  </label>
-                  <input
-                    id="admin-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authBusy}
-                  className="w-full py-3 rounded-full bg-secondary text-on-secondary border-2 border-on-surface font-label-lg font-bold shadow-[3px_3px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_#1c1a24] transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {authBusy ? "Checking..." : "Sign In"}
-                </button>
-
-                <div className="pt-2 flex justify-center">
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleSendResetOtp()}
-                    className="font-label-sm text-xs text-secondary underline hover:opacity-80 cursor-pointer"
-                  >
-                    Forgot password? Reset with Email OTP
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void handleResetSubmit(e)} className="space-y-4">
-                <div>
-                  <label className="block font-label-md text-sm mb-1.5" htmlFor="otp-code">
-                    6-Digit Email OTP
-                  </label>
-                  <input
-                    id="otp-code"
-                    type="text"
-                    required
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                    placeholder="123456"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md tracking-widest focus:outline-none focus:ring-2 focus:ring-primary-container"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-label-md text-sm mb-1.5" htmlFor="new-password">
-                    New Password (min 8 chars)
-                  </label>
-                  <input
-                    id="new-password"
-                    type="password"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Choose a strong password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-label-md text-sm mb-1.5" htmlFor="confirm-password">
-                    Confirm Password
-                  </label>
-                  <input
-                    id="confirm-password"
-                    type="password"
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat new password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authBusy}
-                  className="w-full py-3 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface font-label-lg font-bold shadow-[3px_3px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_#1c1a24] transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {authBusy ? "Saving..." : "Save Password & Continue"}
-                </button>
-
-                <div className="pt-2 flex items-center justify-between gap-2 text-xs">
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleSendResetOtp()}
-                    className="font-label-sm text-secondary underline cursor-pointer"
-                  >
-                    Resend OTP
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthView("login");
-                      setAuthError("");
-                    }}
-                    className="font-label-sm text-on-surface-variant underline cursor-pointer"
-                  >
-                    Back to Sign In
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </main>
-      </div>
+      <AdminAuthScreen
+        authView={authView}
+        email={email}
+        password={password}
+        otpCode={otpCode}
+        newPassword={newPassword}
+        confirmPassword={confirmPassword}
+        authBusy={authBusy}
+        authNotice={authNotice}
+        authError={authError}
+        onEmailChange={setEmail}
+        onPasswordChange={setPassword}
+        onOtpCodeChange={setOtpCode}
+        onNewPasswordChange={setNewPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+        onLoginSubmit={(e) => void handleLoginSubmit(e)}
+        onResetSubmit={(e) => void handleResetSubmit(e)}
+        onSendResetOtp={() => void handleSendResetOtp()}
+        onSwitchView={(view) => {
+          setAuthView(view);
+          setAuthError("");
+        }}
+      />
     );
   }
 
+  const downServicesCount = services.filter((s) => s.isDown).length;
+
   return (
-    <div className="min-h-screen bg-surface flex flex-col">
-      <header className="h-20 bg-[#5003C0] border-b-4 border-on-surface px-4 sm:px-8 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-primary-container border-2 border-on-surface flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[20px] text-on-surface">
-              admin_panel_settings
-            </span>
-          </div>
-          <div className="min-w-0">
-            <span className="font-headline-sm text-lg sm:text-xl text-white font-semibold block truncate">
-              Proctora Service Control
-            </span>
-            <p className="text-xs text-white/80 truncate">{currentAdmin.email}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => void loadDashboard()}
-            className="px-3.5 py-2 rounded-full bg-white/15 text-white border border-white/30 hover:bg-primary-container hover:text-on-surface hover:border-on-surface font-label-sm text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            <span className="hidden sm:inline">{refreshing ? "Refreshing..." : "Refresh"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="px-4 py-2 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface font-label-sm text-xs font-bold shadow-[2px_2px_0px_#1c1a24] cursor-pointer"
-          >
-            Sign Out
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8 space-y-6">
-        {/* Console Section Tabs */}
-        <nav
-          aria-label="Admin sections"
-          className="flex flex-wrap items-center gap-2.5 border-b-2 border-on-surface/15 pb-4"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTab("ai_usage")}
-            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "ai_usage"
-                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
-                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">monitoring</span>
-            <span>Google AI Usage</span>
-            {aiAnalytics && (
-              <span className="px-2 py-0.5 rounded-full bg-surface text-on-surface border border-on-surface text-[11px] tabular-nums">
-                {aiAnalytics.summary.totalTokens.toLocaleString()} tok
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("services")}
-            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "services"
-                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
-                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">toggle_on</span>
-            <span>Service Switches</span>
-            <span className="px-2 py-0.5 rounded-full bg-surface text-on-surface border border-on-surface text-[11px] tabular-nums">
-              {services.filter((s) => s.isDown).length} down
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("admins")}
-            className={`px-4 py-2 rounded-full border-2 border-on-surface font-label-md text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "admins"
-                ? "bg-primary-container text-on-primary-fixed shadow-[3px_3px_0px_#1c1a24]"
-                : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">shield_person</span>
-            <span>Administrators ({admins.length})</span>
-          </button>
-        </nav>
-
-        {panelError && (
-          <div
-            role="alert"
-            className="p-4 rounded-xl bg-error-container text-on-error-container border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-body-sm"
-          >
-            {panelError}
-          </div>
-        )}
-
-        {panelSuccess && (
-          <div className="p-4 rounded-xl bg-primary-container/60 text-on-primary-fixed border-2 border-on-surface shadow-[3px_3px_0px_#1c1a24] font-label-md text-sm">
-            {panelSuccess}
-          </div>
-        )}
-
-        {activeTab === "ai_usage" && (
-          <AdminAiUsagePanel
-            analytics={aiAnalytics}
-            loading={aiLoading}
-            error={aiError}
-            window={aiWindow}
-            searchDraft={aiSearchDraft}
-            selectedUserId={aiSelectedUserId}
-            selectedModel={aiSelectedModel}
-            page={aiPage}
-            onWindowChange={(w) => {
-              setAiWindow(w);
-              setAiPage(1);
-              void loadAiUsage({ window: w, page: 1 });
-            }}
-            onSearchDraftChange={setAiSearchDraft}
-            onApplySearch={() => {
-              const cleaned = aiSearchDraft.trim();
-              setAiSearchQuery(cleaned);
-              setAiPage(1);
-              void loadAiUsage({ search: cleaned, page: 1 });
-            }}
-            onSelectUser={(acc: AiUsageAccountRow | null) => {
-              const uid = acc?.userId ?? null;
-              setAiSelectedUserId(uid);
-              setAiPage(1);
-              void loadAiUsage({ userId: uid, page: 1 });
-            }}
-            onSelectModel={(model) => {
-              setAiSelectedModel(model);
-              setAiPage(1);
-              void loadAiUsage({ model, page: 1 });
-            }}
-            onPageChange={(nextPage) => {
-              setAiPage(nextPage);
-              void loadAiUsage({ page: nextPage });
-            }}
-          />
-        )}
-
-        {/* Services Control Grid */}
-        {activeTab === "services" && (
-        <section className="space-y-4">
-          <div>
-            <h1 className="font-headline-lg text-2xl sm:text-3xl text-on-surface">
-              Service Status Switches
-            </h1>
-            <p className="font-body-sm text-sm text-on-surface-variant">
-              Taking a service down immediately blocks its backend APIs (`503 SERVICE_DOWN`) and displays the Proctora maintenance screen to members.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
-            {services.map((svc) => {
-              const busy = updatingKey === svc.key;
-              return (
-                <div
-                  key={svc.key}
-                  className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-5 shadow-[4px_4px_0px_#1c1a24] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="font-headline-sm text-xl text-on-surface font-semibold">
-                        {svc.name}
-                      </h2>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full border border-on-surface font-label-sm text-xs font-bold ${
-                          svc.isDown
-                            ? "bg-error-container text-on-error-container"
-                            : "bg-green-200 text-on-surface"
-                        }`}
-                      >
-                        {svc.isDown ? "DOWN" : "OPERATIONAL"}
-                      </span>
-                      <code className="text-xs px-2 py-0.5 rounded bg-surface-container border border-on-surface/20">
-                        {svc.key}
-                      </code>
-                    </div>
-                    <p className="font-body-sm text-sm text-on-surface-variant">
-                      {svc.description}
-                    </p>
-                    <div className="pt-1 flex flex-col sm:flex-row gap-2 sm:items-center">
-                      <input
-                        type="text"
-                        value={reasons[svc.key] ?? ""}
-                        onChange={(e) =>
-                          setReasons((prev) => ({ ...prev, [svc.key]: e.target.value }))
-                        }
-                        placeholder="Optional maintenance note shown on service-down screen..."
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-surface border border-on-surface/40 font-body-sm text-xs focus:outline-none focus:border-on-surface"
-                      />
-                      {svc.updatedByEmail && (
-                        <span className="text-[11px] text-on-surface-variant shrink-0">
-                          Updated by {svc.updatedByEmail}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleToggleService(svc)}
-                      className={`px-5 py-2.5 rounded-full border-2 border-on-surface font-label-md text-sm font-bold shadow-[3px_3px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_#1c1a24] transition-all cursor-pointer disabled:opacity-60 ${
-                        svc.isDown
-                          ? "bg-primary-container text-on-primary-fixed"
-                          : "bg-secondary text-on-secondary"
-                      }`}
-                    >
-                      {busy
-                        ? "Updating..."
-                        : svc.isDown
-                          ? "Bring Service Up"
-                          : "Take Service Down"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        )}
-
-        {/* Administrator Management */}
-        {activeTab === "admins" && (
-        <section className="bg-surface-container-lowest border-2 border-on-surface rounded-2xl p-6 shadow-[4px_4px_0px_#1c1a24] space-y-5">
-          <div>
-            <h2 className="font-headline-md text-2xl text-on-surface">
-              Administrators
-            </h2>
-            <p className="font-body-sm text-sm text-on-surface-variant">
-              Only signed-in administrators can grant admin access. Added admins set their password via email OTP on their first login.
-            </p>
-          </div>
-
-          <form onSubmit={(e) => void handleAddAdmin(e)} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="email"
-              required
-              value={newAdminEmail}
-              onChange={(e) => setNewAdminEmail(e.target.value)}
-              placeholder="new.admin@example.com"
-              className="flex-1 px-4 py-2.5 rounded-xl bg-surface border-2 border-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
-            />
-            <button
-              type="submit"
-              disabled={addingAdmin}
-              className="px-6 py-2.5 rounded-full bg-primary-container text-on-primary-fixed border-2 border-on-surface font-label-md font-bold shadow-[3px_3px_0px_#1c1a24] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_#1c1a24] transition-all cursor-pointer disabled:opacity-60 shrink-0"
+    <AdminShell
+      currentAdmin={currentAdmin}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      refreshing={refreshing}
+      lastSyncedAt={lastSyncedAt}
+      onRefresh={() => void loadDashboard()}
+      onLogout={handleLogout}
+      downServicesCount={downServicesCount}
+      totalServicesCount={services.length}
+      adminsCount={admins.length}
+      totalAiTokens={aiAnalytics?.summary.totalTokens ?? null}
+    >
+      {/* Inline Dismissible Alerts */}
+      {(panelError || panelSuccess) && (
+        <div className="mb-6 space-y-2.5">
+          {panelError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
             >
-              {addingAdmin ? "Adding..." : "+ Add Admin"}
-            </button>
-          </form>
-
-          <div className="divide-y divide-on-surface/15 border border-on-surface/20 rounded-xl overflow-hidden">
-            {admins.map((a) => (
-              <div
-                key={a.id}
-                className="px-4 py-3 bg-surface flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="font-label-md text-sm text-on-surface truncate">
-                    {a.email}
-                    {a.email === currentAdmin.email && (
-                      <span className="ml-2 text-xs text-secondary">(you)</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-on-surface-variant">
-                    {a.lastLoggedInAt
-                      ? `Last login: ${new Date(a.lastLoggedInAt).toLocaleString()}`
-                      : "Has not signed in yet"}
-                  </p>
-                </div>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full border border-on-surface font-label-sm text-xs ${
-                    a.mustResetPassword
-                      ? "bg-primary-container text-on-primary-fixed"
-                      : "bg-secondary-fixed text-on-surface"
-                  }`}
-                >
-                  {a.mustResetPassword ? "1st Login OTP Pending" : "Active"}
-                </span>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{panelError}</span>
               </div>
-            ))}
-          </div>
-        </section>
-        )}
-      </main>
-    </div>
+              <button
+                type="button"
+                onClick={() => setPanelError("")}
+                aria-label="Dismiss error"
+                className="text-rose-500 hover:text-rose-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {panelSuccess && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900"
+            >
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{panelSuccess}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPanelSuccess("")}
+                aria-label="Dismiss notification"
+                className="text-emerald-600 hover:text-emerald-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "ai_usage" && (
+        <AdminAiUsagePanel
+          analytics={aiAnalytics}
+          loading={aiLoading}
+          error={aiError}
+          window={aiWindow}
+          searchDraft={aiSearchDraft}
+          selectedUserId={aiSelectedUserId}
+          selectedModel={aiSelectedModel}
+          page={aiPage}
+          onWindowChange={(w) => {
+            setAiWindow(w);
+            setAiPage(1);
+            void loadAiUsage({ window: w, page: 1 });
+          }}
+          onSearchDraftChange={setAiSearchDraft}
+          onApplySearch={(overrideQuery) => {
+            const cleaned = (overrideQuery !== undefined ? overrideQuery : aiSearchDraft).trim();
+            setAiSearchQuery(cleaned);
+            setAiPage(1);
+            void loadAiUsage({ search: cleaned, page: 1 });
+          }}
+          onSelectUser={(acc: AiUsageAccountRow | null) => {
+            const uid = acc?.userId ?? null;
+            setAiSelectedUserId(uid);
+            setAiPage(1);
+            void loadAiUsage({ userId: uid, page: 1 });
+          }}
+          onSelectModel={(model) => {
+            setAiSelectedModel(model);
+            setAiPage(1);
+            void loadAiUsage({ model, page: 1 });
+          }}
+          onPageChange={(nextPage) => {
+            setAiPage(nextPage);
+            void loadAiUsage({ page: nextPage });
+          }}
+        />
+      )}
+
+      {activeTab === "services" && (
+        <ServiceControlPanel
+          services={services}
+          reasons={reasons}
+          updatingKey={updatingKey}
+          onReasonChange={(key, value) =>
+            setReasons((prev) => ({ ...prev, [key]: value }))
+          }
+          onToggleService={handleToggleService}
+        />
+      )}
+
+      {activeTab === "admins" && (
+        <AdminTeamPanel
+          admins={admins}
+          currentAdminEmail={currentAdmin.email}
+          newAdminEmail={newAdminEmail}
+          addingAdmin={addingAdmin}
+          onNewAdminEmailChange={setNewAdminEmail}
+          onAddAdmin={(e) => void handleAddAdmin(e)}
+        />
+      )}
+    </AdminShell>
   );
 }
