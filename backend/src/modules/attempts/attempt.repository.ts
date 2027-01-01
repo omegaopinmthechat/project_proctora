@@ -788,69 +788,121 @@ export class AttemptRepository {
       submittedAt?: Date;
     },
   ): Promise<boolean> {
-    return prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
-      `;
-      if (locked.length === 0) throw new NotFoundError("Attempt not found");
+    return prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
+        `;
+        if (locked.length === 0) throw new NotFoundError("Attempt not found");
 
-      const attempt = await tx.attempt.findUnique({
-        where: { id: attemptId },
-        include: { quizVersion: true, answers: true },
-      });
-      if (!attempt) throw new NotFoundError("Attempt not found");
-      if (attempt.status !== "in_progress") return false;
-
-      const entries = Object.entries(selectedAnswers);
-      for (const [questionId, selectedOptionIds] of entries) {
-        await tx.attemptAnswer.upsert({
-          where: { attemptId_questionId: { attemptId, questionId } },
-          update: { selectedOptionIds, updatedAt: new Date() },
-          create: { attemptId, questionId, selectedOptionIds },
+        const attempt = await tx.attempt.findUnique({
+          where: { id: attemptId },
+          include: { quizVersion: true, answers: true },
         });
-      }
+        if (!attempt) throw new NotFoundError("Attempt not found");
+        if (attempt.status !== "in_progress") return false;
 
-      const updatedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
-      if (entries.length > 0) {
-        const persistedByQuestionId = new Map(
-          updatedAnswers.map((row) => [row.questionId, row.selectedOptionIds]),
+        const mergedAnswers: Record<string, string[]> = {};
+        for (const existing of attempt.answers) {
+          mergedAnswers[existing.questionId] = existing.selectedOptionIds;
+        }
+        const submittedEntries = Object.entries(selectedAnswers);
+        for (const [questionId, selectedOptionIds] of submittedEntries) {
+          mergedAnswers[questionId] = selectedOptionIds;
+        }
+
+        const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+        const mcq = scoreAttempt(snapshot.questions, mergedAnswers);
+
+        const codingQuestions = snapshot.codingQuestions ?? [];
+        let codingScore = 0;
+        let codingMaxScore = 0;
+        if (codingQuestions.length > 0) {
+          const completedJobs = await tx.codeJob.findMany({
+            where: { attemptId, kind: "submit", status: "completed" },
+            select: { codingQuestionId: true, earnedWeight: true },
+          });
+          const coding = computeCodingScore(codingQuestions, completedJobs);
+          codingScore = coding.score;
+          codingMaxScore = coding.maxScore;
+        }
+
+        const scoredByQ = new Map(
+          mcq.answers.map((a) => [
+            a.questionId,
+            { isCorrect: a.isCorrect, pointsAwarded: a.pointsAwarded },
+          ]),
         );
-        for (const [questionId, expectedOptionIds] of entries) {
-          const persisted = persistedByQuestionId.get(questionId);
-          if (
-            !persisted ||
-            persisted.length !== expectedOptionIds.length ||
-            persisted.some((optId, idx) => optId !== expectedOptionIds[idx])
-          ) {
-            throw new Error(`Database verification failed for answer ${questionId}`);
+
+        const rowsToPersist = Array.from(
+          new Set([
+            ...Object.keys(mergedAnswers),
+            ...mcq.answers.map((a) => a.questionId),
+          ]),
+        ).map((questionId) => {
+          const graded = scoredByQ.get(questionId);
+          return {
+            attemptId,
+            questionId,
+            selectedOptionIds: mergedAnswers[questionId] ?? [],
+            isCorrect: graded?.isCorrect ?? false,
+            pointsAwarded: graded?.pointsAwarded ?? 0,
+          };
+        });
+
+        await tx.attemptAnswer.deleteMany({ where: { attemptId } });
+        if (rowsToPersist.length > 0) {
+          await tx.attemptAnswer.createMany({ data: rowsToPersist });
+        }
+
+        const submittedAt = options.submittedAt ?? attempt.expiresAt ?? new Date();
+        const updatedAttempt = await tx.attempt.updateMany({
+          where: { id: attemptId, status: "in_progress" },
+          data: {
+            status: options.status,
+            submittedAt,
+            score: mcq.score + codingScore,
+            maxScore: mcq.maxScore + codingMaxScore,
+            mcqScore: mcq.score,
+            mcqMaxScore: mcq.maxScore,
+            codingScore,
+            codingMaxScore,
+          },
+        });
+        if (updatedAttempt.count === 0) return false;
+
+        if (submittedEntries.length > 0) {
+          const persistedRows = await tx.attemptAnswer.findMany({
+            where: { attemptId },
+            select: { questionId: true, selectedOptionIds: true },
+          });
+          const persistedByQ = new Map(
+            persistedRows.map((row) => [row.questionId, row.selectedOptionIds]),
+          );
+          for (const [questionId, expectedOptionIds] of submittedEntries) {
+            const persisted = persistedByQ.get(questionId);
+            if (
+              !persisted ||
+              persisted.length !== expectedOptionIds.length ||
+              persisted.some((optId, idx) => optId !== expectedOptionIds[idx])
+            ) {
+              throw new Error(`Database verification failed for answer ${questionId}`);
+            }
           }
         }
-      }
 
-      const scored = await scoreAttemptWithCodingInTx(
-        tx,
-        attemptId,
-        attempt.quizVersion,
-        updatedAnswers,
-      );
+        const verifiedRow = await tx.attempt.findUnique({
+          where: { id: attemptId },
+          select: { status: true, submittedAt: true },
+        });
+        if (!verifiedRow || verifiedRow.status !== options.status || !verifiedRow.submittedAt) {
+          throw new Error("Database verification failed for attempt finalization");
+        }
 
-      const finalized = await finalizeAttemptInTx(tx, attemptId, {
-        status: options.status,
-        submittedAt: options.submittedAt ?? attempt.expiresAt ?? new Date(),
-        ...scored,
-      });
-      if (!finalized) return false;
-
-      const verifiedRow = await tx.attempt.findUnique({
-        where: { id: attemptId },
-        select: { status: true, submittedAt: true },
-      });
-      if (!verifiedRow || verifiedRow.status !== options.status || !verifiedRow.submittedAt) {
-        throw new Error("Database verification failed for attempt finalization");
-      }
-
-      return true;
-    });
+        return true;
+      },
+      { maxWait: 15_000, timeout: 25_000 },
+    );
   }
 
   async saveAnswersAndFinalizeExpired(
@@ -902,7 +954,7 @@ export class AttemptRepository {
           : {}),
         ...scored,
       });
-    });
+    }, { maxWait: 15_000, timeout: 25_000 });
   }
 
   async listUserAttempts(

@@ -57,6 +57,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
             statusCode = 404;
             code = "NOT_FOUND";
             message = "Resource not found";
+        } else if (err.code === "P2024" || err.code === "P2028") {
+            statusCode = 503;
+            code = "DATABASE_TIMEOUT";
+            message = "Database request timed out; please retry";
         } else {
             statusCode = 400;
             code = "DATABASE_REQUEST_ERROR";
