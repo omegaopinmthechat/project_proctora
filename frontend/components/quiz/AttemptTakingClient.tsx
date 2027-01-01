@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import DoodleBackground from "../ui/DoodleBackground";
-import QuizTakingWorkspace from "./QuizTakingWorkspace";
+import QuizTakingWorkspace, { type SaveStatus } from "./QuizTakingWorkspace";
 import TerminatedScreen from "../proctor/TerminatedScreen";
 import EnforcementStatusScreen, {
   type EnforcementScreenKind,
@@ -11,13 +11,21 @@ import EnforcementStatusScreen, {
 import { ErrorState } from "../ui/StateViews";
 import { LiveMcqExamSkeleton } from "../ui/PageSkeletons";
 import { ApiError } from "../../lib/api";
+import {
+  clearMcqDraft,
+  loadMcqDraft,
+  saveMcqDraft,
+} from "../../lib/attemptDraftStorage";
 import { authApi, quizTakerApi } from "../../lib/quizApi";
 import { useEnforcement } from "../../lib/enforcement/useEnforcement";
 import { useProctor } from "../../lib/proctor/useProctor";
-import { useAutosave } from "../../lib/useAutosave";
 import { useServerTimer } from "../../lib/useServerTimer";
 import { useRunnerStatus } from "../../lib/coding/useRunnerStatus";
-import type { CodeLanguage, ProctorEventType, TakerAttempt } from "../../lib/types";
+import type {
+  CodeLanguage,
+  ProctorEventType,
+  TakerAttempt,
+} from "../../lib/types";
 
 function isTakerAttempt(data: unknown): data is TakerAttempt {
   return Boolean(
@@ -43,6 +51,39 @@ interface AttemptTakingClientProps {
   onEnforcementError?: (kind: EnforcementScreenKind) => void;
 }
 
+function hydrateAttemptWithLocalDraft(
+  base: TakerAttempt,
+): {
+  hydrated: TakerAttempt;
+  initialStatuses: Record<string, SaveStatus>;
+  initialMarkedIds: string[];
+} {
+  const draft = loadMcqDraft(base.attemptId);
+  const mergedAnswers: Record<string, string[]> = {
+    ...(base.answers ?? {}),
+    ...(draft?.answers ?? {}),
+  };
+  const markedSet = new Set(draft?.markedIds ?? []);
+  const initialStatuses: Record<string, SaveStatus> = {};
+  for (const qId of Object.keys(mergedAnswers)) {
+    if (markedSet.has(qId)) {
+      initialStatuses[qId] = "marked";
+    } else if ((mergedAnswers[qId]?.length ?? 0) > 0) {
+      initialStatuses[qId] = "local";
+    }
+  }
+  for (const qId of markedSet) {
+    if (!initialStatuses[qId]) {
+      initialStatuses[qId] = "marked";
+    }
+  }
+  return {
+    hydrated: { ...base, answers: mergedAnswers },
+    initialStatuses,
+    initialMarkedIds: [...markedSet],
+  };
+}
+
 export default function AttemptTakingClient({
   attemptId: propAttemptId,
   initialAttempt = null,
@@ -54,7 +95,15 @@ export default function AttemptTakingClient({
 }: AttemptTakingClientProps) {
   const router = useRouter();
 
-  const [attempt, setAttempt] = useState<TakerAttempt | null>(initialAttempt);
+  const [attempt, setAttempt] = useState<TakerAttempt | null>(() =>
+    initialAttempt ? hydrateAttemptWithLocalDraft(initialAttempt).hydrated : null,
+  );
+  const [statusByQuestion, setStatusByQuestion] = useState<Record<string, SaveStatus>>(() =>
+    initialAttempt ? hydrateAttemptWithLocalDraft(initialAttempt).initialStatuses : {},
+  );
+  const [markedIdsState, setMarkedIdsState] = useState<string[]>(() =>
+    initialAttempt ? hydrateAttemptWithLocalDraft(initialAttempt).initialMarkedIds : [],
+  );
   const [candidateHandle, setCandidateHandle] = useState("Candidate");
   const [state, setState] = useState<"loading" | "error" | "blocked" | "ready">(
     initialAttempt ? "ready" : "loading",
@@ -67,6 +116,17 @@ export default function AttemptTakingClient({
   const [timeoutPending, setTimeoutPending] = useState(false);
   const [finishingSection, setFinishingSection] = useState(false);
   const [finishSectionError, setFinishSectionError] = useState("");
+
+  const latestAnswersRef = useRef<Record<string, string[]>>({});
+  const markedIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    latestAnswersRef.current = attempt?.answers ?? {};
+  }, [attempt?.answers]);
+
+  useEffect(() => {
+    markedIdsRef.current = markedIdsState;
+  }, [markedIdsState]);
 
   const activeAttemptId = attempt?.attemptId ?? propAttemptId ?? "";
 
@@ -151,7 +211,13 @@ export default function AttemptTakingClient({
         setState("blocked");
         return;
       }
-      setAttempt(data);
+      const { hydrated, initialStatuses, initialMarkedIds } =
+        hydrateAttemptWithLocalDraft(data);
+      latestAnswersRef.current = hydrated.answers;
+      markedIdsRef.current = initialMarkedIds;
+      setAttempt(hydrated);
+      setStatusByQuestion(initialStatuses);
+      setMarkedIdsState(initialMarkedIds);
       setState("ready");
     } catch (err) {
       if (err instanceof ApiError && err.code === "EXAM_TAB_REQUIRED" && modeVariant === "standalone") {
@@ -302,30 +368,19 @@ export default function AttemptTakingClient({
     state,
   ]);
 
-  const {
-    statusByQuestion,
-    scheduleSave,
-    retrySave,
-    flushQuestion,
-    flushAllPending,
-  } = useAutosave(
-    async (questionId, selectedOptionIds) => {
-      if (!activeAttemptId) return;
-      try {
-        await quizTakerApi.autosaveAnswer(activeAttemptId, questionId, selectedOptionIds);
-      } catch (err) {
-        if (handleApiConflict(err)) return;
-        if (
-          err instanceof ApiError &&
-          (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_ACTIVE")
-        ) {
-          handleFinish("submitted");
-          return;
-        }
-        throw err;
-      }
+  const markQuestionSavedLocally = useCallback(
+    async (questionId: string): Promise<boolean> => {
+      if (!activeAttemptId) return true;
+      const nextMarked = markedIdsRef.current.includes(questionId)
+        ? markedIdsRef.current
+        : [...markedIdsRef.current, questionId];
+      markedIdsRef.current = nextMarked;
+      setMarkedIdsState(nextMarked);
+      setStatusByQuestion((prev) => ({ ...prev, [questionId]: "marked" }));
+      saveMcqDraft(activeAttemptId, latestAnswersRef.current, nextMarked);
+      return true;
     },
-    250,
+    [activeAttemptId],
   );
 
   const handleTimerExpire = useCallback(async () => {
@@ -334,8 +389,18 @@ export default function AttemptTakingClient({
     setSubmitting(true);
     setSubmitSaveError("");
     try {
-      await flushAllPending();
-      await quizTakerApi.autoSubmitAttempt(activeAttemptId, attempt?.answers ?? {});
+      const result = await quizTakerApi.autoSubmitAttempt(
+        activeAttemptId,
+        latestAnswersRef.current,
+      );
+      if (!result.persistence?.saved || !result.persistence?.verifiedInDb) {
+        setSubmitSaveError(
+          "Could not verify database save for your answers. Retry submitting.",
+        );
+        setSubmitting(false);
+        return;
+      }
+      clearMcqDraft(activeAttemptId);
       await proctor.releaseForFinish();
       handleFinish("submitted");
     } catch (err) {
@@ -345,7 +410,7 @@ export default function AttemptTakingClient({
       );
       setSubmitting(false);
     }
-  }, [activeAttemptId, attempt, flushAllPending, handleApiConflict, handleFinish, proctor, submitting]);
+  }, [activeAttemptId, handleApiConflict, handleFinish, proctor, submitting]);
 
   const handleSectionExpire = useCallback(async () => {
     if (!activeAttemptId) return;
@@ -448,15 +513,36 @@ export default function AttemptTakingClient({
   }, [activeAttemptId, isNonProctoredReady]);
 
   const handleSelectOptions = (questionId: string, selectedOptionIds: string[]) => {
+    const nextAnswers = {
+      ...latestAnswersRef.current,
+      [questionId]: selectedOptionIds,
+    };
+    latestAnswersRef.current = nextAnswers;
+
     setAttempt((prev) =>
       prev
         ? {
             ...prev,
-            answers: { ...prev.answers, [questionId]: selectedOptionIds },
+            answers: nextAnswers,
           }
         : prev,
     );
-    scheduleSave(questionId, selectedOptionIds);
+
+    if (selectedOptionIds.length === 0) {
+      const nextMarked = markedIdsRef.current.filter((id) => id !== questionId);
+      markedIdsRef.current = nextMarked;
+      setMarkedIdsState(nextMarked);
+      setStatusByQuestion((prev) => ({ ...prev, [questionId]: "idle" }));
+      if (activeAttemptId) {
+        saveMcqDraft(activeAttemptId, nextAnswers, nextMarked);
+      }
+      return;
+    }
+
+    setStatusByQuestion((prev) => ({ ...prev, [questionId]: "local" }));
+    if (activeAttemptId) {
+      saveMcqDraft(activeAttemptId, nextAnswers, markedIdsRef.current);
+    }
   };
 
   const handleFinishSection = useCallback(
@@ -465,9 +551,14 @@ export default function AttemptTakingClient({
       setFinishingSection(true);
       setFinishSectionError("");
       try {
-        await flushAllPending();
         const updated = await quizTakerApi.finishSection(activeAttemptId, section);
-        setAttempt(updated);
+        // Keep frontend-marked MCQ answers in memory & sessionStorage until final test submit
+        const preservedAnswers = {
+          ...latestAnswersRef.current,
+          ...(updated.answers ?? {}),
+        };
+        latestAnswersRef.current = preservedAnswers;
+        setAttempt({ ...updated, answers: preservedAnswers });
         return true;
       } catch (err) {
         if (handleApiConflict(err)) return false;
@@ -486,7 +577,7 @@ export default function AttemptTakingClient({
         setFinishingSection(false);
       }
     },
-    [activeAttemptId, finishingSection, flushAllPending, handleApiConflict, handleFinish],
+    [activeAttemptId, finishingSection, handleApiConflict, handleFinish],
   );
 
   const handleCodingDraftChange = useCallback(
@@ -537,18 +628,23 @@ export default function AttemptTakingClient({
     setSubmitting(true);
     setSubmitSaveError("");
     try {
-      const answersSaved = await flushAllPending();
-      if (!answersSaved) {
-        setSubmitSaveError("An answer could not be saved. Retry the failed save before submitting.");
+      const result = await quizTakerApi.submitAttempt(
+        activeAttemptId,
+        latestAnswersRef.current,
+      );
+      if (!result.persistence?.saved || !result.persistence?.verifiedInDb) {
+        setSubmitSaveError(
+          "Backend could not verify that answers were saved to the database. Please try again.",
+        );
         setSubmitting(false);
         return;
       }
-      await quizTakerApi.submitAttempt(activeAttemptId);
+      clearMcqDraft(activeAttemptId);
       await proctor.releaseForFinish();
       handleFinish("submitted");
     } catch (err) {
       if (handleApiConflict(err)) return;
-      setErrorMsg(err instanceof ApiError ? err.message : "Failed to submit attempt.");
+      setSubmitSaveError(err instanceof ApiError ? err.message : "Failed to submit attempt.");
       setSubmitting(false);
     }
   };
@@ -617,7 +713,7 @@ export default function AttemptTakingClient({
         }}
         onCodingDraftChange={handleCodingDraftChange}
         onCodingProgressUpdate={handleCodingProgressUpdate}
-        flushQuestion={flushQuestion}
+        flushQuestion={markQuestionSavedLocally}
         proctor={
           attempt.proctor
             ? {
@@ -646,7 +742,7 @@ export default function AttemptTakingClient({
             : undefined
         }
         onSelectOptions={handleSelectOptions}
-        onRetrySave={retrySave}
+        onRetrySave={() => {}}
         onSubmitExam={() =>
           void (timeoutPending ? handleTimerExpire() : handleSubmitExam())
         }

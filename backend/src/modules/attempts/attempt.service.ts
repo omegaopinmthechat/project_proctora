@@ -214,26 +214,10 @@ export class AttemptService {
     return { questionId, selectedOptionIds, serverNow: new Date().toISOString() };
   }
 
-  async autoSubmitWithFinalAnswers(
-    attemptId: string,
-    userId: string,
+  private validateSelectedAnswersMap(
+    snapshot: Snapshot,
     selectedAnswers: Record<string, string[]>,
-    context: { sid?: string; examTabId?: string } = {},
   ) {
-    const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
-    if (!attempt) throw new NotFoundError("Attempt not found");
-    if (attempt.status !== "in_progress") {
-      if (attempt.terminationReason === "terminated_from_other_device") {
-        throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
-      }
-      return this.buildResult(attempt);
-    }
-    assertActiveAttemptAccess(attempt, context);
-    if (!attempt.expiresAt || Date.now() < attempt.expiresAt.getTime() - 2_000) {
-      throw new QuizValidationError("Attempt has not reached its time limit");
-    }
-
-    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
     const questionById = new Map(snapshot.questions.map((question) => [question.id, question]));
     for (const [questionId, selectedOptionIds] of Object.entries(selectedAnswers)) {
       const question = questionById.get(questionId);
@@ -249,6 +233,29 @@ export class AttemptService {
         throw new QuizValidationError("single_choice allows at most one selected option");
       }
     }
+  }
+
+  async autoSubmitWithFinalAnswers(
+    attemptId: string,
+    userId: string,
+    selectedAnswers: Record<string, string[]>,
+    context: { sid?: string; examTabId?: string } = {},
+  ) {
+    const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
+    if (!attempt) throw new NotFoundError("Attempt not found");
+    if (attempt.status !== "in_progress") {
+      if (attempt.terminationReason === "terminated_from_other_device") {
+        throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
+      }
+      return this.buildResultWithJobs(attempt);
+    }
+    assertActiveAttemptAccess(attempt, context);
+    if (!attempt.expiresAt || Date.now() < attempt.expiresAt.getTime() - 2_000) {
+      throw new QuizValidationError("Attempt has not reached its time limit");
+    }
+
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    this.validateSelectedAnswersMap(snapshot, selectedAnswers);
 
     await this.attemptRepo.saveAnswersAndFinalizeExpired(attemptId, userId, selectedAnswers);
 
@@ -260,9 +267,11 @@ export class AttemptService {
   async submitAttempt(
     attemptId: string,
     userId: string,
+    selectedAnswers?: Record<string, string[]>,
     context: { sid?: string; examTabId?: string } = {},
   ) {
-    const attempt = await this.loadAttemptWithLazyExpiry(attemptId, userId);
+    const attempt = await this.attemptRepo.findByIdForUser(attemptId, userId);
+    if (!attempt) throw new NotFoundError("Attempt not found");
     if (attempt.status !== "in_progress") {
       if (attempt.terminationReason === "terminated_from_other_device") {
         throw new AttemptNotActiveError({ terminationReason: attempt.terminationReason });
@@ -273,9 +282,29 @@ export class AttemptService {
     assertActiveAttemptAccess(attempt, context);
 
     const now = new Date();
-    await this.attemptRepo.finalizeAttemptTransactional(attempt.id, {
-      status: "submitted",
-      submittedAt: now,
+    const pastGrace =
+      attempt.expiresAt !== null &&
+      now.getTime() > new Date(attempt.expiresAt).getTime() + this.timeoutSaveGraceMs;
+
+    if (pastGrace) {
+      await this.finalizeIfExpired(attempt, now);
+      const updatedExpired = await this.attemptRepo.findByIdForUser(attemptId, userId);
+      if (!updatedExpired) throw new NotFoundError("Attempt not found");
+      return this.buildResultWithJobs(updatedExpired);
+    }
+
+    const answersToSave = selectedAnswers ?? {};
+    const snapshot = attempt.quizVersion.snapshot as unknown as Snapshot;
+    if (selectedAnswers) {
+      this.validateSelectedAnswersMap(snapshot, answersToSave);
+    }
+
+    const isAutoSubmittedAtBoundary =
+      attempt.expiresAt !== null && now >= new Date(attempt.expiresAt);
+
+    await this.attemptRepo.saveAnswersAndFinalize(attempt.id, userId, answersToSave, {
+      status: isAutoSubmittedAtBoundary ? "auto_submitted" : "submitted",
+      submittedAt: isAutoSubmittedAtBoundary ? new Date(attempt.expiresAt!) : now,
     });
 
     const updated = await this.attemptRepo.findByIdForUser(attemptId, userId);
@@ -589,6 +618,11 @@ export class AttemptService {
         : {}),
     };
 
+    const savedQuestionCount = attempt.answers.length;
+    const answeredQuestionCount = attempt.answers.filter(
+      (a) => a.selectedOptionIds.length > 0,
+    ).length;
+
     const base = {
       attemptId: attempt.id,
       quizId: attempt.quizId,
@@ -600,6 +634,19 @@ export class AttemptService {
       submittedAt: attempt.submittedAt!.toISOString(),
       resultDisplay: snapshot.settings.resultDisplay,
       terminationReason: attempt.terminationReason ?? null,
+      persistence: {
+        saved: true as const,
+        verifiedInDb: true as const,
+        attemptStatus: attempt.status as "submitted" | "auto_submitted",
+        savedQuestionCount,
+        answeredQuestionCount,
+        totalMcqQuestions: snapshot.questions.length,
+        savedAt: attempt.submittedAt!.toISOString(),
+        message:
+          snapshot.questions.length > 0
+            ? `Database save verified: ${answeredQuestionCount} of ${snapshot.questions.length} MCQ answers persisted.`
+            : "Database submission verified.",
+      },
     };
 
     if (snapshot.settings.resultDisplay === "score_only") {

@@ -7,6 +7,7 @@ import {
   AutoSubmitAnswersBodySchema,
   AutosaveAnswerBodySchema,
   PaginationSchema,
+  SubmitAttemptBodySchema,
 } from "../quiz/quiz.schema.js";
 import { ProctorEventsBodySchema, StartAttemptBodySchema } from "./proctor.schema.js";
 import { TerminateAttemptBodySchema } from "./enforcement.schema.js";
@@ -113,9 +114,16 @@ export class AttemptController {
   };
 
   submitAttempt: RequestHandler = async (req, res) => {
+    const rawBody = req.body === undefined ? {} : req.body;
+    const parsed = SubmitAttemptBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new QuizValidationError("Invalid submit attempt body", parsed.error.issues);
+    }
+
     const result = await this.service.submitAttempt(
       req.params.attemptId as string,
       req.user!.id,
+      parsed.data.answers,
       {
         sid: req.user!.sid,
         examTabId: extractExamTabId(req),

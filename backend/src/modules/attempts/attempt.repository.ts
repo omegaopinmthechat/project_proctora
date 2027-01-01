@@ -779,11 +779,15 @@ export class AttemptRepository {
     });
   }
 
-  async saveAnswersAndFinalizeExpired(
+  async saveAnswersAndFinalize(
     attemptId: string,
     userId: string,
     selectedAnswers: Record<string, string[]>,
-  ) {
+    options: {
+      status: "submitted" | "auto_submitted";
+      submittedAt?: Date;
+    },
+  ): Promise<boolean> {
     return prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM "Attempt" WHERE id = ${attemptId} AND "userId" = ${userId} FOR UPDATE
@@ -797,7 +801,8 @@ export class AttemptRepository {
       if (!attempt) throw new NotFoundError("Attempt not found");
       if (attempt.status !== "in_progress") return false;
 
-      for (const [questionId, selectedOptionIds] of Object.entries(selectedAnswers)) {
+      const entries = Object.entries(selectedAnswers);
+      for (const [questionId, selectedOptionIds] of entries) {
         await tx.attemptAnswer.upsert({
           where: { attemptId_questionId: { attemptId, questionId } },
           update: { selectedOptionIds, updatedAt: new Date() },
@@ -806,6 +811,22 @@ export class AttemptRepository {
       }
 
       const updatedAnswers = await tx.attemptAnswer.findMany({ where: { attemptId } });
+      if (entries.length > 0) {
+        const persistedByQuestionId = new Map(
+          updatedAnswers.map((row) => [row.questionId, row.selectedOptionIds]),
+        );
+        for (const [questionId, expectedOptionIds] of entries) {
+          const persisted = persistedByQuestionId.get(questionId);
+          if (
+            !persisted ||
+            persisted.length !== expectedOptionIds.length ||
+            persisted.some((optId, idx) => optId !== expectedOptionIds[idx])
+          ) {
+            throw new Error(`Database verification failed for answer ${questionId}`);
+          }
+        }
+      }
+
       const scored = await scoreAttemptWithCodingInTx(
         tx,
         attemptId,
@@ -813,11 +834,32 @@ export class AttemptRepository {
         updatedAnswers,
       );
 
-      return finalizeAttemptInTx(tx, attemptId, {
-        status: "auto_submitted",
-        submittedAt: attempt.expiresAt ?? new Date(),
+      const finalized = await finalizeAttemptInTx(tx, attemptId, {
+        status: options.status,
+        submittedAt: options.submittedAt ?? attempt.expiresAt ?? new Date(),
         ...scored,
       });
+      if (!finalized) return false;
+
+      const verifiedRow = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        select: { status: true, submittedAt: true },
+      });
+      if (!verifiedRow || verifiedRow.status !== options.status || !verifiedRow.submittedAt) {
+        throw new Error("Database verification failed for attempt finalization");
+      }
+
+      return true;
+    });
+  }
+
+  async saveAnswersAndFinalizeExpired(
+    attemptId: string,
+    userId: string,
+    selectedAnswers: Record<string, string[]>,
+  ) {
+    return this.saveAnswersAndFinalize(attemptId, userId, selectedAnswers, {
+      status: "auto_submitted",
     });
   }
 

@@ -362,8 +362,11 @@ export const quizTakerApi = {
       { method: "PUT", body: { selectedOptionIds } },
     );
   },
-  submitAttempt(attemptId: string) {
-    return apiRequest<AttemptResult>(`/api/attempts/${attemptId}/submit`, { method: "POST" });
+  submitAttempt(attemptId: string, answers?: Record<string, string[]>) {
+    return apiRequest<AttemptResult>(`/api/attempts/${attemptId}/submit`, {
+      method: "POST",
+      body: answers !== undefined ? { answers } : {},
+    });
   },
   autoSubmitAttempt(attemptId: string, answers: Record<string, string[]>) {
     return apiRequest<AttemptResult>(`/api/attempts/${attemptId}/auto-submit`, {

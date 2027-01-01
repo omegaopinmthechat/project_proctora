@@ -16,7 +16,7 @@ const CodingWorkspace = dynamic(() => import("../coding/CodingWorkspace"), {
   loading: () => <CodingExamSkeleton label="Loading coding exam workspace..." />,
 });
 
-export type SaveStatus = "idle" | "saving" | "saved" | "failed";
+export type SaveStatus = "idle" | "local" | "marked" | "saving" | "saved" | "failed";
 
 export interface ProctorWorkspaceProps {
   active: boolean;
@@ -1020,7 +1020,17 @@ export default function QuizTakingWorkspace({
               </div>
 
               <div className="flex items-center gap-3">
-                {/* Per-question autosave indicator (§8.6) */}
+                {/* Per-question local mark indicator (MCQ saves to DB only on final submit) */}
+                {currentSaveStatus === "local" && (
+                  <span className="font-label-sm text-label-sm text-on-surface-variant">
+                    Selected locally · saves on submit
+                  </span>
+                )}
+                {currentSaveStatus === "marked" && (
+                  <span className="font-label-sm text-label-sm text-secondary font-semibold">
+                    Marked · saves on submit
+                  </span>
+                )}
                 {currentSaveStatus === "saving" && (
                   <span className="font-label-sm text-label-sm text-on-surface-variant">
                     Saving...
@@ -1321,7 +1331,7 @@ export default function QuizTakingWorkspace({
               </div>
             )}
             <p className="font-body-sm text-on-surface-variant">
-              You cannot modify answers or code after submission.
+              All marked MCQ answers will be saved and verified in the database when you submit. You cannot modify answers or code after submission.
             </p>
             {submitSaveError && (
               <p role="alert" className="font-body-sm text-error">

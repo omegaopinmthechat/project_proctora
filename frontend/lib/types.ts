@@ -406,6 +406,17 @@ export interface AttemptResultCodingQuestion {
   };
 }
 
+export interface AttemptPersistenceAck {
+  saved: boolean;
+  verifiedInDb: boolean;
+  attemptStatus: "submitted" | "auto_submitted";
+  savedQuestionCount: number;
+  answeredQuestionCount: number;
+  totalMcqQuestions: number;
+  savedAt: string;
+  message: string;
+}
+
 export interface AttemptResult {
   attemptId: string;
   quizId: string;
@@ -417,6 +428,7 @@ export interface AttemptResult {
   submittedAt: string;
   resultDisplay: ResultDisplay;
   terminationReason: TerminationReason | null;
+  persistence?: AttemptPersistenceAck;
   questions?: AttemptResultQuestion[];
   codingQuestions?: AttemptResultCodingQuestion[];
 }
